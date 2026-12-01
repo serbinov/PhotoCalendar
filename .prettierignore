@@ -1,0 +1,9 @@
+node_modules
+.next
+out
+package-lock.json
+*.pdf
+docs/examples/
+coverage
+playwright-report
+test-results

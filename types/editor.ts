@@ -1,0 +1,192 @@
+export type ObjectId = string;
+
+/** Geometry of an object in page millimetres. */
+export interface ObjectTransform {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Rotation in degrees. */
+  rotation: number;
+}
+
+export interface ObjectBase {
+  id: ObjectId;
+  kind: string;
+  name?: string;
+  transform: ObjectTransform;
+  opacity: number;
+  visible: boolean;
+  locked: boolean;
+  /** z-order, higher is on top. */
+  z: number;
+}
+
+export type CropMode = 'cover' | 'contain' | 'stretch';
+
+export interface PhotoNode extends ObjectBase {
+  kind: 'photo';
+  photoId: string;
+  crop: CropMode;
+  /** Pan of the image inside its frame, normalized -1..1 of the overflow area. */
+  panX: number;
+  panY: number;
+  /** Zoom inside the frame, 1 = fit per crop mode. */
+  zoom: number;
+  /** Filter presets applied at render time. */
+  filters?: PhotoFilters;
+  border?: { widthMm: number; color: string; radiusMm: number };
+}
+
+export interface PhotoFilters {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  blur: number;
+  grayscale: number;
+  sepia: number;
+  hueRotate: number;
+}
+
+export interface TextNode extends ObjectBase {
+  kind: 'text';
+  text: string;
+  fontFamily: string;
+  fontSizePt: number;
+  color: string;
+  align: 'left' | 'center' | 'right';
+  bold: boolean;
+  italic: boolean;
+  lineHeight: number;
+  letterSpacing: number;
+  /** Template placeholders like `{year}`, `{author}` are resolved at render. */
+  placeholders?: string[];
+}
+
+export type CalendarNodeLayout = 'month' | 'year';
+
+export interface CalendarNode extends ObjectBase {
+  kind: 'calendar';
+  layout: CalendarNodeLayout;
+  /** Month index for layout 'month'; undefined for 'year'. */
+  month?: number;
+  fontFamily: string;
+  color: string;
+  mutedColor: string;
+  weekendColor: string;
+  todayColor: string;
+  headerColor: string;
+  headerSizePt: number;
+  daySizePt: number;
+  cellPaddingMm: number;
+  gridLineColor: string;
+  showGridLines: boolean;
+  showAdjacentDays: boolean;
+  highlightToday: boolean;
+  weekStartsOn: 0 | 1;
+  /** Year poster grid: columns × rows. */
+  yearGrid?: { cols: number; rows: number };
+}
+
+export interface DecorativeNode extends ObjectBase {
+  kind: 'decor';
+  shape: 'rect' | 'ellipse' | 'line' | 'triangle';
+  fill: string;
+  stroke: string;
+  strokeWidthMm: number;
+  radiusMm?: number;
+}
+
+export interface BackgroundNode extends ObjectBase {
+  kind: 'background';
+  fill: string;
+  imageId?: string;
+}
+
+export interface BirthdayNode extends ObjectBase {
+  kind: 'birthday';
+  eventId: string;
+  person: string;
+  dayLabel: string;
+  fontFamily: string;
+  fontSizePt: number;
+  color: string;
+  icon: string;
+  iconColor: string;
+  /** Automatic placement mode for the optional collection block. */
+  auto?: boolean;
+}
+
+export interface EventIconNode extends ObjectBase {
+  kind: 'eventIcon';
+  eventId: string;
+  icon: string;
+  color: string;
+}
+
+export interface QrNode extends ObjectBase {
+  kind: 'qr';
+  value: string;
+  fg: string;
+  bg: string;
+  /** true = square modules drawn as a placeholder until real QR encoding is wired. */
+  placeholder?: boolean;
+}
+
+export interface DielineNode extends ObjectBase {
+  kind: 'dieline';
+  dielineRef: string;
+  stroke: string;
+}
+
+export interface StickerNode extends ObjectBase {
+  kind: 'sticker';
+  stickerId: string;
+  color: string;
+}
+
+export type ObjNode =
+  | PhotoNode
+  | TextNode
+  | CalendarNode
+  | DecorativeNode
+  | BackgroundNode
+  | BirthdayNode
+  | EventIconNode
+  | QrNode
+  | DielineNode
+  | StickerNode;
+
+export type ObjKind = ObjNode['kind'];
+
+/** Object that supports the free transform tools (everything except background). */
+export type TransformableObject = Exclude<ObjNode, BackgroundNode>;
+
+export type PageRole = 'cover' | 'month' | 'final' | 'backing' | 'ribbon' | 'base';
+
+export interface Page {
+  id: string;
+  role: PageRole;
+  /** Month index for role 'month'. */
+  month?: number;
+  components: PrintComponentRef;
+  objects: ObjNode[];
+  background: string;
+}
+
+export interface PrintComponentRef {
+  kind: 'cover' | 'month' | 'final' | 'backing' | 'base' | 'ribbon' | 'poster';
+  label?: string;
+}
+
+export interface SelectionState {
+  ids: ObjectId[];
+}
+
+export type EditorTool = 'select' | 'hand' | 'text' | 'photo' | 'shape';
+
+export interface CanvasViewport {
+  zoom: number;
+  panX: number;
+  panY: number;
+}
