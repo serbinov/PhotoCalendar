@@ -198,12 +198,14 @@ export function groupByMonth(events: EventItem[]): { month: number; items: Event
   return groups;
 }
 
+const NAME_COLLATOR = new Intl.Collator('ru', { sensitivity: 'base' });
+
 function compareEvents(a: EventItem, b: EventItem): number {
   if (a.date.month !== b.date.month) return a.date.month - b.date.month;
   if (a.date.day !== b.date.day) return a.date.day - b.date.day;
-  return (a.person?.trim() ?? '').localeCompare(b.person?.trim() ?? '', undefined, {
-    sensitivity: 'base',
-  });
+  const byPerson = NAME_COLLATOR.compare(a.person?.trim() ?? '', b.person?.trim() ?? '');
+  if (byPerson !== 0) return byPerson;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
 /** Sorts by month, day, then person; stable (returns a new array). */
