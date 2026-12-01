@@ -17,10 +17,72 @@ function backing(size: { w: number; h: number }): PrintComponent {
   return { kind: 'backing', labelKey: 'print.component.backing', trimMm: size, copies: 1 };
 }
 
-const FLIP_BLOCK = { months: 12, sided: 1, hasCover: true, hasFinal: true, hasBacking: true } as const;
-const POSTER_BLOCK = { months: 12, sided: 1, hasCover: false, hasFinal: false, hasBacking: false } as const;
+const FLIP_BLOCK = {
+  months: 12,
+  sided: 1,
+  hasCover: true,
+  hasFinal: true,
+  hasBacking: true,
+} as const;
+const POSTER_BLOCK = {
+  months: 12,
+  sided: 1,
+  hasCover: false,
+  hasFinal: false,
+  hasBacking: false,
+} as const;
 
 export const PRINT_PROFILES: PrintProfile[] = [
+  {
+    id: 'flip-a6-portrait-wall',
+    family: 'flip',
+    nameKey: 'print.profile.flip-a6-portrait-wall',
+    construction: 'wall-rigel',
+    components: [
+      cover(PAGE_FORMATS['a6-portrait']),
+      months(PAGE_FORMATS['a6-portrait']),
+      final(PAGE_FORMATS['a6-portrait']),
+      backing(PAGE_FORMATS['a6-portrait']),
+    ],
+    pageTrimMm: PAGE_FORMATS['a6-portrait'],
+    bleedMm: 2,
+    safeMm: 3,
+    bindingEdgeMm: 8,
+    bindingSafeMm: 8,
+    backSheetExtraMm: 20,
+    block: { ...FLIP_BLOCK },
+    colorMode: 'rgb-preview',
+    previewRef: '/templates/previews/flip-a6-portrait-wall.svg',
+    mockup: 'wall-rigel',
+    popularity: 72,
+    paperWeightGsm: [250, 300],
+    mvp: true,
+  },
+  {
+    id: 'flip-a5-portrait-wall',
+    family: 'flip',
+    nameKey: 'print.profile.flip-a5-portrait-wall',
+    construction: 'wall-rigel',
+    components: [
+      cover(PAGE_FORMATS['a5-portrait']),
+      months(PAGE_FORMATS['a5-portrait']),
+      final(PAGE_FORMATS['a5-portrait']),
+      backing(PAGE_FORMATS['a5-portrait']),
+    ],
+    pageTrimMm: PAGE_FORMATS['a5-portrait'],
+    bleedMm: 2,
+    safeMm: 4,
+    bindingEdgeMm: 10,
+    bindingSafeMm: 10,
+    backSheetExtraMm: 25,
+    block: { ...FLIP_BLOCK },
+    colorMode: 'rgb-preview',
+    previewRef: '/templates/previews/flip-a5-portrait-wall.svg',
+    mockup: 'wall-rigel',
+    popularity: 94,
+    paperWeightGsm: [250, 300],
+    mvp: true,
+  },
   {
     id: 'flip-a4-portrait-wall',
     family: 'flip',
@@ -276,7 +338,12 @@ export const PRINT_PROFILES: PrintProfile[] = [
     nameKey: 'print.profile.pyramid-tetra-147x127',
     construction: 'tetra',
     components: [
-      { kind: 'base', labelKey: 'print.component.base', trimMm: PAGE_FORMATS['tetra-147x127'], copies: 1 },
+      {
+        kind: 'base',
+        labelKey: 'print.component.base',
+        trimMm: PAGE_FORMATS['tetra-147x127'],
+        copies: 1,
+      },
     ],
     ribbonSequence: 'quarters',
     pageTrimMm: PAGE_FORMATS['tetra-147x127'],
@@ -297,7 +364,12 @@ export const PRINT_PROFILES: PrintProfile[] = [
     nameKey: 'print.profile.pyramid-tetra-150x130',
     construction: 'tetra',
     components: [
-      { kind: 'base', labelKey: 'print.component.base', trimMm: PAGE_FORMATS['tetra-150x130'], copies: 1 },
+      {
+        kind: 'base',
+        labelKey: 'print.component.base',
+        trimMm: PAGE_FORMATS['tetra-150x130'],
+        copies: 1,
+      },
     ],
     ribbonSequence: 'quarters',
     pageTrimMm: PAGE_FORMATS['tetra-150x130'],
@@ -318,7 +390,12 @@ export const PRINT_PROFILES: PrintProfile[] = [
     nameKey: 'print.profile.pyramid-house-200x100',
     construction: 'tent-house',
     components: [
-      { kind: 'base', labelKey: 'print.component.base', trimMm: PAGE_FORMATS['house-200x100'], copies: 1 },
+      {
+        kind: 'base',
+        labelKey: 'print.component.base',
+        trimMm: PAGE_FORMATS['house-200x100'],
+        copies: 1,
+      },
     ],
     pageTrimMm: PAGE_FORMATS['house-200x100'],
     bleedMm: 3,
@@ -338,7 +415,14 @@ export const PRINT_PROFILES: PrintProfile[] = [
     family: 'poster',
     nameKey: 'print.profile.poster-a3-year',
     construction: 'poster',
-    components: [{ kind: 'poster', labelKey: 'print.component.poster', trimMm: PAGE_FORMATS['a3-portrait'], copies: 1 }],
+    components: [
+      {
+        kind: 'poster',
+        labelKey: 'print.component.poster',
+        trimMm: PAGE_FORMATS['a3-portrait'],
+        copies: 1,
+      },
+    ],
     pageTrimMm: PAGE_FORMATS['a3-portrait'],
     bleedMm: 3,
     safeMm: 5,
@@ -355,7 +439,14 @@ export const PRINT_PROFILES: PrintProfile[] = [
     family: 'poster',
     nameKey: 'print.profile.poster-a2-year',
     construction: 'poster',
-    components: [{ kind: 'poster', labelKey: 'print.component.poster', trimMm: PAGE_FORMATS['a2-portrait'], copies: 1 }],
+    components: [
+      {
+        kind: 'poster',
+        labelKey: 'print.component.poster',
+        trimMm: PAGE_FORMATS['a2-portrait'],
+        copies: 1,
+      },
+    ],
     pageTrimMm: PAGE_FORMATS['a2-portrait'],
     bleedMm: 3,
     safeMm: 6,

@@ -4,6 +4,10 @@ export interface SizeMm {
 }
 
 export const PAGE_FORMATS = {
+  'a6-portrait': { w: 105, h: 148 },
+  'a6-landscape': { w: 148, h: 105 },
+  'a5-portrait': { w: 148, h: 210 },
+  'a5-landscape': { w: 210, h: 148 },
   'a4-portrait': { w: 210, h: 297 },
   'a4-landscape': { w: 297, h: 210 },
   'a3-portrait': { w: 297, h: 420 },

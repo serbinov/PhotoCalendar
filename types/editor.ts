@@ -59,6 +59,8 @@ export interface TextNode extends ObjectBase {
   italic: boolean;
   lineHeight: number;
   letterSpacing: number;
+  /** Vertical alignment inside the text box. */
+  verticalAlign?: 'top' | 'middle' | 'bottom';
   /** Template placeholders like `{year}`, `{author}` are resolved at render. */
   placeholders?: string[];
 }
@@ -86,11 +88,19 @@ export interface CalendarNode extends ObjectBase {
   weekStartsOn: 0 | 1;
   /** Year poster grid: columns × rows. */
   yearGrid?: { cols: number; rows: number };
+  /** Visual style: bordered grid (default) or minimal borderless numbers. */
+  style?: 'grid' | 'minimal';
+  /** Hide the built-in title (e.g. when a brush tag carries the month name). */
+  hideHeader?: boolean;
+  /** Draw a thin rule under the weekday header row. */
+  headerRule?: boolean;
+  /** Horizontal alignment of day numbers inside their column. */
+  numberAlign?: 'left' | 'center';
 }
 
 export interface DecorativeNode extends ObjectBase {
   kind: 'decor';
-  shape: 'rect' | 'ellipse' | 'line' | 'triangle';
+  shape: 'rect' | 'ellipse' | 'line' | 'triangle' | 'brush';
   fill: string;
   stroke: string;
   strokeWidthMm: number;
@@ -162,7 +172,7 @@ export type ObjKind = ObjNode['kind'];
 /** Object that supports the free transform tools (everything except background). */
 export type TransformableObject = Exclude<ObjNode, BackgroundNode>;
 
-export type PageRole = 'cover' | 'month' | 'final' | 'backing' | 'ribbon' | 'base';
+export type PageRole = 'cover' | 'month' | 'final' | 'backing' | 'ribbon' | 'base' | 'poster';
 
 export interface Page {
   id: string;

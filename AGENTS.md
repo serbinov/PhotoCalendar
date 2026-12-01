@@ -1,0 +1,52 @@
+# AGENTS.md
+
+Инструкции для AI-агентов и разработчиков, работающих в этом репозитории.
+
+## Команды
+
+Всегда запускайте перед завершением этапа:
+
+```bash
+npm run lint
+npm run typecheck
+npm run test
+npm run build
+```
+
+Быстро всё сразу: `npm run verify`. E2E отдельно: `npm run e2e` (нужен dev-сервер на :3100, Playwright поднимает сам).
+
+Установка: `npm install --legacy-peer-deps` (конфликт peer deps в текущем наборе).
+
+## Правила
+
+1. **Сначала скелет, потом функции.** Не смешивайте модули: `core/*` не импортирует UI, `components/*` не содержит бизнес-логики печати/календаря.
+2. **Не переписывайте работающее.** Расширяйте через новые функции и типы.
+3. **Календарь — ровно 42 ячейки.** Любое изменение `generateCalendar` должно сохранять инварианты: `days.length === 42`, единый `dayOfWeek` (0=вс..6=сб), `isWeekend` из `dayOfWeek`, `iso` уникален. Тесты в `core/calendar/calendarEngine.test.ts` обязательны.
+4. **Никаких магических чисел печати.** Вылет, safe, корешок, размеры — только из `PrintProfile` (`core/print/printProfiles.ts`). MediaBox = trim + 2×bleed.
+5. **Local-first и zero-egress.** Фото и проекты не отправляются на сервер. В рантайме запрещены сетевые запросы (`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`) и внешние ресурсы: шрифты, CSS, скрипты, иконки, картинки и трекеры только локальные (никаких `fonts.googleapis.com`, CDN, `placehold.co` и т.п.). Шрифты — `app/fonts/*.ttf` через `next/font/local` в `app/layout.tsx` (работает с `basePath`), лицензии — `public/licenses/`. Ассеты из `public/` подключаются через `lib/asset.ts` (`assetPath`). Единственные допустимые абсолютные URL — локальные `http://localhost` и пользовательские QR-ссылки из шаблонов/тестов. Проверка: `tests/localOnly.test.ts` (входит в `npm run test`).
+6. **i18n-паритет.** Любая новая строка добавляется в `locales/ru.json` и `locales/en.json`. Проверка:
+   ```bash
+   node -e "const fs=require('fs');const flat=(o,p='')=>Object.entries(o).flatMap(([k,v])=>{const key=p?p+'.'+k:k;return typeof v==='object'&&v&&!Array.isArray(v)?flat(v,key):[key]});const ru=flat(JSON.parse(fs.readFileSync('locales/ru.json','utf8')));const en=flat(JSON.parse(fs.readFileSync('locales/en.json','utf8')));console.log(ru.filter(k=>!en.includes(k)),en.filter(k=>!ru.includes(k)));"
+   ```
+   В UI не должно появляться «сырых» ключей.
+7. **Статический экспорт.** `output:'export'`, `basePath`. Нельзя использовать API routes, middleware, cookies, `@supabase/ssr`. Клиентские фичи — через `useSearchParams` внутри `<Suspense>`.
+8. **SSR-безопасность.** Konva и canvas рендерятся только на клиенте (`dynamic(..., { ssr:false })`). Canvas2D-код проверяет `typeof document`.
+9. **React 19 + ESLint.** Не вызывайте `setState` синхронно в теле `useEffect` (правило `react-hooks/set-state-in-effect`). Для внешних источников — `useSyncExternalStore` или колбэки/`requestAnimationFrame`.
+10. **Стиль.** Только типы без `any`, `import type`, 2 пробела, одинарные кавычки, `prettier` обязателен. Без комментариев, если не просили.
+11. **Тесты.** Для чистой логики (`core/*`) — Vitest, граничные случаи. UI — Testing Library/Playwright. Геометрия/prepress/календарь обязательны.
+12. **Секреты.** Никогда не коммитьте ключи; только `.env.example`. Сумму оплаты задаёт сервер.
+
+## Структура модулей
+
+- `core/calendar` — дни, сетки, год.
+- `core/print` — форматы и профили.
+- `core/export` — prepress, PDF, растровый рендер.
+- `core/photos` + `services/localDb` — импорт и хранение.
+- `core/events` — события, импорт/экспорт, раскладка подписей.
+- `core/projects` — схема, миграции, `.pcal`/`.pcalz`.
+- `core/templates` — темы, шаблоны страниц, стили конструктора (core/templates/styles.ts), автомат.
+- `core/payment` — адаптер оплаты (выключен флагом).
+
+## Дефолты продукта
+
+Год **2027**, `weekStartsOn=1`, `locale='ru'`, ДР — свободные подписи (`display:'label'`), режим «Автомат» воспроизводим по `seed`, hi-res экспорт за флагом оплаты.

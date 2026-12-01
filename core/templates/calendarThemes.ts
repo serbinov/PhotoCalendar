@@ -23,10 +23,10 @@ export const CALENDAR_THEMES: CalendarTheme[] = [
     dayColor: '#111827',
     mutedColor: '#9ca3af',
     weekendColor: '#e11d48',
-    todayColor: '#2563eb',
+    todayColor: '#512dcb',
     gridLineColor: '#e5e7eb',
     bg: '#ffffff',
-    accent: '#2563eb',
+    accent: '#512dcb',
   },
   {
     id: 'crayon',

@@ -3,35 +3,43 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg: #f6f4ef;
+  --bg: #fbf6f0;
   --surface: #ffffff;
-  --surface-2: #fbf9f5;
-  --border: #e4e0d7;
-  --text: #1d1f24;
-  --muted: #6b7076;
-  --primary: #2563eb;
+  --surface-2: #f5eee6;
+  --border: #ebe1d7;
+  --text: #1e1b2e;
+  --muted: #6f6880;
+  --primary: #512dcb;
   --primary-contrast: #ffffff;
-  --accent: #f97316;
-  --danger: #dc2626;
-  --success: #059669;
-  --ring: #2563eb;
-  --shadow: 0 1px 2px rgb(16 24 40 / 0.06), 0 8px 24px rgb(16 24 40 / 0.06);
+  --accent: #ff6b4a;
+  --accent-soft: #ffe3da;
+  --danger: #d92d20;
+  --success: #12b76a;
+  --ring: #512dcb;
+  --radius-sm: 0.5rem;
+  --radius: 0.875rem;
+  --radius-lg: 1.25rem;
+  --radius-pill: 999px;
+  --shadow: 0 1px 2px rgb(30 27 46 / 0.05), 0 10px 30px rgb(81 45 203 / 0.08);
+  --shadow-lift: 0 2px 4px rgb(30 27 46 / 0.06), 0 18px 44px rgb(81 45 203 / 0.16);
 }
 
 .dark {
-  --bg: #17181c;
-  --surface: #202228;
-  --surface-2: #262830;
-  --border: #33353d;
-  --text: #eef0f3;
-  --muted: #9aa0a8;
-  --primary: #7aa2ff;
-  --primary-contrast: #0f1116;
-  --accent: #fb923c;
-  --danger: #f87171;
-  --success: #34d399;
-  --ring: #7aa2ff;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.35);
+  --bg: #151021;
+  --surface: #1f1830;
+  --surface-2: #271f3a;
+  --border: #362c4d;
+  --text: #f2eef8;
+  --muted: #a79fbc;
+  --primary: #a78bfa;
+  --primary-contrast: #140f24;
+  --accent: #ff8a6a;
+  --accent-soft: #3a2230;
+  --danger: #f97066;
+  --success: #32d583;
+  --ring: #a78bfa;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 34px rgb(0 0 0 / 0.4);
+  --shadow-lift: 0 2px 6px rgb(0 0 0 / 0.45), 0 20px 48px rgb(0 0 0 / 0.5);
 }
 
 @theme inline {
@@ -44,11 +52,14 @@
   --color-primary: var(--primary);
   --color-primary-contrast: var(--primary-contrast);
   --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
   --color-danger: var(--danger);
   --color-success: var(--success);
   --color-ring: var(--ring);
   --font-sans:
-    'Inter', 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+    var(--font-nunito), 'Nunito', 'Segoe UI Variable', 'Segoe UI', 'Roboto', 'Helvetica Neue',
+    Arial, sans-serif;
+  --radius-lg: 1.25rem;
 }
 
 * {
@@ -69,12 +80,33 @@ body {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--primary) 25%, transparent);
+  background: color-mix(in srgb, var(--primary) 22%, transparent);
 }
 
 :focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+/* --- Brand typography --- */
+
+.pcs-display {
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+}
+
+.pcs-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: color-mix(in srgb, var(--accent) 72%, var(--text));
+  padding: 0.35rem 0.8rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 /* --- Shared primitives --- */
@@ -84,38 +116,52 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  border-radius: 0.625rem;
+  border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  padding: 0.5rem 0.9rem;
+  padding: 0.55rem 1rem;
   font-size: 0.875rem;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.25rem;
   cursor: pointer;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    color 120ms ease;
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    transform 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .pcs-btn:hover {
   background: var(--surface-2);
 }
 
+.pcs-btn:active {
+  transform: translateY(1px);
+}
+
 .pcs-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+  transform: none;
+}
+
+.pcs-btn--pill {
+  border-radius: var(--radius-pill);
+  padding: 0.7rem 1.4rem;
 }
 
 .pcs-btn--primary {
   background: var(--primary);
   border-color: var(--primary);
   color: var(--primary-contrast);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--primary) 18%, transparent);
 }
 
 .pcs-btn--primary:hover {
   background: color-mix(in srgb, var(--primary) 88%, black);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--primary) 22%, transparent);
 }
 
 .pcs-btn--ghost {
@@ -125,6 +171,17 @@ body {
 
 .pcs-btn--ghost:hover {
   background: var(--surface-2);
+}
+
+.pcs-btn--on-primary {
+  background: #ffffff;
+  border-color: transparent;
+  color: #1e1b2e;
+}
+
+.pcs-btn--on-primary:hover {
+  background: #ffffff;
+  opacity: 0.92;
 }
 
 .pcs-btn--icon {
@@ -140,13 +197,24 @@ body {
 .pcs-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 0.875rem;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+.pcs-card--interactive {
+  transition:
+    box-shadow 180ms ease,
+    border-color 180ms ease;
+}
+
+.pcs-card--interactive:hover {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
   box-shadow: var(--shadow);
 }
 
 .pcs-input {
   width: 100%;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
@@ -154,14 +222,38 @@ body {
   font-size: 0.85rem;
 }
 
+.pcs-input:focus {
+  border-color: var(--primary);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
+}
+
 .pcs-label {
   display: block;
   font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--muted);
   margin-bottom: 0.25rem;
+}
+
+.pcs-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--muted);
+  padding: 0.2rem 0.55rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pcs-badge--popular {
+  background: var(--primary);
+  color: var(--primary-contrast);
 }
 
 /* --- Calendar grid --- */
@@ -177,7 +269,7 @@ body {
 }
 
 .pcs-cal-grid__header {
-  font-weight: 700;
+  font-weight: 800;
   font-size: 1.1rem;
   line-height: 1.2;
 }
@@ -202,7 +294,7 @@ body {
 .pcs-cal-weekday {
   text-align: center;
   font-size: 0.65rem;
-  font-weight: 600;
+  font-weight: 700;
   text-transform: uppercase;
   padding: 0.15rem 0;
 }
@@ -232,10 +324,6 @@ body {
   border-radius: 999px;
   color: #fff;
   background: currentColor;
-}
-
-.pcs-cal-day--today .pcs-cal-day__num {
-  color: #fff;
 }
 
 .pcs-cal-grid--year {

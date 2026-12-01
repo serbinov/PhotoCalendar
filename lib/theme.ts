@@ -4,8 +4,8 @@ export type ResolvedTheme = 'light' | 'dark';
 export const THEME_STORAGE_KEY = 'pcs.theme';
 
 export const THEME_COLORS: Record<ResolvedTheme, string> = {
-  light: '#f6f4ef',
-  dark: '#17181c',
+  light: '#fbf6f0',
+  dark: '#151021',
 };
 
 export function isThemeMode(value: unknown): value is ThemeMode {

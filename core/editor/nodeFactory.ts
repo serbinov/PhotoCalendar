@@ -1,0 +1,156 @@
+import type {
+  BirthdayNode,
+  CalendarNode,
+  DecorativeNode,
+  ObjNode,
+  ObjectTransform,
+  PhotoNode,
+  QrNode,
+  TextNode,
+} from '@/types';
+import { uid } from '@/lib/utils';
+
+interface CommonInput {
+  name?: string;
+  opacity?: number;
+  visible?: boolean;
+  locked?: boolean;
+  z?: number;
+}
+
+function commonOverrides(input: CommonInput) {
+  return {
+    opacity: input.opacity ?? 1,
+    visible: input.visible ?? true,
+    locked: input.locked ?? false,
+    z: input.z ?? 0,
+    ...(input.name !== undefined ? { name: input.name } : {}),
+  };
+}
+function base(kind: ObjNode['kind'], x: number, y: number, w: number, h: number) {
+  const transform: ObjectTransform = { x, y, w, h, rotation: 0 };
+  return { id: uid(kind), transform, opacity: 1, visible: true, locked: false, z: 0 };
+}
+
+export function createTextNode(input: Partial<TextNode> & { text: string }): TextNode {
+  const { transform, ...rest } = input;
+  return {
+    ...base('text', transform?.x ?? 0, transform?.y ?? 0, transform?.w ?? 120, transform?.h ?? 20),
+    kind: 'text',
+    text: rest.text,
+    fontFamily: rest.fontFamily ?? 'Inter, sans-serif',
+    fontSizePt: rest.fontSizePt ?? 18,
+    color: rest.color ?? '#111827',
+    align: rest.align ?? 'center',
+    bold: rest.bold ?? false,
+    italic: rest.italic ?? false,
+    lineHeight: rest.lineHeight ?? 1.2,
+    letterSpacing: rest.letterSpacing ?? 0,
+    ...commonOverrides(rest),
+    ...(rest.verticalAlign !== undefined ? { verticalAlign: rest.verticalAlign } : {}),
+    ...(rest.placeholders !== undefined ? { placeholders: rest.placeholders } : {}),
+    ...(transform ? { transform: { ...base('text', 0, 0, 0, 0).transform, ...transform } } : {}),
+  };
+}
+
+export function createPhotoNode(input: Partial<PhotoNode> & { photoId: string }): PhotoNode {
+  const { transform, ...rest } = input;
+  return {
+    ...base('photo', transform?.x ?? 0, transform?.y ?? 0, transform?.w ?? 80, transform?.h ?? 60),
+    kind: 'photo',
+    photoId: rest.photoId,
+    crop: rest.crop ?? 'cover',
+    panX: rest.panX ?? 0,
+    panY: rest.panY ?? 0,
+    zoom: rest.zoom ?? 1,
+    ...(rest.filters !== undefined ? { filters: rest.filters } : {}),
+    ...(rest.border !== undefined ? { border: rest.border } : {}),
+    ...commonOverrides(rest),
+    ...(transform ? { transform: { ...base('photo', 0, 0, 0, 0).transform, ...transform } } : {}),
+  };
+}
+
+export function createCalendarNode(
+  input: Partial<CalendarNode> & { layout: CalendarNode['layout'] },
+): CalendarNode {
+  const { transform, ...rest } = input;
+  return {
+    ...base('calendar', transform?.x ?? 15, transform?.y ?? 40, transform?.w ?? 180, transform?.h ?? 140),
+    kind: 'calendar',
+    layout: rest.layout,
+    fontFamily: rest.fontFamily ?? 'Inter, sans-serif',
+    color: rest.color ?? '#111827',
+    mutedColor: rest.mutedColor ?? '#9ca3af',
+    weekendColor: rest.weekendColor ?? '#e11d48',
+    todayColor: rest.todayColor ?? '#2563eb',
+    headerColor: rest.headerColor ?? '#1f2937',
+    headerSizePt: rest.headerSizePt ?? 22,
+    daySizePt: rest.daySizePt ?? 10,
+    cellPaddingMm: rest.cellPaddingMm ?? 1,
+    gridLineColor: rest.gridLineColor ?? '#e5e7eb',
+    showGridLines: rest.showGridLines ?? false,
+    showAdjacentDays: rest.showAdjacentDays ?? true,
+    highlightToday: rest.highlightToday ?? true,
+    weekStartsOn: rest.weekStartsOn ?? 1,
+    ...(rest.month !== undefined ? { month: rest.month } : {}),
+    ...(rest.yearGrid !== undefined ? { yearGrid: rest.yearGrid } : {}),
+    ...(rest.style !== undefined ? { style: rest.style } : {}),
+    ...(rest.hideHeader !== undefined ? { hideHeader: rest.hideHeader } : {}),
+    ...(rest.headerRule !== undefined ? { headerRule: rest.headerRule } : {}),
+    ...(rest.numberAlign !== undefined ? { numberAlign: rest.numberAlign } : {}),
+    ...commonOverrides(rest),
+    ...(transform ? { transform: { ...base('calendar', 0, 0, 0, 0).transform, ...transform } } : {}),
+  };
+}
+
+export function createBirthdayNode(
+  input: Partial<BirthdayNode> & { eventId: string; person: string; dayLabel: string },
+): BirthdayNode {
+  const { transform, ...rest } = input;
+  return {
+    ...base('birthday', transform?.x ?? 10, transform?.y ?? 10, transform?.w ?? 55, transform?.h ?? 8),
+    kind: 'birthday',
+    eventId: rest.eventId,
+    person: rest.person,
+    dayLabel: rest.dayLabel,
+    fontFamily: rest.fontFamily ?? 'Inter, sans-serif',
+    fontSizePt: rest.fontSizePt ?? 10,
+    color: rest.color ?? '#b91c1c',
+    icon: rest.icon ?? 'cake',
+    iconColor: rest.iconColor ?? '#f59e0b',
+    ...(rest.auto !== undefined ? { auto: rest.auto } : {}),
+    ...commonOverrides(rest),
+    ...(transform ? { transform: { ...base('birthday', 0, 0, 0, 0).transform, ...transform } } : {}),
+  };
+}
+
+export function createDecorNode(input: Partial<DecorativeNode> = {}): DecorativeNode {
+  const { transform, ...rest } = input;
+  return {
+    ...base('decor', transform?.x ?? 40, transform?.y ?? 40, transform?.w ?? 40, transform?.h ?? 20),
+    kind: 'decor',
+    shape: rest.shape ?? 'rect',
+    fill: rest.fill ?? '#fde68a',
+    stroke: rest.stroke ?? 'transparent',
+    strokeWidthMm: rest.strokeWidthMm ?? 0,
+    ...(rest.radiusMm !== undefined ? { radiusMm: rest.radiusMm } : {}),
+    ...commonOverrides(rest),
+    ...(transform ? { transform: { ...base('decor', 0, 0, 0, 0).transform, ...transform } } : {}),
+  };
+}
+
+export function createQrNode(input: Partial<QrNode> & { value: string }): QrNode {
+  const { transform, ...rest } = input;
+  return {
+    ...base('qr', transform?.x ?? 20, transform?.y ?? 20, transform?.w ?? 25, transform?.h ?? 25),
+    kind: 'qr',
+    value: rest.value,
+    fg: rest.fg ?? '#111827',
+    bg: rest.bg ?? '#ffffff',
+    placeholder: rest.placeholder ?? true,
+    ...commonOverrides(rest),
+    ...(transform ? { transform: { ...base('qr', 0, 0, 0, 0).transform, ...transform } } : {}),
+  };
+}
+
+export const PLACEHOLDER_PHOTO_ID = '__placeholder__';

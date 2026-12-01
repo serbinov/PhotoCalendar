@@ -1,0 +1,433 @@
+import type { ObjNode, Page } from '@/types';
+import type { PrintProfile } from '@/types/print';
+import type { Locale } from '@/lib/locales';
+import { generateCalendar } from '@/core/calendar/calendarEngine';
+import { buildYearGrid, monthTitle } from '@/core/calendar/calendarLayout';
+import { brushPolygon } from '@/core/editor/brushPath';
+import { qrBit, qrMatrix } from '@/core/qr/qr';
+import { weekdayShort } from '@/lib/dateFormat';
+
+export interface RenderOptions {
+  /** Target DPI, clamped for very large formats. */
+  dpi?: number;
+  /** Resolve a photo id to a drawable image. */
+  loadImage: (photoId: string) => Promise<CanvasImageSource | undefined>;
+  /** Hard cap on the raster area in megapixels (default 60). */
+  maxMegapixels?: number;
+}
+
+export interface RenderedPage {
+  pageId: string;
+  blob: Blob;
+  widthPx: number;
+  heightPx: number;
+  /** Effective dpi after clamping. */
+  dpi: number;
+  /** True when the requested dpi was reduced to fit canvas limits. */
+  clamped: boolean;
+}
+
+function cssFilter(filters: NonNullable<Extract<ObjNode, { kind: 'photo' }>['filters']>): string {
+  const parts: string[] = [];
+  if (filters.brightness !== 1) parts.push(`brightness(${filters.brightness})`);
+  if (filters.contrast !== 1) parts.push(`contrast(${filters.contrast})`);
+  if (filters.saturation !== 1) parts.push(`saturate(${filters.saturation})`);
+  if (filters.blur > 0) parts.push(`blur(${filters.blur}px)`);
+  if (filters.grayscale > 0) parts.push(`grayscale(${filters.grayscale})`);
+  if (filters.sepia > 0) parts.push(`sepia(${filters.sepia})`);
+  if (filters.hueRotate !== 0) parts.push(`hue-rotate(${filters.hueRotate}deg)`);
+  return parts.length ? parts.join(' ') : 'none';
+}
+
+function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  if (radius <= 0) {
+    ctx.rect(x, y, w, h);
+    return;
+  }
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
+function drawText(
+  ctx: CanvasRenderingContext2D,
+  node: Extract<ObjNode, { kind: 'text' }>,
+  pxPerMm: number,
+  dpi: number,
+): void {
+  const fontSize = Math.max(1, node.fontSizePt * (dpi / 72));
+  ctx.font = `${node.italic ? 'italic ' : ''}${node.bold ? '700' : '400'} ${fontSize}px ${node.fontFamily}`;
+  ctx.fillStyle = node.color;
+  ctx.textBaseline = 'top';
+  const maxWidth = node.transform.w * pxPerMm;
+  const lineHeight = fontSize * node.lineHeight;
+  const lines: string[] = [];
+  for (const paragraph of node.text.split('\n')) {
+    let line = '';
+    for (const word of paragraph.split(' ')) {
+      const test = line ? `${line} ${word}` : word;
+      if (ctx.measureText(test).width > maxWidth && line) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = test;
+      }
+    }
+    lines.push(line);
+  }
+  const totalHeight = lines.length * lineHeight;
+  const boxHeight = node.transform.h * pxPerMm;
+  const verticalAlign = node.verticalAlign ?? 'top';
+  const offsetY =
+    verticalAlign === 'middle'
+      ? Math.max(0, (boxHeight - totalHeight) / 2)
+      : verticalAlign === 'bottom'
+        ? Math.max(0, boxHeight - totalHeight)
+        : 0;
+  lines.forEach((line, index) => {
+    const width = ctx.measureText(line).width;
+    let x = 0;
+    if (node.align === 'center') x = (maxWidth - width) / 2;
+    else if (node.align === 'right') x = maxWidth - width;
+    ctx.fillText(line, x, offsetY + index * lineHeight);
+  });
+  void totalHeight;
+}
+
+function drawYearCalendar(
+  ctx: CanvasRenderingContext2D,
+  node: Extract<ObjNode, { kind: 'calendar' }>,
+  year: number,
+  locale: Locale,
+  pxPerMm: number,
+  dpi: number,
+): void {
+  const cols = node.yearGrid?.cols ?? 4;
+  const rows = node.yearGrid?.rows ?? 3;
+  const cells = buildYearGrid(year, { locale, weekStartsOn: node.weekStartsOn, cols, rows });
+  const gap = 2 * pxPerMm;
+  const cellW = (node.transform.w * pxPerMm - gap * (cols - 1)) / cols;
+  const cellH = (node.transform.h * pxPerMm - gap * (rows - 1)) / rows;
+  for (const cell of cells) {
+    ctx.save();
+    ctx.translate(cell.col * (cellW + gap), cell.row * (cellH + gap));
+    const mini: Extract<ObjNode, { kind: 'calendar' }> = {
+      ...node,
+      layout: 'month',
+      month: cell.month,
+      showGridLines: false,
+      transform: { x: 0, y: 0, w: node.transform.w / cols, h: node.transform.h / rows, rotation: 0 },
+    };
+    drawMonthCalendar(ctx, mini, year, locale, pxPerMm, dpi, cellW, cellH, cell.monthTitle);
+    ctx.restore();
+  }
+}
+
+function drawMonthCalendar(
+  ctx: CanvasRenderingContext2D,
+  node: Extract<ObjNode, { kind: 'calendar' }>,
+  year: number,
+  locale: Locale,
+  pxPerMm: number,
+  dpi: number,
+  widthPx: number,
+  heightPx: number,
+  title?: string,
+): void {
+  const month = node.month ?? 0;
+  const calendar = generateCalendar(year, month, node.weekStartsOn);
+  const cols = calendar.weekLength;
+  const rows = calendar.weekCount;
+  const minimal = node.style === 'minimal';
+  const hideHeader = node.hideHeader === true;
+  const numberAlign: CanvasTextAlign = (node.numberAlign ?? (minimal ? 'center' : 'left')) === 'center' ? 'center' : 'left';
+  const headerPx = hideHeader ? 0 : Math.max(4, node.headerSizePt * (dpi / 72) * 1.15);
+  const weekdayPx = (minimal ? 6 : 3.2) * pxPerMm;
+  const gridTop = headerPx;
+  const cellsTop = gridTop + weekdayPx;
+  const cellW = widthPx / cols;
+  const cellH = (heightPx - cellsTop) / rows;
+  const dayFont = Math.max(2, Math.min(cellH * (minimal ? 0.52 : 0.42), node.daySizePt * (dpi / 72)));
+
+  ctx.save();
+  ctx.textBaseline = 'middle';
+  if (!hideHeader) {
+    ctx.fillStyle = node.headerColor;
+    ctx.font = `700 ${Math.max(3, node.headerSizePt * (dpi / 72))}px ${node.fontFamily}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(title ?? monthTitle(year, month, locale), 0, headerPx / 2);
+  }
+
+  ctx.font = `${minimal ? 700 : 600} ${Math.max(1.6, weekdayPx * (minimal ? 0.5 : 0.55))}px ${node.fontFamily}`;
+  ctx.textAlign = 'center';
+  const headers = Array.from({ length: 7 }, (_, i) => weekdayShort((i + node.weekStartsOn) % 7, locale));
+  headers.forEach((label, i) => {
+    const dow = (i + node.weekStartsOn) % 7;
+    const weekendHeader = dow === 0 || dow === 6;
+    ctx.fillStyle = minimal ? (weekendHeader ? node.weekendColor : node.color) : node.mutedColor;
+    ctx.fillText(label, i * cellW + cellW / 2, gridTop + weekdayPx / 2);
+  });
+
+  if (node.headerRule) {
+    ctx.strokeStyle = node.gridLineColor;
+    ctx.lineWidth = Math.max(0.4, 0.2 * pxPerMm);
+    ctx.beginPath();
+    ctx.moveTo(0, cellsTop - 0.6 * pxPerMm);
+    ctx.lineTo(widthPx, cellsTop - 0.6 * pxPerMm);
+    ctx.stroke();
+  }
+
+  if (node.showGridLines && !minimal) {
+    ctx.strokeStyle = node.gridLineColor;
+    ctx.lineWidth = Math.max(0.4, 0.15 * pxPerMm);
+    ctx.beginPath();
+    for (let r = 0; r <= rows; r += 1) {
+      const y = cellsTop + r * cellH;
+      ctx.moveTo(0, y);
+      ctx.lineTo(widthPx, y);
+    }
+    for (let c = 0; c <= cols; c += 1) {
+      const x = c * cellW;
+      ctx.moveTo(x, gridTop);
+      ctx.lineTo(x, heightPx);
+    }
+    ctx.stroke();
+  }
+
+  ctx.textAlign = numberAlign;
+  ctx.font = `${minimal ? 700 : 400} ${dayFont}px ${node.fontFamily}`;
+  ctx.textBaseline = minimal ? 'middle' : 'top';
+  calendar.days.forEach((day, index) => {
+    if (!day.isCurrentMonth && !node.showAdjacentDays) return;
+    const col = index % cols;
+    const row = Math.floor(index / cols);
+    const color = !day.isCurrentMonth
+      ? node.mutedColor
+      : day.isToday && node.highlightToday
+        ? node.todayColor
+        : day.isWeekend
+          ? node.weekendColor
+          : node.color;
+    ctx.fillStyle = color;
+    const x = numberAlign === 'center' ? col * cellW + cellW / 2 : col * cellW + 0.4 * pxPerMm;
+    const y = minimal ? cellsTop + row * cellH + cellH / 2 : cellsTop + row * cellH + 0.3 * pxPerMm;
+    ctx.fillText(String(day.date), x, y);
+  });
+  ctx.restore();
+}
+function drawObject(
+  ctx: CanvasRenderingContext2D,
+  node: ObjNode,
+  year: number,
+  locale: Locale,
+  pxPerMm: number,
+  dpi: number,
+  images: Map<string, CanvasImageSource>,
+): void {
+  const t = node.transform;
+  ctx.save();
+  ctx.globalAlpha = node.opacity;
+  ctx.translate((t.x + t.w / 2) * pxPerMm, (t.y + t.h / 2) * pxPerMm);
+  ctx.rotate((t.rotation * Math.PI) / 180);
+  ctx.translate((-t.w / 2) * pxPerMm, (-t.h / 2) * pxPerMm);
+  const w = t.w * pxPerMm;
+  const h = t.h * pxPerMm;
+
+  if (node.kind === 'photo') {
+    const image = images.get(node.photoId);
+    const border = node.border;
+    if (image) {
+      const iw = 'width' in image ? Number(image.width) : 0;
+      const ih = 'height' in image ? Number(image.height) : 0;
+      if (iw && ih) {
+        const scale = Math.max(w / iw, h / ih);
+        const dw = iw * scale;
+        const dh = ih * scale;
+        ctx.save();
+        roundedRect(ctx, 0, 0, w, h, (border?.radiusMm ?? 0) * pxPerMm);
+        ctx.clip();
+        if (node.filters && cssFilter(node.filters) !== 'none') ctx.filter = cssFilter(node.filters);
+        ctx.drawImage(image, (w - dw) / 2 + node.panX * w * 0.5, (h - dh) / 2 + node.panY * h * 0.5, dw, dh);
+        ctx.restore();
+      }
+    } else {
+      ctx.fillStyle = '#e5e7eb';
+      roundedRect(ctx, 0, 0, w, h, (border?.radiusMm ?? 0) * pxPerMm);
+      ctx.fill();
+    }
+    if (border && border.widthMm > 0) {
+      ctx.strokeStyle = border.color;
+      ctx.lineWidth = border.widthMm * pxPerMm;
+      roundedRect(ctx, 0, 0, w, h, border.radiusMm * pxPerMm);
+      ctx.stroke();
+    }
+  } else if (node.kind === 'text') {
+    drawText(ctx, node, pxPerMm, dpi);
+  } else if (node.kind === 'calendar') {
+    if (node.layout === 'year') drawYearCalendar(ctx, node, year, locale, pxPerMm, dpi);
+    else drawMonthCalendar(ctx, node, year, locale, pxPerMm, dpi, w, h);
+  } else if (node.kind === 'decor') {
+    ctx.fillStyle = node.fill;
+    ctx.strokeStyle = node.stroke;
+    ctx.lineWidth = node.strokeWidthMm * pxPerMm;
+    if (node.shape === 'ellipse') {
+      ctx.beginPath();
+      ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (node.strokeWidthMm) ctx.stroke();
+    } else if (node.shape === 'triangle') {
+      ctx.beginPath();
+      ctx.moveTo(w / 2, 0);
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.fill();
+      if (node.strokeWidthMm) ctx.stroke();
+    } else if (node.shape === 'line') {
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.stroke();
+    } else if (node.shape === 'brush') {
+      const points = brushPolygon(w, h);
+      ctx.beginPath();
+      ctx.moveTo(points[0] ?? 0, points[1] ?? 0);
+      for (let i = 2; i < points.length; i += 2) {
+        ctx.lineTo(points[i] ?? 0, points[i + 1] ?? 0);
+      }
+      ctx.closePath();
+      ctx.fill();
+      if (node.strokeWidthMm) ctx.stroke();
+    } else {
+      roundedRect(ctx, 0, 0, w, h, (node.radiusMm ?? 0) * pxPerMm);
+      ctx.fill();
+      if (node.strokeWidthMm) ctx.stroke();
+    }
+  } else if (node.kind === 'birthday') {
+    ctx.fillStyle = node.iconColor;
+    ctx.beginPath();
+    ctx.arc(4 * pxPerMm, h / 2, 2.6 * pxPerMm, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = node.color;
+    ctx.font = `500 ${Math.max(2, node.fontSizePt * (dpi / 72))}px ${node.fontFamily}`;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${node.person} · ${node.dayLabel}`, 8 * pxPerMm, h / 2, Math.max(1, w - 8 * pxPerMm));
+  } else if (node.kind === 'qr') {
+    ctx.fillStyle = node.bg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = node.fg;
+    const matrix = qrMatrix(node.value);
+    if (matrix) {
+      const cell = w / (matrix.size + 2);
+      for (let row = 0; row < matrix.size; row += 1) {
+        for (let col = 0; col < matrix.size; col += 1) {
+          if (qrBit(matrix, row, col)) ctx.fillRect(cell * (col + 1), cell * (row + 1), cell, cell);
+        }
+      }
+    } else {
+      const cell = w / 9;
+      for (let row = 0; row < 9; row += 1) {
+        for (let col = 0; col < 9; col += 1) {
+          if ((row * 7 + col * 3) % 5 < 2) ctx.fillRect(col * cell, row * cell, cell, cell);
+        }
+      }
+    }
+  } else if (node.kind === 'eventIcon' || node.kind === 'sticker') {
+    ctx.fillStyle = node.kind === 'eventIcon' ? node.color : node.color;
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, Math.min(w, h) / 2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (node.kind === 'dieline') {
+    ctx.strokeStyle = node.stroke;
+    ctx.setLineDash([3 * pxPerMm, 2 * pxPerMm]);
+    ctx.strokeRect(0, 0, w, h);
+  }
+  ctx.restore();
+}
+
+function effectiveDpi(profile: PrintProfile, requested: number, maxMegapixels: number): { dpi: number; clamped: boolean } {
+  const mediaW = profile.pageTrimMm.w + profile.bleedMm * 2;
+  const mediaH = profile.pageTrimMm.h + profile.bleedMm * 2;
+  let dpi = requested;
+  let pxPerMm = dpi / 25.4;
+  let mp = (mediaW * pxPerMm * mediaH * pxPerMm) / 1_000_000;
+  while (mp > maxMegapixels && dpi > 72) {
+    dpi = Math.floor(dpi * 0.85);
+    pxPerMm = dpi / 25.4;
+    mp = (mediaW * pxPerMm * mediaH * pxPerMm) / 1_000_000;
+  }
+  return { dpi, clamped: dpi !== requested };
+}
+
+export async function renderPageToBlob(
+  page: Page,
+  profile: PrintProfile,
+  year: number,
+  locale: Locale,
+  options: RenderOptions,
+): Promise<RenderedPage> {
+  if (typeof document === 'undefined') throw new Error('renderPageToBlob requires a DOM environment');
+  const requested = options.dpi ?? 300;
+  const { dpi, clamped } = effectiveDpi(profile, requested, options.maxMegapixels ?? 60);
+  const pxPerMm = dpi / 25.4;
+  const mediaW = profile.pageTrimMm.w + profile.bleedMm * 2;
+  const mediaH = profile.pageTrimMm.h + profile.bleedMm * 2;
+  const widthPx = Math.round(mediaW * pxPerMm);
+  const heightPx = Math.round(mediaH * pxPerMm);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = widthPx;
+  canvas.height = heightPx;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D context is unavailable');
+
+  ctx.fillStyle = page.background || '#ffffff';
+  ctx.fillRect(0, 0, widthPx, heightPx);
+
+  const images = new Map<string, CanvasImageSource>();
+  for (const node of page.objects) {
+    if (node.kind === 'photo' && !images.has(node.photoId)) {
+      const image = await options.loadImage(node.photoId);
+      if (image) images.set(node.photoId, image);
+    }
+  }
+
+  // Shift into the bleed area so the trim art is positioned correctly.
+  ctx.save();
+  ctx.translate(profile.bleedMm * pxPerMm, profile.bleedMm * pxPerMm);
+  const ordered = [...page.objects].sort((a, b) => a.z - b.z);
+  for (const node of ordered) {
+    if (!node.visible) continue;
+    if (node.kind === 'background') continue;
+    drawObject(ctx, node, year, locale, pxPerMm, dpi, images);
+  }
+  ctx.restore();
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((result) => {
+      if (result) resolve(result);
+      else reject(new Error('canvas.toBlob returned null'));
+    }, 'image/png');
+  });
+
+  return { pageId: page.id, blob, widthPx, heightPx, dpi, clamped };
+}
+
+export async function renderPagesToBlobs(
+  pages: Page[],
+  profile: PrintProfile,
+  year: number,
+  locale: Locale,
+  options: RenderOptions,
+): Promise<RenderedPage[]> {
+  const results: RenderedPage[] = [];
+  for (const page of pages) {
+    results.push(await renderPageToBlob(page, profile, year, locale, options));
+  }
+  return results;
+}
