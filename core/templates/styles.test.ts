@@ -132,7 +132,7 @@ describe('styled calendar templates', () => {
       .map((object) => (object && object.kind === 'photo' ? object.photoId : ''));
     expect(new Set(monthIds).size).toBe(12);
     const coverTwelve = twelve[0]!.objects.find((object) => object.kind === 'photo');
-    expect(coverTwelve && coverTwelve.kind === 'photo' ? coverTwelve.photoId : '').toBe('p0');
+    expect(coverTwelve && coverTwelve.kind === 'photo' ? coverTwelve.photoId : '').toBe('p11');
   });
 
   it('renders birthdays and captions on the matching month only', () => {

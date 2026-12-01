@@ -8,7 +8,6 @@ import {
   ArrowRight,
   Check,
   FileDown,
-  ImagePlus,
   Loader2,
   Pencil,
   Plus,
@@ -33,6 +32,7 @@ import { cn, uid } from '@/lib/utils';
 import { MockupSvg } from '@/components/print/MockupSvg';
 import { StyleThumb } from './StyleThumb';
 import { ScaleMockup } from './ScaleMockup';
+import { SlotBoard } from './SlotBoard';
 
 const DRAFT_KEY = 'pcs.activeProject';
 
@@ -662,32 +662,24 @@ export function CreateWizard() {
                 />
               </div>
 
-              {photos.length ? (
-                <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
-                  {photos.map((photo) => (
-                    <li
-                      key={photo.id}
-                      className="group relative aspect-square overflow-hidden rounded-lg bg-[var(--surface-2)]"
-                    >
-                      {urls[photo.id] ? (
-                        <img src={urls[photo.id]} alt="" className="h-full w-full object-cover" />
-                      ) : null}
-                      <button
-                        type="button"
-                        onClick={() => removePhoto(photo.id)}
-                        aria-label={t('create.removePhoto')}
-                        className="absolute right-1 top-1 inline-flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+              {profile && style ? (
+                <SlotBoard
+                  profile={profile}
+                  style={style}
+                  photos={photos}
+                  urls={urls}
+                  locale={locale}
+                  year={2027}
+                  title={title}
+                  coverLabel={t('create.cover')}
+                  removeLabel={t('create.removePhoto')}
+                  onRemovePhoto={removePhoto}
+                  onAddPhotos={() => fileRef.current?.click()}
+                />
               ) : (
-                <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--border)] px-4 py-10 text-center">
-                  <ImagePlus size={22} className="text-[var(--muted)]" />
-                  <p className="text-sm text-[var(--muted)]">{t('create.dropHint')}</p>
-                </div>
+                <p className="py-8 text-center text-sm text-[var(--muted)]">
+                  {t('create.dropHint')}
+                </p>
               )}
 
               <p className="mt-3 text-xs text-[var(--muted)]">{slotHint}</p>

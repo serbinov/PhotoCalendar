@@ -223,7 +223,7 @@ function photoAt(ctx: StyledContext, index: number): PhotoRef | undefined {
 /** Cover uses a dedicated 13th photo when provided, otherwise the first month photo. */
 function coverPhoto(ctx: StyledContext): PhotoRef | undefined {
   const photos = ctx.photos ?? [];
-  return photos[12] ?? photos[0];
+  return photos[12] ?? photos[photos.length - 1];
 }
 
 /** Birthday labels and free captions attached to a given month. */
