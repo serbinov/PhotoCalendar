@@ -556,7 +556,7 @@
     "yearLabel": "Year",
     "editPage": "Edit",
     "noPhoto": "No photo",
-    "slotCropHint": "Tap a photo to mark the important area for “Auto”."
+    "slotCropHint": "The frame shows what will appear in the calendar. Click the photo on the left or the page on the right to set the center."
   },
   "typeName": {
     "flip": "Flip wall",

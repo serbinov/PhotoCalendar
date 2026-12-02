@@ -15,12 +15,13 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { ObjNode, Page, PhotoRef, ProjectDoc } from '@/types';
+import type { ObjNode, Page, PhotoNode, PhotoRef, ProjectDoc } from '@/types';
 import type { PrintFamily, PrintProfile } from '@/types/print';
 import { useT } from '@/components/ui/I18nProvider';
 import { CALENDAR_STYLES, findStyle, type StyleDef } from '@/core/templates/styles';
 import { PRINT_PROFILES, getProfile } from '@/core/print/printProfiles';
 import { formatLabel } from '@/core/print/formats';
+import { componentSize } from '@/core/print/printGeometry';
 import { createDraftProject } from '@/components/editor/draftProject';
 import { exportDocumentPdf } from '@/core/export/exportDocument';
 import { renderPageToBlob } from '@/core/export/renderPages';
@@ -317,16 +318,21 @@ function focusFromEvent(
   };
 }
 
+const SLOT_PREVIEW_W = 140;
+const SLOT_PREVIEW_H = 180;
+
 function SlotPhoto({
   photo,
   mode,
   focus,
+  cropRect,
   onFocus,
   emptyLabel,
 }: {
   photo?: PhotoRef;
   mode: SlotMode;
   focus?: FocusPoint;
+  cropRect?: { x: number; y: number; w: number; h: number };
   onFocus: (focus: FocusPoint) => void;
   emptyLabel: string;
 }) {
@@ -344,31 +350,59 @@ function SlotPhoto({
     };
   }, [photo]);
 
-  const objectFit = mode === 'fit' ? 'contain' : mode === 'stretch' ? 'fill' : 'cover';
-  const dotLeft = focus ? `${focus.x * 100}%` : null;
-  const dotTop = focus ? `${focus.y * 100}%` : null;
+  const aspect = photo && photo.width && photo.height ? photo.width / photo.height : 1;
+  const containerAspect = SLOT_PREVIEW_W / SLOT_PREVIEW_H;
+  const drawnW = aspect > containerAspect ? SLOT_PREVIEW_W : SLOT_PREVIEW_H * aspect;
+  const drawnH = aspect > containerAspect ? SLOT_PREVIEW_W / aspect : SLOT_PREVIEW_H;
+  const offsetX = (SLOT_PREVIEW_W - drawnW) / 2;
+  const offsetY = (SLOT_PREVIEW_H - drawnH) / 2;
+  const focusLeft = focus ? offsetX + focus.x * drawnW : 0;
+  const focusTop = focus ? offsetY + focus.y * drawnH : 0;
+  const frame =
+    cropRect && photo
+      ? {
+          left: offsetX + cropRect.x * drawnW,
+          top: offsetY + cropRect.y * drawnH,
+          width: cropRect.w * drawnW,
+          height: cropRect.h * drawnH,
+        }
+      : null;
 
   return (
     <button
       type="button"
       onClick={(event) => {
-        if (photo) onFocus(focusFromEvent(event, photo, mode));
+        if (photo) onFocus(focusFromEvent(event, photo, 'fit'));
       }}
-      className="relative h-44 w-32 shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-2)]"
+      className="relative shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-2)]"
+      style={{ width: SLOT_PREVIEW_W, height: SLOT_PREVIEW_H }}
       aria-label={emptyLabel}
     >
       {photo && url ? (
-        <img ref={imgRef} src={url} alt="" className="h-full w-full" style={{ objectFit }} />
+        <img
+          ref={imgRef}
+          src={url}
+          alt=""
+          className="h-full w-full"
+          style={{ objectFit: 'contain' }}
+        />
       ) : (
         <span className="flex h-full w-full items-center justify-center px-2 text-center text-xs text-[var(--muted)]">
           {emptyLabel}
         </span>
       )}
-      {photo && focus && mode === 'auto' && dotLeft && dotTop ? (
+      {frame && mode === 'auto' ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute border-2 border-[var(--primary)]"
+          style={{ ...frame, boxShadow: '0 0 0 9999px rgba(17, 24, 39, 0.35)' }}
+        />
+      ) : null}
+      {photo && focus ? (
         <span
           aria-hidden
           className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white bg-[var(--primary)] shadow"
-          style={{ left: dotLeft, top: dotTop }}
+          style={{ left: focusLeft, top: focusTop }}
         />
       ) : null}
     </button>
@@ -505,6 +539,54 @@ export function CreateWizard() {
     );
     if (index >= 0) return index;
     return doc.pages.findIndex((page) => page.role === 'poster');
+  };
+
+  const pageForSlot = (key: string) => {
+    const index = pageIndexForSlot(key);
+    return index >= 0 && doc ? doc.pages[index] : undefined;
+  };
+
+  const photoNodeForSlot = (key: string): PhotoNode | undefined => {
+    const page = pageForSlot(key);
+    if (!page) return undefined;
+    const nodes = page.objects.filter((object): object is PhotoNode => object.kind === 'photo');
+    if (page.role === 'poster') {
+      const month = Number(key.replace('month-', ''));
+      return nodes[month];
+    }
+    return nodes[0];
+  };
+
+  const slotCropRect = (
+    key: string,
+  ): { x: number; y: number; w: number; h: number } | undefined => {
+    const node = photoNodeForSlot(key);
+    const mode = slotState[key]?.mode ?? 'auto';
+    if (!node || !photos.length) return undefined;
+    if (mode !== 'auto') return { x: 0, y: 0, w: 1, h: 1 };
+    const photo = photos.find((item) => item.id === node.photoId);
+    if (!photo) return undefined;
+    const analysis = analyzeDimensions(node.photoId, photo.width, photo.height);
+    return computeCrop({
+      photo: analysis,
+      frameAspect: node.transform.w / node.transform.h,
+      frameWidthMm: node.transform.w,
+      frameHeightMm: node.transform.h,
+      focus: focusById[node.photoId],
+    }).rect;
+  };
+
+  const slotPhotoBox = (key: string) => {
+    const page = pageForSlot(key);
+    const node = photoNodeForSlot(key);
+    if (!page || !node || !profile) return null;
+    const size = page.role === 'ribbon' ? componentSize(profile, 'ribbon') : profile.pageTrimMm;
+    return {
+      left: (node.transform.x / size.w) * 100,
+      top: (node.transform.y / size.h) * 100,
+      width: (node.transform.w / size.w) * 100,
+      height: (node.transform.h / size.h) * 100,
+    };
   };
 
   const styleDocs = useMemo(() => {
@@ -1019,6 +1101,10 @@ export function CreateWizard() {
                     ? t('create.cover')
                     : monthNameCapitalized(Number(key.replace('month-', '')), locale);
                 const previewIndex = pageIndexForSlot(key);
+                const cropRect = slotCropRect(key);
+                const photoBox = slotPhotoBox(key);
+                const node = photoNodeForSlot(key);
+                const hitPhoto = node ? photos.find((item) => item.id === node.photoId) : undefined;
                 return (
                   <div
                     key={key}
@@ -1029,6 +1115,7 @@ export function CreateWizard() {
                         photo={photo}
                         mode={slot?.mode ?? 'auto'}
                         focus={photo ? focusById[photo.id] : undefined}
+                        cropRect={cropRect}
                         onFocus={(focus) => {
                           if (photo) setFocusById((current) => ({ ...current, [photo.id]: focus }));
                         }}
@@ -1086,8 +1173,38 @@ export function CreateWizard() {
                     </div>
                     <div className="pcs-card flex items-center justify-center p-3">
                       {doc && previewIndex >= 0 ? (
-                        <div className="w-[300px] max-w-full">
+                        <div className="relative w-[300px] max-w-full">
                           <PageThumb doc={doc} pageIndex={previewIndex} widthPx={420} />
+                          {photoBox && hitPhoto ? (
+                            <button
+                              type="button"
+                              aria-label={t('create.slotCropHint')}
+                              className="absolute cursor-crosshair rounded-sm border border-transparent hover:border-[var(--primary)]"
+                              style={photoBox}
+                              onClick={(event) => {
+                                const rect = event.currentTarget.getBoundingClientRect();
+                                const u = Math.max(
+                                  0,
+                                  Math.min(1, (event.clientX - rect.left) / rect.width),
+                                );
+                                const v = Math.max(
+                                  0,
+                                  Math.min(1, (event.clientY - rect.top) / rect.height),
+                                );
+                                const mode = slot?.mode ?? 'auto';
+                                const crop =
+                                  mode === 'auto' ? cropRect : { x: 0, y: 0, w: 1, h: 1 };
+                                if (!crop) return;
+                                setFocusById((current) => ({
+                                  ...current,
+                                  [hitPhoto.id]: {
+                                    x: crop.x + u * crop.w,
+                                    y: crop.y + v * crop.h,
+                                  },
+                                }));
+                              }}
+                            />
+                          ) : null}
                         </div>
                       ) : (
                         <span className="text-xs text-[var(--muted)]">{t('create.noPhoto')}</span>
