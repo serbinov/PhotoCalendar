@@ -26,10 +26,7 @@ export function LandingPage() {
       {/* Hero */}
       <section className="grid gap-12 py-12 md:grid-cols-[1.02fr_0.98fr] md:items-center md:py-20">
         <div>
-          <p className="pcs-eyebrow">
-            <Sparkles size={13} /> RU / EN · local-first
-          </p>
-          <h1 className="pcs-display mt-5 text-4xl md:text-[3.4rem]">{t('landing.heroTitle')}</h1>
+          <h1 className="pcs-display text-4xl md:text-[3.4rem]">{t('landing.heroTitle')}</h1>
           <p className="mt-5 max-w-xl text-base leading-relaxed text-[var(--muted)]">
             {t('landing.heroSubtitle')}
           </p>
