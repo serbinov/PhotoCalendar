@@ -9,8 +9,10 @@ import {
   Check,
   FileDown,
   Loader2,
+  MoveHorizontal,
   Pencil,
   Plus,
+  Shrink,
   Sparkles,
   Trash2,
   Upload,
@@ -409,6 +411,45 @@ function SlotPhoto({
   );
 }
 
+function IconButton({
+  label,
+  active,
+  danger,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  active?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        'group relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors',
+        active
+          ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-contrast)]'
+          : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-2)]',
+        danger && !active && 'hover:border-[var(--accent)] hover:text-[var(--accent)]',
+        disabled && 'cursor-not-allowed opacity-45',
+      )}
+    >
+      {children}
+      <span className="pointer-events-none absolute right-full top-1/2 z-20 mr-2 -translate-y-1/2 whitespace-nowrap rounded-md bg-[var(--text)] px-2 py-0.5 text-[11px] font-medium text-[var(--surface)] opacity-0 shadow transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+        {label}
+      </span>
+    </button>
+  );
+}
+
 export function CreateWizard() {
   const { t, locale } = useT();
   const router = useRouter();
@@ -462,6 +503,14 @@ export function CreateWizard() {
       : mode === 'stretch'
         ? t('create.modeStretch')
         : t('create.modeAuto');
+  const modeIcon = (mode: SlotMode) =>
+    mode === 'fit' ? (
+      <Shrink size={15} />
+    ) : mode === 'stretch' ? (
+      <MoveHorizontal size={15} />
+    ) : (
+      <Sparkles size={15} />
+    );
 
   const draftEvents = useMemo(
     () =>
@@ -1065,14 +1114,13 @@ export function CreateWizard() {
                 </span>
                 <div className="ml-auto flex flex-wrap gap-1">
                   {(['fit', 'stretch', 'auto'] as const).map((mode) => (
-                    <button
+                    <IconButton
                       key={mode}
-                      type="button"
-                      className="pcs-btn px-2 text-[11px]"
+                      label={modeLabel(mode)}
                       onClick={() => applyModeToAll(mode)}
                     >
-                      {modeLabel(mode)}
-                    </button>
+                      {modeIcon(mode)}
+                    </IconButton>
                   ))}
                 </div>
                 <input
@@ -1088,9 +1136,10 @@ export function CreateWizard() {
                 />
               </div>
 
-              <div className="hidden gap-3 px-1 text-xs font-bold text-[var(--muted)] lg:grid lg:grid-cols-[320px_minmax(0,1fr)]">
-                <span>{t('create.uploadSlot')}</span>
+              <div className="hidden gap-3 px-1 text-xs font-bold text-[var(--muted)] lg:grid lg:grid-cols-[200px_minmax(0,1fr)_56px]">
+                <span>{t('create.photosTitle')}</span>
                 <span>{t('create.previewLabel')}</span>
+                <span />
               </div>
 
               {slotKeys.map((key) => {
@@ -1105,15 +1154,17 @@ export function CreateWizard() {
                 const photoBox = slotPhotoBox(key);
                 const node = photoNodeForSlot(key);
                 const hitPhoto = node ? photos.find((item) => item.id === node.photoId) : undefined;
+                const mode = slot?.mode ?? 'auto';
                 return (
                   <div
                     key={key}
-                    className="grid items-stretch gap-3 lg:grid-cols-[320px_minmax(0,1fr)]"
+                    className="grid items-stretch gap-3 lg:grid-cols-[200px_minmax(0,1fr)_56px]"
                   >
-                    <div className="pcs-card flex gap-3 p-3">
+                    <div className="pcs-card flex flex-col items-center justify-center gap-2 p-3">
+                      <span className="text-sm font-bold">{label}</span>
                       <SlotPhoto
                         photo={photo}
-                        mode={slot?.mode ?? 'auto'}
+                        mode={mode}
                         focus={photo ? focusById[photo.id] : undefined}
                         cropRect={cropRect}
                         onFocus={(focus) => {
@@ -1121,56 +1172,9 @@ export function CreateWizard() {
                         }}
                         emptyLabel={t('create.noPhoto')}
                       />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-sm font-bold">{label}</span>
-                          <span className="text-[11px] text-[var(--muted)]">
-                            {modeLabel(slot?.mode ?? 'auto')}
-                          </span>
-                        </div>
-                        <div className="mt-2 flex flex-col items-start gap-1">
-                          <button
-                            type="button"
-                            className="pcs-btn px-2 text-[11px]"
-                            onClick={() => openUpload(key)}
-                            disabled={busy}
-                          >
-                            {t('create.uploadSlot')}
-                          </button>
-                          <div className="flex flex-wrap gap-1">
-                            {(['fit', 'stretch', 'auto'] as const).map((mode) => (
-                              <button
-                                key={mode}
-                                type="button"
-                                className={cn(
-                                  'pcs-btn px-2 text-[11px]',
-                                  (slot?.mode ?? 'auto') === mode && 'pcs-btn--primary',
-                                )}
-                                onClick={() => setSlotMode(key, mode)}
-                              >
-                                {modeLabel(mode)}
-                              </button>
-                            ))}
-                          </div>
-                          <div className="flex flex-wrap gap-1">
-                            <button
-                              type="button"
-                              className="pcs-btn px-2 text-[11px]"
-                              onClick={() => onEditSlot(key)}
-                            >
-                              {t('create.editPage')}
-                            </button>
-                            <button
-                              type="button"
-                              className="pcs-btn pcs-btn--ghost px-2 text-[11px]"
-                              onClick={() => clearSlot(key)}
-                            >
-                              {t('create.removePhoto')}
-                            </button>
-                          </div>
-                        </div>
-                      </div>
+                      <span className="text-[11px] text-[var(--muted)]">{modeLabel(mode)}</span>
                     </div>
+
                     <div className="pcs-card flex items-center justify-center p-3">
                       {doc && previewIndex >= 0 ? (
                         <div className="relative w-[300px] max-w-full">
@@ -1191,7 +1195,6 @@ export function CreateWizard() {
                                   0,
                                   Math.min(1, (event.clientY - rect.top) / rect.height),
                                 );
-                                const mode = slot?.mode ?? 'auto';
                                 const crop =
                                   mode === 'auto' ? cropRect : { x: 0, y: 0, w: 1, h: 1 };
                                 if (!crop) return;
@@ -1210,11 +1213,41 @@ export function CreateWizard() {
                         <span className="text-xs text-[var(--muted)]">{t('create.noPhoto')}</span>
                       )}
                     </div>
+
+                    <div className="pcs-card flex flex-col items-center gap-1 p-2">
+                      <IconButton
+                        label={t('create.uploadSlot')}
+                        onClick={() => openUpload(key)}
+                        disabled={busy}
+                      >
+                        <Upload size={15} />
+                      </IconButton>
+                      {(['fit', 'stretch', 'auto'] as const).map((option) => (
+                        <IconButton
+                          key={option}
+                          label={modeLabel(option)}
+                          active={mode === option}
+                          onClick={() => setSlotMode(key, option)}
+                        >
+                          {modeIcon(option)}
+                        </IconButton>
+                      ))}
+                      <span className="my-1 h-px w-5 bg-[var(--border)]" />
+                      <IconButton label={t('create.editPage')} onClick={() => onEditSlot(key)}>
+                        <Pencil size={15} />
+                      </IconButton>
+                      <IconButton
+                        label={t('create.removePhoto')}
+                        danger
+                        onClick={() => clearSlot(key)}
+                      >
+                        <Trash2 size={15} />
+                      </IconButton>
+                    </div>
                   </div>
                 );
               })}
             </div>
-
             <aside className="h-fit space-y-3 lg:sticky lg:top-20">
               <div className="pcs-card space-y-4 p-3">
                 <label className="block">
