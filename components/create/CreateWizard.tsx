@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
@@ -27,12 +27,13 @@ import { renderPageToBlob } from '@/core/export/renderPages';
 import { photoManager } from '@/core/photos/photoManager';
 import { importDemoPhotos } from '@/lib/demoPhotos';
 import { monthNameCapitalized } from '@/lib/dateFormat';
+import { loadPhotoImage } from '@/lib/photoImages';
 import { flags } from '@/lib/flags';
 import { cn, uid } from '@/lib/utils';
 import { MockupSvg } from '@/components/print/MockupSvg';
-import { StyleThumb } from './StyleThumb';
 import { ScaleMockup } from './ScaleMockup';
 import { SlotBoard } from './SlotBoard';
+import { PageThumb } from './PageThumb';
 
 const DRAFT_KEY = 'pcs.activeProject';
 
@@ -110,17 +111,6 @@ function profilesFor(type: TypeId | null): PrintProfile[] {
     .filter((profile): profile is PrintProfile => Boolean(profile));
 }
 
-async function loadPhotoImage(photoId: string): Promise<HTMLImageElement | undefined> {
-  const url = await photoManager.getPhotoUrl(photoId);
-  if (!url) return undefined;
-  return new Promise<HTMLImageElement | undefined>((resolve) => {
-    const image = new window.Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => resolve(undefined);
-    image.src = url;
-  });
-}
-
 function downloadFile(name: string, bytes: Uint8Array, mime: string): void {
   const blob = new Blob([bytes.slice().buffer], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -141,28 +131,6 @@ function pageLabel(page: Page, locale: 'ru' | 'en', t: (key: string) => string):
   if (page.role === 'base') return t('create.base');
   if (page.role === 'ribbon') return monthNameCapitalized(page.month ?? 0, locale);
   return t('create.page');
-}
-
-function usePhotoUrls(photos: PhotoRef[]): Record<string, string> {
-  const [urls, setUrls] = useState<Record<string, string>>({});
-  useEffect(() => {
-    if (!photos.length) return;
-    let cancelled = false;
-    void (async () => {
-      const entries: Array<[string, string]> = [];
-      for (const photo of photos) {
-        const url =
-          (await photoManager.getThumbnailUrl(photo.id)) ??
-          (await photoManager.getPhotoUrl(photo.id));
-        if (url) entries.push([photo.id, url]);
-      }
-      if (!cancelled && entries.length) setUrls(Object.fromEntries(entries));
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [photos]);
-  return urls;
 }
 
 function PageCanvas({
@@ -246,9 +214,11 @@ export function CreateWizard() {
   const [draftId] = useState(() => uid('project'));
   const [banner, setBanner] = useState<string | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
+  const [demoLoaded, setDemoLoaded] = useState(false);
 
   const fileRef = useRef<HTMLInputElement>(null);
-  const urls = usePhotoUrls(photos);
+  const demoImportStarted = useRef(false);
+  const ownChosenRef = useRef(false);
 
   const profile = profileId ? getProfile(profileId) : null;
   const typeProfiles = useMemo(() => profilesFor(typeId), [typeId]);
@@ -265,6 +235,29 @@ export function CreateWizard() {
     [locale],
   );
 
+  const draftEvents = useMemo(
+    () =>
+      birthdays
+        .filter((item) => item.person.trim())
+        .map((item) => ({
+          id: item.id,
+          kind: 'birthday' as const,
+          person: item.person.trim(),
+          date: { month: item.month, day: item.day },
+          repeatYearly: true,
+          display: 'label' as const,
+          icon: 'cake',
+        })),
+    [birthdays],
+  );
+  const draftCaptions = useMemo(
+    () =>
+      captions
+        .filter((item) => item.text.trim())
+        .map((item) => ({ text: item.text.trim(), month: item.month })),
+    [captions],
+  );
+
   const doc = useMemo(() => {
     if (!profileId || !styleId) return null;
     return {
@@ -278,24 +271,50 @@ export function CreateWizard() {
         photos,
         title: title.trim() || undefined,
         styleId,
-        events: birthdays
-          .filter((item) => item.person.trim())
-          .map((item) => ({
-            id: item.id,
-            kind: 'birthday' as const,
-            person: item.person.trim(),
-            date: { month: item.month, day: item.day },
-            repeatYearly: true,
-            display: 'label' as const,
-            icon: 'cake',
-          })),
-        captions: captions
-          .filter((item) => item.text.trim())
-          .map((item) => ({ text: item.text.trim(), month: item.month })),
+        events: draftEvents,
+        captions: draftCaptions,
       }),
       id: draftId,
     };
-  }, [profileId, styleId, locale, photos, title, draftId, birthdays, captions]);
+  }, [profileId, styleId, locale, photos, title, draftId, draftEvents, draftCaptions]);
+
+  const styleDocs = useMemo(() => {
+    if (!profileId || step !== 3) return [];
+    const previewProfile = getProfile(profileId);
+    return CALENDAR_STYLES.map((item) => {
+      const built: ProjectDoc = {
+        ...createDraftProject({
+          profile: previewProfile,
+          year: 2027,
+          firstMonth: 0,
+          weekStartsOn: 1,
+          locale,
+          auto: false,
+          photos,
+          title: title.trim() || undefined,
+          styleId: item.id,
+          events: draftEvents,
+          captions: draftCaptions,
+        }),
+        id: `preview-${draftId}-${item.id}`,
+      };
+      const monthIndex = built.pages.findIndex(
+        (page) => page.role === 'month' || page.role === 'ribbon' || page.role === 'poster',
+      );
+      return { style: item, doc: built, pageIndex: monthIndex < 0 ? 0 : monthIndex };
+    });
+  }, [profileId, locale, photos, title, draftId, draftEvents, draftCaptions, step]);
+
+  useEffect(() => {
+    if (step < 3 || step > 4) return;
+    if (photos.length || photoSource === 'own' || demoImportStarted.current) return;
+    demoImportStarted.current = true;
+    void importDemoPhotos(DEMO_SOURCES).then((added) => {
+      if (ownChosenRef.current) return;
+      if (added.length) setPhotos((current) => (current.length ? current : added));
+      setDemoLoaded(true);
+    });
+  }, [step, photos.length, photoSource]);
 
   useEffect(() => {
     if (step !== 5 || !doc) return;
@@ -327,21 +346,8 @@ export function CreateWizard() {
       setStep(5);
       return;
     }
-    void ensureDemoPhotos();
     setStep(4);
   };
-
-  const ensureDemoPhotos = useCallback(async () => {
-    if (photos.length || photoSource === 'own') return;
-    setBusy(true);
-    try {
-      const added = await importDemoPhotos(DEMO_SOURCES);
-      if (added.length) setPhotos(added);
-      setPhotoSource('demo');
-    } finally {
-      setBusy(false);
-    }
-  }, [photos.length, photoSource]);
 
   const onUpload = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -350,6 +356,7 @@ export function CreateWizard() {
       const result = await photoManager.importFiles(Array.from(files));
       if (result.added.length) {
         if (photoSource === 'demo') {
+          ownChosenRef.current = true;
           for (const demo of photos) void photoManager.removePhoto(demo.id);
           setPhotos(result.added);
           setPhotoSource('own');
@@ -447,7 +454,6 @@ export function CreateWizard() {
 
   const goTo = (target: number) => {
     if (!canVisit(target)) return;
-    if (target === 4) void ensureDemoPhotos();
     if (target === 5) setPageIndex(0);
     setStep(target);
   };
@@ -593,18 +599,25 @@ export function CreateWizard() {
             {t('create.styleTitle')}
           </h2>
           <p className="mt-1 text-sm text-[var(--muted)]">{t('create.styleSubtitle')}</p>
-          <div className="mt-5 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
-            {CALENDAR_STYLES.map((item) => (
+          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {styleDocs.map(({ style: item, doc: previewDoc, pageIndex: previewIndex }) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => chooseStyle(item)}
                 className={cn(
                   'group text-left',
-                  styleId === item.id && 'rounded-xl outline outline-2 outline-[var(--primary)]',
+                  styleId === item.id && 'rounded-2xl outline outline-2 outline-[var(--primary)]',
                 )}
               >
-                <StyleThumb style={item} />
+                <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-2)]">
+                  <PageThumb
+                    doc={previewDoc}
+                    pageIndex={previewIndex}
+                    widthPx={440}
+                    className="rounded-none"
+                  />
+                </div>
                 <span className="mt-2 flex items-center gap-1.5 text-sm font-bold">
                   <span aria-hidden>{item.emoji}</span>
                   {t(item.nameKey)}
@@ -612,6 +625,12 @@ export function CreateWizard() {
                 <span className="mt-0.5 block text-xs leading-snug text-[var(--muted)]">
                   {t(item.blurbKey)}
                 </span>
+                {profile ? (
+                  <span className="mt-1 block text-[11px] text-[var(--muted)]">
+                    {formatLabel(profile.pageTrimMm)} {t('common.mm')} ·{' '}
+                    {typeId ? t(`typeName.${typeId}`) : ''}
+                  </span>
+                ) : null}
               </button>
             ))}
           </div>
@@ -630,14 +649,14 @@ export function CreateWizard() {
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-[var(--muted)]">{t('create.photosSubtitle')}</p>
 
-          <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_320px]">
+          <div className="mt-5 space-y-4">
             <div className="pcs-card p-4">
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <span className="pcs-badge">
                   {photoSource === 'demo' ? t('create.demo') : t('create.own')}
                 </span>
                 <span className="text-xs text-[var(--muted)]">
-                  {busy && !photos.length
+                  {!photos.length && photoSource === 'demo' && !demoLoaded
                     ? t('create.loadingDemo')
                     : t('create.photoCount', { count: photos.length })}
                 </span>
@@ -662,19 +681,14 @@ export function CreateWizard() {
                 />
               </div>
 
-              {profile && style ? (
+              {doc && style ? (
                 <SlotBoard
-                  profile={profile}
+                  doc={doc}
                   style={style}
                   photos={photos}
-                  urls={urls}
-                  locale={locale}
-                  year={2027}
-                  title={title}
                   coverLabel={t('create.cover')}
                   removeLabel={t('create.removePhoto')}
                   onRemovePhoto={removePhoto}
-                  onAddPhotos={() => fileRef.current?.click()}
                 />
               ) : (
                 <p className="py-8 text-center text-sm text-[var(--muted)]">
@@ -685,37 +699,32 @@ export function CreateWizard() {
               <p className="mt-3 text-xs text-[var(--muted)]">{slotHint}</p>
             </div>
 
-            <div className="pcs-card h-fit p-4">
-              <label htmlFor="create-title" className="pcs-label">
-                {t('create.titleLabel')}
-              </label>
-              <input
-                id="create-title"
-                className="pcs-input mt-1"
-                value={title}
-                maxLength={40}
-                placeholder={t('create.titlePlaceholder')}
-                onChange={(event) => setTitle(event.target.value)}
-              />
-              <div className="mt-4 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className="pcs-btn"
-                  onClick={() => setStep(3)}
-                  disabled={busy}
-                >
-                  <ArrowLeft size={15} /> {t('create.back')}
-                </button>
-                <button
-                  type="button"
-                  className="pcs-btn pcs-btn--primary ml-auto"
-                  onClick={nextFromPhotos}
-                  disabled={busy}
-                >
-                  {busy ? <Loader2 size={15} className="animate-spin" /> : null}
-                  {t('create.toPreview')} <ArrowRight size={15} />
-                </button>
+            <div className="pcs-card flex flex-wrap items-end gap-3 p-4">
+              <div className="min-w-56 flex-1">
+                <label htmlFor="create-title" className="pcs-label">
+                  {t('create.titleLabel')}
+                </label>
+                <input
+                  id="create-title"
+                  className="pcs-input mt-1"
+                  value={title}
+                  maxLength={40}
+                  placeholder={t('create.titlePlaceholder')}
+                  onChange={(event) => setTitle(event.target.value)}
+                />
               </div>
+              <button type="button" className="pcs-btn" onClick={() => setStep(3)} disabled={busy}>
+                <ArrowLeft size={15} /> {t('create.back')}
+              </button>
+              <button
+                type="button"
+                className="pcs-btn pcs-btn--primary"
+                onClick={nextFromPhotos}
+                disabled={busy}
+              >
+                {busy ? <Loader2 size={15} className="animate-spin" /> : null}
+                {t('create.toPreview')} <ArrowRight size={15} />
+              </button>
             </div>
           </div>
 

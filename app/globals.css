@@ -348,28 +348,6 @@ body {
   justify-content: center;
 }
 
-.pcs-cal-grid--mini {
-  gap: 0.15rem;
-}
-
-.pcs-cal-grid--mini .pcs-cal-grid__header {
-  display: none;
-}
-
-.pcs-cal-grid--mini .pcs-cal-grid__days {
-  gap: 0;
-}
-
-.pcs-cal-grid--mini .pcs-cal-weekday {
-  font-size: 0.42rem;
-  padding: 0;
-}
-
-.pcs-cal-grid--mini .pcs-cal-day {
-  font-size: 0.52rem;
-  background: transparent;
-}
-
 @media print {
   .pcs-no-print {
     display: none !important;
