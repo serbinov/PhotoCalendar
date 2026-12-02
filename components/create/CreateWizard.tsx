@@ -29,6 +29,7 @@ import { exportDocumentPdf } from '@/core/export/exportDocument';
 import { renderPageToBlob } from '@/core/export/renderPages';
 import { photoManager } from '@/core/photos/photoManager';
 import { importDemoPhotos } from '@/lib/demoPhotos';
+import { DEMO_SOURCES } from '@/lib/photoLibrary';
 import { analyzeDimensions, type FocusPoint } from '@/core/photo-analysis/photoAnalyzer';
 import { computeCrop } from '@/core/layout/cropEngine';
 import { monthNameCapitalized } from '@/lib/dateFormat';
@@ -41,15 +42,7 @@ import { PageThumb } from './PageThumb';
 
 const DRAFT_KEY = 'pcs.activeProject';
 
-const DEMO_SOURCES = [
-  '/photos/family.jpg',
-  '/photos/travel.jpg',
-  '/photos/pet.jpg',
-  '/photos/minimal.jpg',
-  '/photos/celebration.jpg',
-  '/photos/art.jpg',
-  '/photos/planner.jpg',
-] as const;
+const DEMO_PHOTO_COUNT = 13;
 
 type TypeId = 'flip' | 'desk' | 'poster';
 
@@ -670,7 +663,7 @@ export function CreateWizard() {
     if (!slotKeys.length || photoSource === 'own' || demoImportStarted.current) return;
     if (Object.keys(slotState).length) return;
     demoImportStarted.current = true;
-    void importDemoPhotos(DEMO_SOURCES).then((added) => {
+    void importDemoPhotos(DEMO_SOURCES.slice(0, DEMO_PHOTO_COUNT)).then((added) => {
       if (ownChosenRef.current) return;
       if (!added.length) {
         setDemoLoaded(true);
@@ -1136,10 +1129,9 @@ export function CreateWizard() {
                 />
               </div>
 
-              <div className="hidden gap-3 px-1 text-xs font-bold text-[var(--muted)] lg:grid lg:grid-cols-[200px_minmax(0,1fr)_56px]">
+              <div className="hidden gap-3 px-1 text-xs font-bold text-[var(--muted)] lg:grid lg:grid-cols-[200px_minmax(0,1fr)]">
                 <span>{t('create.photosTitle')}</span>
                 <span>{t('create.previewLabel')}</span>
-                <span />
               </div>
 
               {slotKeys.map((key) => {
@@ -1158,10 +1150,9 @@ export function CreateWizard() {
                 return (
                   <div
                     key={key}
-                    className="grid items-stretch gap-3 lg:grid-cols-[200px_minmax(0,1fr)_56px]"
+                    className="grid items-stretch gap-3 lg:grid-cols-[200px_minmax(0,1fr)]"
                   >
-                    <div className="pcs-card flex flex-col items-center justify-center gap-2 p-3">
-                      <span className="text-sm font-bold">{label}</span>
+                    <div className="pcs-card flex flex-col items-center justify-start gap-2 p-3">
                       <SlotPhoto
                         photo={photo}
                         mode={mode}
@@ -1172,10 +1163,11 @@ export function CreateWizard() {
                         }}
                         emptyLabel={t('create.noPhoto')}
                       />
+                      <span className="text-sm font-bold">{label}</span>
                       <span className="text-[11px] text-[var(--muted)]">{modeLabel(mode)}</span>
                     </div>
 
-                    <div className="pcs-card flex items-center justify-center p-3">
+                    <div className="pcs-card flex items-center justify-center gap-4 p-3">
                       {doc && previewIndex >= 0 ? (
                         <div className="relative w-[300px] max-w-full">
                           <PageThumb doc={doc} pageIndex={previewIndex} widthPx={420} />
@@ -1212,37 +1204,36 @@ export function CreateWizard() {
                       ) : (
                         <span className="text-xs text-[var(--muted)]">{t('create.noPhoto')}</span>
                       )}
-                    </div>
-
-                    <div className="pcs-card flex flex-col items-center gap-1 p-2">
-                      <IconButton
-                        label={t('create.uploadSlot')}
-                        onClick={() => openUpload(key)}
-                        disabled={busy}
-                      >
-                        <Upload size={15} />
-                      </IconButton>
-                      {(['fit', 'stretch', 'auto'] as const).map((option) => (
+                      <div className="flex flex-col items-center gap-1">
                         <IconButton
-                          key={option}
-                          label={modeLabel(option)}
-                          active={mode === option}
-                          onClick={() => setSlotMode(key, option)}
+                          label={t('create.uploadSlot')}
+                          onClick={() => openUpload(key)}
+                          disabled={busy}
                         >
-                          {modeIcon(option)}
+                          <Upload size={15} />
                         </IconButton>
-                      ))}
-                      <span className="my-1 h-px w-5 bg-[var(--border)]" />
-                      <IconButton label={t('create.editPage')} onClick={() => onEditSlot(key)}>
-                        <Pencil size={15} />
-                      </IconButton>
-                      <IconButton
-                        label={t('create.removePhoto')}
-                        danger
-                        onClick={() => clearSlot(key)}
-                      >
-                        <Trash2 size={15} />
-                      </IconButton>
+                        {(['fit', 'stretch', 'auto'] as const).map((option) => (
+                          <IconButton
+                            key={option}
+                            label={modeLabel(option)}
+                            active={mode === option}
+                            onClick={() => setSlotMode(key, option)}
+                          >
+                            {modeIcon(option)}
+                          </IconButton>
+                        ))}
+                        <span className="my-1 h-px w-5 bg-[var(--border)]" />
+                        <IconButton label={t('create.editPage')} onClick={() => onEditSlot(key)}>
+                          <Pencil size={15} />
+                        </IconButton>
+                        <IconButton
+                          label={t('create.removePhoto')}
+                          danger
+                          onClick={() => clearSlot(key)}
+                        >
+                          <Trash2 size={15} />
+                        </IconButton>
+                      </div>
                     </div>
                   </div>
                 );

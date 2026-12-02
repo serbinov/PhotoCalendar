@@ -8,7 +8,8 @@ export interface LibraryPhoto {
 
 /**
  * Demo photography shipped with the site (public/photos).
- * Source: Unsplash — free to use, no attribution required.
+ * Unsplash (free to use, no attribution required) via Wikimedia Commons,
+ * plus the original unbranded set. Licences: public/licenses/PHOTOS.md.
  */
 export const PHOTO_LIBRARY = {
   family: { id: 'family', src: '/photos/family.jpg', alt: 'Семья на закате у моря' },
@@ -22,18 +23,98 @@ export const PHOTO_LIBRARY = {
   },
   art: { id: 'art', src: '/photos/art.jpg', alt: 'Кисти и яркие краски' },
   planner: { id: 'planner', src: '/photos/planner.jpg', alt: 'Планер с чашкой кофе' },
+  mountainLakes: {
+    id: 'mountain-lakes',
+    src: '/photos/mountain-lake.jpg',
+    alt: 'Заснеженные вершины Гималаев у горного озера',
+  },
+  riverValley: {
+    id: 'river-valley',
+    src: '/photos/river-valley.jpg',
+    alt: 'Заливы и хребты в утренней дымке',
+  },
+  children: {
+    id: 'children',
+    src: '/photos/family-kids.jpg',
+    alt: 'Двое детей обнявшись смотрят на воду',
+  },
+  beachSunset: {
+    id: 'beach-sunset',
+    src: '/photos/beach-sunset.jpg',
+    alt: 'Закат на тропическом пляже с пальмой',
+  },
+  winter: {
+    id: 'winter',
+    src: '/photos/winter-snow.jpg',
+    alt: 'Килиманджаро в облаках под снегом',
+  },
+  tulips: {
+    id: 'tulips',
+    src: '/photos/field-flowers.jpg',
+    alt: 'Красные тюльпаны на фоне синего неба',
+  },
+  poppyField: {
+    id: 'poppy-field',
+    src: '/photos/spring-branch.jpg',
+    alt: 'Девушка с зонтом на поле оранжевых маков',
+  },
+  cityStreet: {
+    id: 'city-street',
+    src: '/photos/city-street.jpg',
+    alt: 'Разноцветные дома холма Камчхон в Пусане',
+  },
+  campfire: { id: 'campfire', src: '/photos/campfire.jpg', alt: 'Костёр в темноте' },
+  coffee: { id: 'coffee', src: '/photos/coffee-desk.jpg', alt: 'Чашка кофе и зёрна' },
+  vineyard: {
+    id: 'vineyard',
+    src: '/photos/vineyard.jpg',
+    alt: 'Виноградные ряды на рассвете',
+  },
+  architecture: {
+    id: 'architecture',
+    src: '/photos/architecture.jpg',
+    alt: 'Неоготическое здание в сумерках',
+  },
+  sunsetRidge: {
+    id: 'sunset-ridge',
+    src: '/photos/sunset-ridge.jpg',
+    alt: 'Горный хребет на закате',
+  },
 } as const satisfies Record<string, LibraryPhoto>;
 
 export type PhotoKey = keyof typeof PHOTO_LIBRARY;
 
-const ORDER: PhotoKey[] = ['family', 'travel', 'pet', 'minimal', 'celebration', 'art', 'planner'];
+const ORDER: PhotoKey[] = [
+  'family',
+  'travel',
+  'pet',
+  'minimal',
+  'celebration',
+  'art',
+  'planner',
+  'mountainLakes',
+  'riverValley',
+  'children',
+  'beachSunset',
+  'winter',
+  'tulips',
+  'poppyField',
+  'cityStreet',
+  'campfire',
+  'coffee',
+  'vineyard',
+  'architecture',
+  'sunsetRidge',
+];
 
 const BY_FAMILY: Record<PrintFamily, PhotoKey[]> = {
-  flip: ['family', 'minimal', 'travel', 'art'],
-  desk: ['celebration', 'planner', 'pet', 'family'],
-  poster: ['travel', 'family', 'art', 'celebration'],
+  flip: ['family', 'mountainLakes', 'tulips', 'winter', 'campfire', 'coffee', 'beachSunset'],
+  desk: ['celebration', 'coffee', 'pet', 'children', 'tulips', 'vineyard', 'planner'],
+  poster: ['mountainLakes', 'riverValley', 'sunsetRidge', 'beachSunset', 'tulips', 'vineyard'],
 };
 
+/** All demo photos as importable sources, in library order. */
+export const DEMO_SOURCES: readonly string[] = ORDER.map((key) => PHOTO_LIBRARY[key].src);
 /** Stable per-card photo so the gallery looks varied but reproducible. */
 export function photoForProfile(family: PrintFamily, index: number): LibraryPhoto {
   const pool = BY_FAMILY[family];
