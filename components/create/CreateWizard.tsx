@@ -1032,17 +1032,20 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               const active = typeId === type.id;
               const showSizes = active || (!typeId && index === 0);
               return (
-                <div key={type.id} className="flex flex-col gap-3">
+                <div
+                  key={type.id}
+                  className={cn(
+                    'pcs-card flex flex-col overflow-hidden p-0',
+                    active && 'outline outline-2 outline-[var(--primary)]',
+                  )}
+                >
                   <button
                     type="button"
                     onClick={() => chooseType(type.id)}
                     aria-pressed={active}
-                    className={cn(
-                      'pcs-card pcs-card--interactive flex flex-col gap-3 p-3 text-left',
-                      active && 'border-[var(--primary)]',
-                    )}
+                    className="flex flex-col gap-3 p-3 text-left"
                   >
-                    <div className="flex h-[360px] w-full items-center justify-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-3">
+                    <div className="flex h-[340px] w-full items-center justify-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-3">
                       {preview ? (
                         <PageThumb
                           doc={preview.doc}
@@ -1061,46 +1064,54 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
 
                   {showSizes ? (
                     <div
-                      className={cn('flex flex-col gap-2', !typeId && 'opacity-45')}
+                      role="group"
+                      aria-label={t('create.sizeTitle')}
                       aria-disabled={!typeId}
+                      className={cn(
+                        'flex flex-col gap-2 border-t border-[var(--border)] bg-[var(--surface-2)]/60 p-3',
+                        !typeId && 'opacity-45',
+                      )}
                     >
-                      <h3 className="pcs-label">{t('create.sizeTitle')}</h3>
-                      <p className="text-xs text-[var(--muted)]">
-                        <span aria-hidden>☕</span> {t('create.mugHint')}
-                      </p>
-                      {sizePreviews.map(({ profile: item, doc: sizeDoc, pageIndex }) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => chooseProfile(item)}
-                          disabled={!typeId}
-                          aria-pressed={profileId === item.id}
-                          className={cn(
-                            'pcs-card flex w-full items-center gap-3 p-2.5 text-left',
-                            typeId && 'pcs-card--interactive',
-                            profileId === item.id && typeId && 'border-[var(--primary)]',
-                            !typeId && 'cursor-default',
-                          )}
-                        >
-                          <div className="w-14 shrink-0 overflow-hidden rounded border border-[var(--border)] bg-[var(--surface-2)]">
-                            <PageThumb
-                              doc={sizeDoc}
-                              pageIndex={pageIndex}
-                              widthPx={140}
-                              className="rounded-none"
-                            />
-                          </div>
-                          <span className="min-w-0">
-                            <span className="block text-sm font-bold">{t(item.nameKey)}</span>
-                            <span className="mt-0.5 block text-xs text-[var(--muted)]">
-                              {formatLabel(item.pageTrimMm)} {t('common.mm')}
-                              {item.paperWeightGsm
-                                ? ` · ${item.paperWeightGsm[0]}–${item.paperWeightGsm[1]} ${t('create.gsm')}`
-                                : ''}
+                      {sizePreviews.map(({ profile: item, doc: sizeDoc, pageIndex }) => {
+                        const selected = Boolean(typeId) && profileId === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => chooseProfile(item)}
+                            disabled={!typeId}
+                            aria-pressed={selected}
+                            className={cn(
+                              'flex w-full items-center gap-3 rounded-lg border p-2 text-left transition-colors',
+                              selected
+                                ? 'border-[var(--primary)] bg-[var(--primary)]/10'
+                                : 'border-[var(--border)] bg-[var(--surface)]',
+                              typeId &&
+                                !selected &&
+                                'hover:border-[var(--primary)]/50 hover:bg-[var(--surface-2)]',
+                              !typeId && 'cursor-default',
+                            )}
+                          >
+                            <div className="w-12 shrink-0 overflow-hidden rounded border border-[var(--border)] bg-[var(--surface-2)]">
+                              <PageThumb
+                                doc={sizeDoc}
+                                pageIndex={pageIndex}
+                                widthPx={120}
+                                className="rounded-none"
+                              />
+                            </div>
+                            <span className="min-w-0">
+                              <span className="block text-sm font-bold">{t(item.nameKey)}</span>
+                              <span className="mt-0.5 block text-xs text-[var(--muted)]">
+                                {formatLabel(item.pageTrimMm)} {t('common.mm')}
+                              </span>
                             </span>
-                          </span>
-                        </button>
-                      ))}
+                            {selected ? (
+                              <Check size={16} className="ml-auto shrink-0 text-[var(--primary)]" />
+                            ) : null}
+                          </button>
+                        );
+                      })}
                     </div>
                   ) : null}
                 </div>

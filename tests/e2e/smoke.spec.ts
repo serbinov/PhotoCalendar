@@ -24,7 +24,7 @@ test('wizard goes through type, size, style and preview', async ({ page }) => {
     .first()
     .click();
   await expect(page.getByRole('heading', { name: 'Тип и размер' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Выберите размер' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Выберите размер' })).toBeVisible();
   await expect(page.getByText(/A6, вертикальный/).first()).toBeVisible();
   await expect(page.getByText(/A5, вертикальный/).first()).toBeVisible();
   await page
