@@ -116,6 +116,14 @@ function slotKeysFor(profile: PrintProfile | null): string[] {
   return [...cover, ...MONTH_KEYS];
 }
 
+function buildSlotState(keys: string[], photos: PhotoRef[]): SlotStateMap {
+  const next: SlotStateMap = {};
+  keys.forEach((key, index) => {
+    next[key] = { photoId: photos[index % photos.length]!.id, mode: 'auto' };
+  });
+  return next;
+}
+
 function applySlotCrops(
   doc: ProjectDoc,
   slots: SlotStateMap,
@@ -476,6 +484,11 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const uploadTarget = useRef<string | 'all' | null>(null);
   const demoImportStarted = useRef(false);
   const ownChosenRef = useRef(false);
+  const profileIdRef = useRef<string | null>(profileId);
+
+  useEffect(() => {
+    profileIdRef.current = profileId;
+  }, [profileId]);
 
   const profile = profileId ? getProfile(profileId) : null;
   const style = styleId ? findStyle(styleId) : null;
@@ -735,27 +748,20 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   }, [typeId, photos, year, locale]);
 
   useEffect(() => {
-    if (step > 3) return;
-    if (!slotKeys.length || photoSource === 'own' || demoImportStarted.current) return;
-    if (Object.keys(slotState).length) return;
+    if (photoSource === 'own' || demoImportStarted.current) return;
     demoImportStarted.current = true;
     void importDemoPhotos(DEMO_SOURCES.slice(0, DEMO_PHOTO_COUNT)).then((added) => {
       if (ownChosenRef.current) return;
-      if (!added.length) {
-        setDemoLoaded(true);
-        return;
-      }
-      setPhotos(added);
-      setSlotState((current) => {
-        const next = { ...current };
-        slotKeys.forEach((key, index) => {
-          next[key] = { photoId: added[index % added.length]!.id, mode: 'auto' };
-        });
-        return next;
-      });
       setDemoLoaded(true);
+      if (!added.length) return;
+      setPhotos(added);
+      const keys = slotKeysFor(profileIdRef.current ? getProfile(profileIdRef.current) : null);
+      if (!keys.length) return;
+      setSlotState((current) =>
+        Object.keys(current).length ? current : buildSlotState(keys, added),
+      );
     });
-  }, [step, slotKeys, slotState, photoSource]);
+  }, [photoSource]);
 
   useEffect(() => {
     if (step !== 4 || !doc) return;
@@ -766,12 +772,22 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     }
   }, [step, doc]);
 
+  const assignDemoSlots = (targetProfileId: string | null, source: PhotoRef[]) => {
+    const keys = slotKeysFor(targetProfileId ? getProfile(targetProfileId) : null);
+    if (!keys.length || !source.length) return;
+    setSlotState((current) =>
+      Object.keys(current).length ? current : buildSlotState(keys, source),
+    );
+  };
+
   const chooseType = (next: TypeId) => {
     const nextProfiles = profilesFor(next);
+    const nextProfileId = nextProfiles[0]?.id ?? null;
     setTypeId(next);
-    setProfileId(nextProfiles[0]?.id ?? null);
+    setProfileId(nextProfileId);
     setStyleId('');
     setBanner(null);
+    assignDemoSlots(nextProfileId, photos);
   };
 
   const chooseProfile = (next: PrintProfile) => {
