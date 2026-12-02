@@ -496,6 +496,17 @@ export function CreateWizard() {
     focusById,
   ]);
 
+  const pageIndexForSlot = (key: string): number => {
+    if (!doc) return -1;
+    if (key === 'cover') return doc.pages.findIndex((page) => page.role === 'cover');
+    const month = Number(key.replace('month-', ''));
+    const index = doc.pages.findIndex(
+      (page) => (page.role === 'month' || page.role === 'ribbon') && page.month === month,
+    );
+    if (index >= 0) return index;
+    return doc.pages.findIndex((page) => page.role === 'poster');
+  };
+
   const styleDocs = useMemo(() => {
     if (!profileId || step !== 3) return [];
     const previewProfile = getProfile(profileId);
@@ -954,30 +965,7 @@ export function CreateWizard() {
           </div>
           <p className="mt-1 max-w-2xl text-sm text-[var(--muted)]">{t('create.photosSubtitle')}</p>
 
-          <div className="mt-5 grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)_290px]">
-            <aside className="pcs-card h-fit p-3">
-              <h3 className="text-sm font-bold">{t('create.previewLabel')}</h3>
-              <ul className="mt-3 space-y-4">
-                {doc
-                  ? doc.pages
-                      .map((page, index) => ({ page, index }))
-                      .filter(({ page }) =>
-                        ['cover', 'month', 'ribbon', 'poster'].includes(page.role),
-                      )
-                      .map(({ page, index }) => (
-                        <li key={page.id}>
-                          <span className="mb-1 block text-xs font-semibold text-[var(--muted)]">
-                            {pageLabel(page, locale, t)}
-                          </span>
-                          <div className="w-[160px]">
-                            <PageThumb doc={doc} pageIndex={index} widthPx={280} />
-                          </div>
-                        </li>
-                      ))
-                  : null}
-              </ul>
-            </aside>
-
+          <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_290px]">
             <div className="min-w-0 space-y-3">
               <div className="pcs-card flex flex-wrap items-center gap-2 p-3">
                 <button
@@ -1018,16 +1006,25 @@ export function CreateWizard() {
                 />
               </div>
 
-              <ul className="space-y-3">
-                {slotKeys.map((key) => {
-                  const slot = slotState[key];
-                  const photo = photos.find((item) => item.id === slot?.photoId);
-                  const label =
-                    key === 'cover'
-                      ? t('create.cover')
-                      : monthNameCapitalized(Number(key.replace('month-', '')), locale);
-                  return (
-                    <li key={key} className="pcs-card flex gap-3 p-3">
+              <div className="hidden gap-3 px-1 text-xs font-bold text-[var(--muted)] lg:grid lg:grid-cols-[320px_minmax(0,1fr)]">
+                <span>{t('create.uploadSlot')}</span>
+                <span>{t('create.previewLabel')}</span>
+              </div>
+
+              {slotKeys.map((key) => {
+                const slot = slotState[key];
+                const photo = photos.find((item) => item.id === slot?.photoId);
+                const label =
+                  key === 'cover'
+                    ? t('create.cover')
+                    : monthNameCapitalized(Number(key.replace('month-', '')), locale);
+                const previewIndex = pageIndexForSlot(key);
+                return (
+                  <div
+                    key={key}
+                    className="grid items-stretch gap-3 lg:grid-cols-[320px_minmax(0,1fr)]"
+                  >
+                    <div className="pcs-card flex gap-3 p-3">
                       <SlotPhoto
                         photo={photo}
                         mode={slot?.mode ?? 'auto'}
@@ -1086,10 +1083,19 @@ export function CreateWizard() {
                           </div>
                         </div>
                       </div>
-                    </li>
-                  );
-                })}
-              </ul>
+                    </div>
+                    <div className="pcs-card flex items-center justify-center p-3">
+                      {doc && previewIndex >= 0 ? (
+                        <div className="w-[300px] max-w-full">
+                          <PageThumb doc={doc} pageIndex={previewIndex} widthPx={420} />
+                        </div>
+                      ) : (
+                        <span className="text-xs text-[var(--muted)]">{t('create.noPhoto')}</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             <aside className="h-fit space-y-3 lg:sticky lg:top-20">
