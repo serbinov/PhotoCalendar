@@ -42,6 +42,13 @@ test('wizard goes through type, size, style and preview', async ({ page }) => {
   await birthdays.getByLabel('Имя').fill('Мама');
   await birthdays.getByLabel('Месяц').selectOption('2');
   await birthdays.getByLabel('День').fill('8');
+  await page.getByRole('button', { name: /Показать варианты/ }).click();
+  await expect(page.getByRole('heading', { name: 'Варианты компоновки' })).toBeVisible();
+  await expect(page.getByText(/Оценка/).first()).toBeVisible({ timeout: 60_000 });
+  await page
+    .getByRole('button', { name: /Оценка/ })
+    .first()
+    .click();
   await page.getByRole('button', { name: /Предпросмотр/ }).click();
   await expect(page.getByRole('heading', { name: 'Проверьте результат' })).toBeVisible();
   await expect(page.getByText(/Страница 1 из 14/)).toBeVisible();

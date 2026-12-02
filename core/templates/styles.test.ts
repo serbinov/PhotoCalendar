@@ -70,7 +70,7 @@ describe('styled calendar templates', () => {
     expect(pages[0]!.role).toBe('base');
     expect(pages.filter((page) => page.role === 'ribbon')).toHaveLength(12);
     expect(photoNodes(pages)).toHaveLength(0);
-    expect(photoSlotCount(desk)).toBe(0);
+    expect(photoSlotCount(desk)).toBe(12);
   });
 
   it('keeps the design and replaces only photo ids when user photos change', () => {

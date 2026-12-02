@@ -1059,6 +1059,6 @@ export function buildStyledPages(ctx: StyledContext): Page[] {
 export function photoSlotCount(profile: PrintProfile): number {
   const kinds = new Set(profile.components.map((c) => c.kind));
   if (kinds.has('poster')) return 12;
-  if (kinds.has('base') && kinds.has('ribbon')) return 0;
+  if (kinds.has('base') && kinds.has('ribbon')) return 12;
   return (profile.block.hasCover ? 1 : 0) + 12;
 }

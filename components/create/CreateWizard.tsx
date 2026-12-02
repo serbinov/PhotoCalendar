@@ -26,6 +26,15 @@ import { exportDocumentPdf } from '@/core/export/exportDocument';
 import { renderPageToBlob } from '@/core/export/renderPages';
 import { photoManager } from '@/core/photos/photoManager';
 import { importDemoPhotos } from '@/lib/demoPhotos';
+import { analyzePhotos } from '@/lib/analyzePhotos';
+import {
+  withFocus,
+  type FocusPoint,
+  type PhotoAnalysis,
+} from '@/core/photo-analysis/photoAnalyzer';
+import { generateLayoutVariants } from '@/core/layout/layoutOptimizer';
+import { composeVariantPages } from '@/core/layout/pageComposer';
+import type { LayoutVariant } from '@/core/layout/templateTypes';
 import { monthNameCapitalized } from '@/lib/dateFormat';
 import { loadPhotoImage } from '@/lib/photoImages';
 import { flags } from '@/lib/flags';
@@ -34,6 +43,7 @@ import { MockupSvg } from '@/components/print/MockupSvg';
 import { ScaleMockup } from './ScaleMockup';
 import { SlotBoard } from './SlotBoard';
 import { PageThumb } from './PageThumb';
+import { PhotoManager } from './PhotoManager';
 
 const DRAFT_KEY = 'pcs.activeProject';
 
@@ -85,7 +95,8 @@ const STEPS = [
   { n: 2, key: 'create.stepSize' },
   { n: 3, key: 'create.stepStyle' },
   { n: 4, key: 'create.stepPhotos' },
-  { n: 5, key: 'create.stepPreview' },
+  { n: 5, key: 'create.stepVariants' },
+  { n: 6, key: 'create.stepPreview' },
 ] as const;
 
 const DEFAULT_PROFILE = 'flip-a4-portrait-wall';
@@ -215,12 +226,22 @@ export function CreateWizard() {
   const [banner, setBanner] = useState<string | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [demoLoaded, setDemoLoaded] = useState(false);
+  const [focusById, setFocusById] = useState<Record<string, FocusPoint>>({});
+  const [analyses, setAnalyses] = useState<PhotoAnalysis[] | null>(null);
+  const [variantSeed, setVariantSeed] = useState(1);
+  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
 
   const fileRef = useRef<HTMLInputElement>(null);
   const demoImportStarted = useRef(false);
   const ownChosenRef = useRef(false);
 
   const profile = profileId ? getProfile(profileId) : null;
+  const ribbonProfile = profile
+    ? profile.components.some((component) => component.kind === 'ribbon')
+    : false;
+  const engineSupported = profile
+    ? !profile.components.some((component) => component.kind === 'poster')
+    : false;
   const typeProfiles = useMemo(() => profilesFor(typeId), [typeId]);
   const style = styleId ? findStyle(styleId) : null;
   const slots = profile ? photoSlotCount(profile) : 0;
@@ -306,7 +327,73 @@ export function CreateWizard() {
   }, [profileId, locale, photos, title, draftId, draftEvents, draftCaptions, step]);
 
   useEffect(() => {
-    if (step < 3 || step > 4) return;
+    if (step !== 5 || analyses || !photos.length) return;
+    let cancelled = false;
+    void analyzePhotos(photos).then((result) => {
+      if (!cancelled) setAnalyses(result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [step, analyses, photos]);
+
+  const variants = useMemo<LayoutVariant[]>(() => {
+    if (!profile || !analyses || !engineSupported) return [];
+    const focused = analyses.map((analysis) =>
+      focusById[analysis.id] ? withFocus(analysis, focusById[analysis.id]!) : analysis,
+    );
+    return generateLayoutVariants({
+      analyses: focused,
+      profile,
+      firstMonth: 0,
+      seed: variantSeed,
+      top: 4,
+    });
+  }, [profile, analyses, engineSupported, focusById, variantSeed]);
+
+  const variantDocs = useMemo(() => {
+    if (!profile || !style) return [] as Array<{ variant: LayoutVariant; doc: ProjectDoc }>;
+    const base = createDraftProject({
+      profile,
+      year: 2027,
+      firstMonth: 0,
+      weekStartsOn: 1,
+      locale,
+      auto: false,
+      photos,
+      title: title.trim() || undefined,
+      styleId: style.id,
+      events: draftEvents,
+      captions: draftCaptions,
+    });
+    return variants.map((variant) => ({
+      variant,
+      doc: {
+        ...base,
+        id: `variant-${draftId}-${variant.id}`,
+        pages: composeVariantPages({
+          candidate: variant.candidate,
+          profile,
+          styleId: style.id,
+          year: 2027,
+          firstMonth: 0,
+          weekStartsOn: 1,
+          locale,
+          photos,
+          title: title.trim() || undefined,
+          events: draftEvents,
+          captions: draftCaptions,
+        }),
+      } as ProjectDoc,
+    }));
+  }, [variants, profile, style, locale, photos, title, draftId, draftEvents, draftCaptions]);
+
+  const selectedVariantEntry =
+    variantDocs.find((entry) => entry.variant.id === selectedVariantId) ?? variantDocs[0] ?? null;
+  const previewDoc: ProjectDoc | null = selectedVariantEntry?.doc ?? doc;
+
+  useEffect(() => {
+    if (step < 3 || step > 5) return;
     if (photos.length || photoSource === 'own' || demoImportStarted.current) return;
     demoImportStarted.current = true;
     void importDemoPhotos(DEMO_SOURCES).then((added) => {
@@ -317,13 +404,13 @@ export function CreateWizard() {
   }, [step, photos.length, photoSource]);
 
   useEffect(() => {
-    if (step !== 5 || !doc) return;
+    if (step !== 6 || !previewDoc) return;
     try {
-      localStorage.setItem(`${DRAFT_KEY}.${doc.id}`, JSON.stringify(doc));
+      localStorage.setItem(`${DRAFT_KEY}.${previewDoc.id}`, JSON.stringify(previewDoc));
     } catch {
       /* storage may be unavailable */
     }
-  }, [step, doc]);
+  }, [step, previewDoc]);
 
   const chooseType = (next: TypeId) => {
     setTypeId(next);
@@ -340,12 +427,8 @@ export function CreateWizard() {
 
   const chooseStyle = (next: StyleDef) => {
     setStyleId(next.id);
-    const slotsForProfile = profile ? photoSlotCount(profile) : 0;
-    if (slotsForProfile === 0) {
-      setPageIndex(0);
-      setStep(5);
-      return;
-    }
+    setSelectedVariantId(null);
+    setAnalyses(null);
     setStep(4);
   };
 
@@ -363,6 +446,8 @@ export function CreateWizard() {
         } else {
           setPhotos((current) => [...current, ...result.added]);
         }
+        setAnalyses(null);
+        setSelectedVariantId(null);
         setBanner(null);
       } else {
         setBanner(t('create.failed'));
@@ -374,6 +459,8 @@ export function CreateWizard() {
 
   const removePhoto = (id: string) => {
     setPhotos((current) => current.filter((photo) => photo.id !== id));
+    setAnalyses(null);
+    setSelectedVariantId(null);
     void photoManager.removePhoto(id);
   };
 
@@ -412,15 +499,18 @@ export function CreateWizard() {
     setStyleId('');
     setTitle('');
     setBanner(null);
+    setAnalyses(null);
+    setFocusById({});
+    setSelectedVariantId(null);
   };
 
   const onExport = async () => {
-    if (!doc) return;
+    if (!previewDoc) return;
     setBusy(true);
-    setBanner(t('create.exporting', { done: 0, total: doc.pages.length }));
+    setBanner(t('create.exporting', { done: 0, total: previewDoc.pages.length }));
     try {
       const dpi = flags.paymentsEnabled ? 300 : 96;
-      const result = await exportDocumentPdf(doc, {
+      const result = await exportDocumentPdf(previewDoc, {
         dpi,
         withCropMarks: true,
         loadImage: loadPhotoImage,
@@ -435,13 +525,13 @@ export function CreateWizard() {
   };
 
   const onEdit = () => {
-    if (!doc) return;
+    if (!previewDoc) return;
     try {
-      localStorage.setItem(`${DRAFT_KEY}.${doc.id}`, JSON.stringify(doc));
+      localStorage.setItem(`${DRAFT_KEY}.${previewDoc.id}`, JSON.stringify(previewDoc));
     } catch {
       /* storage may be unavailable */
     }
-    router.push(`/editor/new/?project=${doc.id}`);
+    router.push(`/editor/new/?project=${previewDoc.id}`);
   };
 
   const canVisit = (target: number): boolean => {
@@ -449,22 +539,25 @@ export function CreateWizard() {
     if (target === 2) return Boolean(typeId);
     if (target === 3) return Boolean(profile);
     if (target === 4) return Boolean(profile && style && slots > 0);
-    return Boolean(doc);
+    if (target === 5) {
+      return Boolean(profile && style && photos.length && engineSupported);
+    }
+    return Boolean(previewDoc);
   };
 
   const goTo = (target: number) => {
     if (!canVisit(target)) return;
-    if (target === 5) setPageIndex(0);
+    if (target === 6) setPageIndex(0);
     setStep(target);
   };
 
   const nextFromPhotos = () => {
-    setStep(5);
     setPageIndex(0);
+    setStep(engineSupported ? 5 : 6);
   };
 
-  const totalPages = doc?.pages.length ?? 0;
-  const currentPage = doc?.pages[Math.min(pageIndex, Math.max(0, totalPages - 1))];
+  const totalPages = previewDoc?.pages.length ?? 0;
+  const currentPage = previewDoc?.pages[Math.min(pageIndex, Math.max(0, totalPages - 1))];
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8">
@@ -681,7 +774,19 @@ export function CreateWizard() {
                 />
               </div>
 
-              {doc && style ? (
+              <PhotoManager
+                photos={photos}
+                focusById={focusById}
+                focusHint={t('create.focusHint')}
+                removeLabel={t('create.removePhoto')}
+                onFocus={(id, focus) => {
+                  setFocusById((current) => ({ ...current, [id]: focus }));
+                  setSelectedVariantId(null);
+                }}
+                onRemove={removePhoto}
+              />
+
+              {!ribbonProfile && doc && style ? (
                 <SlotBoard
                   doc={doc}
                   style={style}
@@ -690,11 +795,11 @@ export function CreateWizard() {
                   removeLabel={t('create.removePhoto')}
                   onRemovePhoto={removePhoto}
                 />
-              ) : (
-                <p className="py-8 text-center text-sm text-[var(--muted)]">
-                  {t('create.dropHint')}
-                </p>
-              )}
+              ) : null}
+
+              {ribbonProfile ? (
+                <p className="mt-3 text-xs text-[var(--muted)]">{t('create.ribbonPhotosHint')}</p>
+              ) : null}
 
               <p className="mt-3 text-xs text-[var(--muted)]">{slotHint}</p>
             </div>
@@ -723,7 +828,7 @@ export function CreateWizard() {
                 disabled={busy}
               >
                 {busy ? <Loader2 size={15} className="animate-spin" /> : null}
-                {t('create.toPreview')} <ArrowRight size={15} />
+                {t('create.showVariants')} <ArrowRight size={15} />
               </button>
             </div>
           </div>
@@ -855,7 +960,117 @@ export function CreateWizard() {
         </section>
       ) : null}
 
-      {step === 5 && doc && currentPage ? (
+      {step === 5 && engineSupported ? (
+        <section aria-labelledby="create-variants">
+          <h2 id="create-variants" className="pcs-display text-2xl">
+            {t('create.variantsTitle')}
+          </h2>
+          <p className="mt-1 max-w-3xl text-sm text-[var(--muted)]">
+            {t('create.variantsSubtitle')}
+          </p>
+
+          {!analyses ? (
+            <p className="mt-6 flex items-center gap-2 text-sm text-[var(--muted)]">
+              <Loader2 size={16} className="animate-spin" /> {t('create.analyzing')}
+            </p>
+          ) : variantDocs.length ? (
+            <>
+              <div className="mt-5 grid gap-4 lg:grid-cols-2">
+                {variantDocs.map(({ variant, doc: variantDoc }) => {
+                  const active = selectedVariantEntry?.variant.id === variant.id;
+                  const coverIndex = variantDoc.pages.findIndex((page) => page.role === 'cover');
+                  const monthIndex = variantDoc.pages.findIndex(
+                    (page) => page.role === 'month' || page.role === 'ribbon',
+                  );
+                  return (
+                    <button
+                      key={variant.id}
+                      type="button"
+                      onClick={() => setSelectedVariantId(variant.id)}
+                      className={cn(
+                        'rounded-2xl border p-3 text-left transition-colors',
+                        active
+                          ? 'border-[var(--primary)] bg-[var(--surface)]'
+                          : 'border-[var(--border)] hover:border-[var(--primary)]',
+                      )}
+                    >
+                      <div
+                        className={cn(
+                          'grid gap-2',
+                          coverIndex >= 0 ? 'grid-cols-2' : 'grid-cols-1',
+                        )}
+                      >
+                        {coverIndex >= 0 ? (
+                          <PageThumb doc={variantDoc} pageIndex={coverIndex} widthPx={300} />
+                        ) : null}
+                        <PageThumb
+                          doc={variantDoc}
+                          pageIndex={monthIndex >= 0 ? monthIndex : 0}
+                          widthPx={360}
+                        />
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold">
+                          {t('create.variantScore')}: {Math.round(variant.score * 100)}%
+                        </span>
+                        <span className="text-[11px] text-[var(--muted)]">
+                          {t('create.variantOrientation')}{' '}
+                          {Math.round(variant.breakdown.orientation * 100)}%{' · '}
+                          {t('create.variantResolution')}{' '}
+                          {Math.round(variant.breakdown.resolution * 100)}%{' · '}
+                          {t('create.variantColors')}{' '}
+                          {Math.round(variant.breakdown.colorDiversity * 100)}%{' · '}
+                          {t('create.variantVariety')}{' '}
+                          {Math.round(variant.breakdown.templateVariety * 100)}%
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center gap-2">
+                <button type="button" className="pcs-btn" onClick={() => setStep(4)}>
+                  <ArrowLeft size={15} /> {t('create.back')}
+                </button>
+                <button
+                  type="button"
+                  className="pcs-btn"
+                  onClick={() => {
+                    setVariantSeed((value) => value + 1);
+                    setSelectedVariantId(null);
+                  }}
+                >
+                  {t('create.regenerate')}
+                </button>
+                <button
+                  type="button"
+                  className="pcs-btn pcs-btn--primary ml-auto"
+                  onClick={() => {
+                    setPageIndex(0);
+                    setStep(6);
+                  }}
+                >
+                  {t('create.toPreview')} <ArrowRight size={15} />
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="mt-5 flex flex-wrap items-center gap-2">
+              <p className="text-sm text-[var(--muted)]">{t('create.noVariants')}</p>
+              <button
+                type="button"
+                className="pcs-btn"
+                onClick={() => setVariantSeed((value) => value + 1)}
+              >
+                {t('create.regenerate')}
+              </button>
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {step === 6 && previewDoc && currentPage ? (
         <section aria-labelledby="create-preview">
           <h2 id="create-preview" className="pcs-display text-2xl">
             {t('create.previewTitle')}
@@ -863,7 +1078,7 @@ export function CreateWizard() {
           <p className="mt-1 text-sm text-[var(--muted)]">{t('create.previewSubtitle')}</p>
 
           <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_240px]">
-            <PageCanvas doc={doc} pageIndex={pageIndex} locale={locale} />
+            <PageCanvas doc={previewDoc} pageIndex={pageIndex} locale={locale} />
 
             <div className="flex flex-col gap-3">
               <div className="pcs-card flex max-h-[46vh] flex-col p-3">
@@ -871,7 +1086,7 @@ export function CreateWizard() {
                   {t('create.page', { current: pageIndex + 1, total: totalPages })}
                 </p>
                 <ul className="flex-1 space-y-1 overflow-auto">
-                  {doc.pages.map((item, index) => (
+                  {previewDoc.pages.map((item, index) => (
                     <li key={item.id}>
                       <button
                         type="button"
@@ -903,7 +1118,11 @@ export function CreateWizard() {
           </div>
 
           <div className="mt-5 flex flex-wrap items-center gap-2">
-            <button type="button" className="pcs-btn" onClick={() => setStep(slots > 0 ? 4 : 3)}>
+            <button
+              type="button"
+              className="pcs-btn"
+              onClick={() => setStep(engineSupported ? 5 : 4)}
+            >
               <ArrowLeft size={15} /> {t('create.back')}
             </button>
             <button type="button" className="pcs-btn" onClick={onEdit} disabled={busy}>

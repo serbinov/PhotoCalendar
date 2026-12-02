@@ -59,7 +59,11 @@ const WEEKDAYS_LONG = {
   en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
 } as const;
 
-export function monthName(month: number, locale: Locale, style: 'nominative' | 'genitive' = 'nominative'): string {
+export function monthName(
+  month: number,
+  locale: Locale,
+  style: 'nominative' | 'genitive' = 'nominative',
+): string {
   const list = style === 'genitive' ? MONTHS_GENITIVE[locale] : MONTHS[locale];
   return list[month] ?? '';
 }
@@ -77,12 +81,19 @@ export function weekdayLong(dayOfWeek: number, locale: Locale): string {
   return WEEKDAYS_LONG[locale][dayOfWeek] ?? '';
 }
 
-export function formatDate(day: number, month: number, year: number | undefined, locale: Locale): string {
+export function formatDate(
+  day: number,
+  month: number,
+  year: number | undefined,
+  locale: Locale,
+): string {
   const name = monthName(month, locale, 'genitive');
   if (locale === 'ru') {
     return year ? `${day} ${name} ${year}` : `${day} ${name}`;
   }
-  return year ? `${monthNameCapitalized(month, locale)} ${day}, ${year}` : `${monthNameCapitalized(month, locale)} ${day}`;
+  return year
+    ? `${monthNameCapitalized(month, locale)} ${day}, ${year}`
+    : `${monthNameCapitalized(month, locale)} ${day}`;
 }
 
 export type PluralCategory = 'zero' | 'one' | 'few' | 'many' | 'other';

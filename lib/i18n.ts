@@ -1,12 +1,6 @@
 import ru from '@/locales/ru.json';
 import en from '@/locales/en.json';
-import {
-  DEFAULT_LOCALE,
-  FALLBACK_LOCALE,
-  LOCALES,
-  type Locale,
-  type Messages,
-} from './locales';
+import { DEFAULT_LOCALE, FALLBACK_LOCALE, LOCALES, type Locale, type Messages } from './locales';
 
 const catalogs: Record<Locale, Messages> = { ru, en };
 
