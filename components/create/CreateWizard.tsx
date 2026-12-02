@@ -720,15 +720,15 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     return result;
   }, [photos, year, locale]);
 
+  const sizePreviewTypeId = typeId ?? TYPES[0]?.id ?? 'flip';
   const sizePreviews = useMemo(() => {
-    if (!typeId) return [];
     const previewSlots = photos.length
       ? {
           cover: photos[0],
           months: MONTH_KEYS.map((_, month) => photos[(month + 1) % photos.length]),
         }
       : undefined;
-    return profilesFor(typeId).map((item) => {
+    return profilesFor(sizePreviewTypeId).map((item) => {
       const built = createDraftProject({
         profile: item,
         year,
@@ -745,7 +745,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       );
       return { profile: item, doc: built, pageIndex: index < 0 ? 0 : index };
     });
-  }, [typeId, photos, year, locale]);
+  }, [sizePreviewTypeId, photos, year, locale]);
 
   useEffect(() => {
     if (photoSource === 'own' || demoImportStarted.current) return;
@@ -1026,82 +1026,87 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
           </div>
 
           <h3 className="pcs-label mt-7">{t('create.typeTitle')}</h3>
-          <div className="mt-3 grid gap-4 sm:grid-cols-3">
-            {TYPES.map((type) => {
+          <div className="mt-3 grid items-start gap-4 sm:grid-cols-3">
+            {TYPES.map((type, index) => {
               const preview = productPreviews[type.id];
+              const active = typeId === type.id;
+              const showSizes = active || (!typeId && index === 0);
               return (
-                <button
-                  key={type.id}
-                  type="button"
-                  onClick={() => chooseType(type.id)}
-                  aria-pressed={typeId === type.id}
-                  className={cn(
-                    'pcs-card pcs-card--interactive flex flex-col gap-3 p-3 text-left',
-                    typeId === type.id && 'border-[var(--primary)]',
-                  )}
-                >
-                  <div className="flex h-[360px] w-full items-center justify-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-3">
-                    {preview ? (
-                      <PageThumb
-                        doc={preview.doc}
-                        pageIndex={preview.pageIndex}
-                        widthPx={340}
-                        contain
-                        className="h-full w-full rounded-none"
-                      />
-                    ) : null}
-                  </div>
-                  <span className="text-base font-bold">{t(`typeName.${type.id}`)}</span>
-                  <span className="text-sm leading-relaxed text-[var(--muted)]">
-                    {t(`typeBlurb.${type.id}`)}
-                  </span>
-                </button>
+                <div key={type.id} className="flex flex-col gap-3">
+                  <button
+                    type="button"
+                    onClick={() => chooseType(type.id)}
+                    aria-pressed={active}
+                    className={cn(
+                      'pcs-card pcs-card--interactive flex flex-col gap-3 p-3 text-left',
+                      active && 'border-[var(--primary)]',
+                    )}
+                  >
+                    <div className="flex h-[360px] w-full items-center justify-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-3">
+                      {preview ? (
+                        <PageThumb
+                          doc={preview.doc}
+                          pageIndex={preview.pageIndex}
+                          widthPx={340}
+                          contain
+                          className="h-full w-full rounded-none"
+                        />
+                      ) : null}
+                    </div>
+                    <span className="text-base font-bold">{t(`typeName.${type.id}`)}</span>
+                    <span className="text-sm leading-relaxed text-[var(--muted)]">
+                      {t(`typeBlurb.${type.id}`)}
+                    </span>
+                  </button>
+
+                  {showSizes ? (
+                    <div
+                      className={cn('flex flex-col gap-2', !typeId && 'opacity-45')}
+                      aria-disabled={!typeId}
+                    >
+                      <h3 className="pcs-label">{t('create.sizeTitle')}</h3>
+                      <p className="text-xs text-[var(--muted)]">
+                        <span aria-hidden>☕</span> {t('create.mugHint')}
+                      </p>
+                      {sizePreviews.map(({ profile: item, doc: sizeDoc, pageIndex }) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => chooseProfile(item)}
+                          disabled={!typeId}
+                          aria-pressed={profileId === item.id}
+                          className={cn(
+                            'pcs-card flex w-full items-center gap-3 p-2.5 text-left',
+                            typeId && 'pcs-card--interactive',
+                            profileId === item.id && typeId && 'border-[var(--primary)]',
+                            !typeId && 'cursor-default',
+                          )}
+                        >
+                          <div className="w-14 shrink-0 overflow-hidden rounded border border-[var(--border)] bg-[var(--surface-2)]">
+                            <PageThumb
+                              doc={sizeDoc}
+                              pageIndex={pageIndex}
+                              widthPx={140}
+                              className="rounded-none"
+                            />
+                          </div>
+                          <span className="min-w-0">
+                            <span className="block text-sm font-bold">{t(item.nameKey)}</span>
+                            <span className="mt-0.5 block text-xs text-[var(--muted)]">
+                              {formatLabel(item.pageTrimMm)} {t('common.mm')}
+                              {item.paperWeightGsm
+                                ? ` · ${item.paperWeightGsm[0]}–${item.paperWeightGsm[1]} ${t('create.gsm')}`
+                                : ''}
+                            </span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
               );
             })}
           </div>
-
-          {typeId ? (
-            <>
-              <h3 className="pcs-label mt-8">{t('create.sizeTitle')}</h3>
-              <p className="mt-1 text-xs text-[var(--muted)]">
-                <span aria-hidden>☕</span> {t('create.mugHint')}
-              </p>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                {sizePreviews.map(({ profile: item, doc: sizeDoc, pageIndex }) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => chooseProfile(item)}
-                    aria-pressed={profileId === item.id}
-                    className={cn(
-                      'pcs-card pcs-card--interactive flex items-center gap-3 p-3 text-left',
-                      profileId === item.id && 'border-[var(--primary)]',
-                    )}
-                  >
-                    <div className="w-14 shrink-0 overflow-hidden rounded border border-[var(--border)] bg-[var(--surface-2)]">
-                      <PageThumb
-                        doc={sizeDoc}
-                        pageIndex={pageIndex}
-                        widthPx={140}
-                        className="rounded-none"
-                      />
-                    </div>
-                    <span className="min-w-0">
-                      <span className="block text-sm font-bold">{t(item.nameKey)}</span>
-                      <span className="mt-0.5 block text-xs text-[var(--muted)]">
-                        {formatLabel(item.pageTrimMm)} {t('common.mm')}
-                        {item.paperWeightGsm
-                          ? ` · ${item.paperWeightGsm[0]}–${item.paperWeightGsm[1]} ${t('create.gsm')}`
-                          : ''}
-                      </span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : (
-            <p className="mt-6 text-sm text-[var(--muted)]">{t('create.chooseTypeHint')}</p>
-          )}
 
           <div className="mt-6 flex justify-end">
             <button
