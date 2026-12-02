@@ -36,7 +36,11 @@ const ThemeContext = createContext<ThemeContextValue>({ resolved: 'light' });
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const themeMode = useUiStore((s) => s.themeMode);
-  const prefersDark = useSyncExternalStore(subscribePrefersDark, getPrefersDark, getServerPrefersDark);
+  const prefersDark = useSyncExternalStore(
+    subscribePrefersDark,
+    getPrefersDark,
+    getServerPrefersDark,
+  );
   const resolved = resolveTheme(themeMode, prefersDark);
 
   useEffect(() => {
@@ -58,8 +62,9 @@ export function useResolvedTheme(): ResolvedTheme {
 export function useThemeControls() {
   const themeMode = useUiStore((s) => s.themeMode);
   const setThemeMode = useUiStore((s) => s.setThemeMode);
+  const resolved = useResolvedTheme();
   const cycle = useCallback(() => {
-    setThemeMode(themeMode === 'light' ? 'dark' : themeMode === 'dark' ? 'system' : 'light');
-  }, [themeMode, setThemeMode]);
+    setThemeMode(resolved === 'dark' ? 'light' : 'dark');
+  }, [resolved, setThemeMode]);
   return { themeMode, setThemeMode, cycle };
 }
