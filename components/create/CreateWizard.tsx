@@ -2,7 +2,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   ArrowRight,
@@ -10,7 +10,6 @@ import {
   FileDown,
   Loader2,
   MoveHorizontal,
-  Pencil,
   Plus,
   Shrink,
   Sparkles,
@@ -24,7 +23,7 @@ import { CALENDAR_STYLES, findStyle, type StyleDef } from '@/core/templates/styl
 import { PRINT_PROFILES, getProfile } from '@/core/print/printProfiles';
 import { formatLabel } from '@/core/print/formats';
 import { componentSize } from '@/core/print/printGeometry';
-import { createDraftProject } from '@/components/editor/draftProject';
+import { createDraftProject } from './draftProject';
 import { exportDocumentPdf } from '@/core/export/exportDocument';
 import { renderPageToBlob } from '@/core/export/renderPages';
 import { photoManager } from '@/core/photos/photoManager';
@@ -36,7 +35,6 @@ import { monthNameCapitalized } from '@/lib/dateFormat';
 import { loadPhotoImage } from '@/lib/photoImages';
 import { flags } from '@/lib/flags';
 import { cn, uid } from '@/lib/utils';
-import { MockupSvg } from '@/components/print/MockupSvg';
 import { ScaleMockup } from './ScaleMockup';
 import { PageThumb } from './PageThumb';
 
@@ -49,7 +47,6 @@ type TypeId = 'flip' | 'desk' | 'poster';
 interface TypeDef {
   id: TypeId;
   family: PrintFamily;
-  mockup: 'wall-rigel' | 'base-ribbon' | 'poster';
   profileIds: string[];
 }
 
@@ -62,28 +59,27 @@ const FLIP_WALL = [
 ];
 
 const TYPES: TypeDef[] = [
-  { id: 'flip', family: 'flip', mockup: 'wall-rigel', profileIds: FLIP_WALL },
+  { id: 'flip', family: 'flip', profileIds: FLIP_WALL },
   {
     id: 'desk',
     family: 'desk',
-    mockup: 'base-ribbon',
     profileIds: ['flip-desk-house-210x135', 'flip-slim-desk-297x102', 'pyramid-base-ribbon'],
   },
   {
     id: 'poster',
     family: 'poster',
-    mockup: 'poster',
     profileIds: ['poster-a3-year', 'poster-a2-year'],
   },
 ];
 
 const STEPS = [
-  { n: 1, key: 'create.stepType' },
-  { n: 2, key: 'create.stepSize' },
-  { n: 3, key: 'create.stepStyle' },
-  { n: 4, key: 'create.stepPhotos' },
-  { n: 5, key: 'create.stepPreview' },
+  { n: 1, key: 'create.stepTypeSize' },
+  { n: 2, key: 'create.stepStyle' },
+  { n: 3, key: 'create.stepPhotos' },
+  { n: 4, key: 'create.stepPreview' },
 ] as const;
+
+const PREVIEW_STYLE = 'warm';
 
 const DEFAULT_PROFILE = 'flip-a4-portrait-wall';
 
@@ -389,8 +385,8 @@ function SlotPhoto({
       {frame && mode === 'auto' ? (
         <span
           aria-hidden
-          className="pointer-events-none absolute border-2 border-[var(--primary)]"
-          style={{ ...frame, boxShadow: '0 0 0 9999px rgba(17, 24, 39, 0.35)' }}
+          className="pointer-events-none absolute rounded-[3px] border-2 border-white/90"
+          style={{ ...frame, boxShadow: '0 0 0 9999px rgba(17, 24, 39, 0.28)' }}
         />
       ) : null}
       {photo && focus ? (
@@ -443,22 +439,27 @@ function IconButton({
   );
 }
 
-export function CreateWizard() {
+export interface CreateWizardProps {
+  initialProject?: ProjectDoc | null;
+}
+
+export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const { t, locale } = useT();
-  const router = useRouter();
   const searchParams = useSearchParams();
   const initialStyle = searchParams?.get('style') ?? '';
   const initialHasStyle = CALENDAR_STYLES.some((style) => style.id === initialStyle);
 
-  const [step, setStep] = useState<number>(initialHasStyle ? 3 : 1);
-  const [typeId, setTypeId] = useState<TypeId | null>(initialHasStyle ? 'flip' : null);
+  const [step, setStep] = useState<number>(initialProject ? 3 : initialHasStyle ? 2 : 1);
+  const [typeId, setTypeId] = useState<TypeId | null>(
+    initialProject?.meta.productFamily ?? (initialHasStyle ? 'flip' : null),
+  );
   const [profileId, setProfileId] = useState<string | null>(
-    initialHasStyle ? DEFAULT_PROFILE : null,
+    initialProject?.printProfileId ?? (initialHasStyle ? DEFAULT_PROFILE : null),
   );
   const [styleId, setStyleId] = useState<string>(initialHasStyle ? initialStyle : '');
   const [photos, setPhotos] = useState<PhotoRef[]>([]);
   const [photoSource, setPhotoSource] = useState<'demo' | 'own'>('demo');
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(initialProject?.meta.title ?? '');
   const [birthdays, setBirthdays] = useState<BirthdayDraft[]>([]);
   const [captions, setCaptions] = useState<CaptionDraft[]>([]);
   const [busy, setBusy] = useState(false);
@@ -467,8 +468,9 @@ export function CreateWizard() {
   const [pageIndex, setPageIndex] = useState(0);
   const [demoLoaded, setDemoLoaded] = useState(false);
   const [focusById, setFocusById] = useState<Record<string, FocusPoint>>({});
-  const [year, setYear] = useState(2027);
+  const [year, setYear] = useState(initialProject?.calendar.year ?? 2027);
   const [slotState, setSlotState] = useState<SlotStateMap>({});
+  const [loadedDoc, setLoadedDoc] = useState<ProjectDoc | null>(initialProject);
 
   const fileRef = useRef<HTMLInputElement>(null);
   const uploadTarget = useRef<string | 'all' | null>(null);
@@ -476,7 +478,6 @@ export function CreateWizard() {
   const ownChosenRef = useRef(false);
 
   const profile = profileId ? getProfile(profileId) : null;
-  const typeProfiles = useMemo(() => profilesFor(typeId), [typeId]);
   const style = styleId ? findStyle(styleId) : null;
   const slotKeys = useMemo(() => slotKeysFor(profile), [profile]);
   const slots = slotKeys.length;
@@ -540,7 +541,7 @@ export function CreateWizard() {
     };
   }, [photos, slotState]);
 
-  const doc = useMemo(() => {
+  const generatedDoc = useMemo(() => {
     if (!profileId || !styleId) return null;
     const base = createDraftProject({
       profile: getProfile(profileId),
@@ -571,6 +572,8 @@ export function CreateWizard() {
     slotState,
     focusById,
   ]);
+
+  const doc = loadedDoc ?? generatedDoc;
 
   const pageIndexForSlot = (key: string): number => {
     if (!doc) return -1;
@@ -632,9 +635,15 @@ export function CreateWizard() {
   };
 
   const styleDocs = useMemo(() => {
-    if (!profileId || step !== 3) return [];
+    if (!profileId || step !== 2) return [];
     const previewProfile = getProfile(profileId);
-    return CALENDAR_STYLES.map((item) => {
+    return CALENDAR_STYLES.map((item, index) => {
+      const previewSlots = photos.length
+        ? {
+            cover: photos[index % photos.length],
+            months: MONTH_KEYS.map((_, month) => photos[(index + month) % photos.length]),
+          }
+        : slotPhotos;
       const built: ProjectDoc = {
         ...createDraftProject({
           profile: previewProfile,
@@ -644,6 +653,7 @@ export function CreateWizard() {
           locale,
           auto: false,
           photos,
+          slotPhotos: previewSlots,
           title: title.trim() || undefined,
           styleId: item.id,
           events: draftEvents,
@@ -656,10 +666,76 @@ export function CreateWizard() {
       );
       return { style: item, doc: built, pageIndex: monthIndex < 0 ? 0 : monthIndex };
     });
-  }, [profileId, locale, photos, title, draftId, draftEvents, draftCaptions, step, year]);
+  }, [
+    profileId,
+    locale,
+    photos,
+    slotPhotos,
+    title,
+    draftId,
+    draftEvents,
+    draftCaptions,
+    step,
+    year,
+  ]);
+
+  const productPreviews = useMemo(() => {
+    const result: Partial<Record<TypeId, { doc: ProjectDoc; pageIndex: number }>> = {};
+    const previewSlots = photos.length
+      ? {
+          cover: photos[0],
+          months: MONTH_KEYS.map((_, month) => photos[(month + 1) % photos.length]),
+        }
+      : undefined;
+    for (const type of TYPES) {
+      const built = createDraftProject({
+        profile: getProfile(type.profileIds[0] ?? DEFAULT_PROFILE),
+        year,
+        firstMonth: 0,
+        weekStartsOn: 1,
+        locale,
+        auto: false,
+        photos,
+        slotPhotos: previewSlots,
+        styleId: PREVIEW_STYLE,
+      });
+      const index = built.pages.findIndex(
+        (page) => page.role === 'cover' || page.role === 'poster',
+      );
+      result[type.id] = { doc: built, pageIndex: index < 0 ? 0 : index };
+    }
+    return result;
+  }, [photos, year, locale]);
+
+  const sizePreviews = useMemo(() => {
+    if (!typeId) return [];
+    const previewSlots = photos.length
+      ? {
+          cover: photos[0],
+          months: MONTH_KEYS.map((_, month) => photos[(month + 1) % photos.length]),
+        }
+      : undefined;
+    return profilesFor(typeId).map((item) => {
+      const built = createDraftProject({
+        profile: item,
+        year,
+        firstMonth: 0,
+        weekStartsOn: 1,
+        locale,
+        auto: false,
+        photos,
+        slotPhotos: previewSlots,
+        styleId: PREVIEW_STYLE,
+      });
+      const index = built.pages.findIndex(
+        (page) => page.role === 'month' || page.role === 'cover' || page.role === 'poster',
+      );
+      return { profile: item, doc: built, pageIndex: index < 0 ? 0 : index };
+    });
+  }, [typeId, photos, year, locale]);
 
   useEffect(() => {
-    if (step < 3 || step > 4) return;
+    if (step > 3) return;
     if (!slotKeys.length || photoSource === 'own' || demoImportStarted.current) return;
     if (Object.keys(slotState).length) return;
     demoImportStarted.current = true;
@@ -682,7 +758,7 @@ export function CreateWizard() {
   }, [step, slotKeys, slotState, photoSource]);
 
   useEffect(() => {
-    if (step !== 5 || !doc) return;
+    if (step !== 4 || !doc) return;
     try {
       localStorage.setItem(`${DRAFT_KEY}.${doc.id}`, JSON.stringify(doc));
     } catch {
@@ -691,21 +767,19 @@ export function CreateWizard() {
   }, [step, doc]);
 
   const chooseType = (next: TypeId) => {
+    const nextProfiles = profilesFor(next);
     setTypeId(next);
-    setProfileId(null);
+    setProfileId(nextProfiles[0]?.id ?? null);
     setStyleId('');
-    setStep(2);
     setBanner(null);
   };
 
   const chooseProfile = (next: PrintProfile) => {
     setProfileId(next.id);
-    setStep(3);
   };
 
   const chooseStyle = (next: StyleDef) => {
     setStyleId(next.id);
-    setStep(4);
   };
 
   const openUpload = (target: string | 'all') => {
@@ -810,6 +884,7 @@ export function CreateWizard() {
 
   const restart = () => {
     setStep(1);
+    setLoadedDoc(null);
     setTypeId(null);
     setProfileId(null);
     setStyleId('');
@@ -850,43 +925,23 @@ export function CreateWizard() {
     return doc.id;
   };
 
-  const onEdit = () => {
-    const id = saveDraft();
-    if (!id) return;
-    router.push(`/editor/new/?project=${id}`);
-  };
-
-  const onEditSlot = (key: string) => {
-    if (!doc) return;
-    const month = key === 'cover' ? null : Number(key.replace('month-', ''));
-    const pageIndexForSlot = doc.pages.findIndex((page) =>
-      key === 'cover'
-        ? page.role === 'cover'
-        : (page.role === 'month' || page.role === 'ribbon') && page.month === month,
-    );
-    const id = saveDraft();
-    if (!id) return;
-    const target = pageIndexForSlot < 0 ? 0 : pageIndexForSlot;
-    router.push(`/editor/new/?project=${id}&page=${target}`);
-  };
-
   const canVisit = (target: number): boolean => {
     if (target === 1) return true;
     if (target === 2) return Boolean(typeId);
-    if (target === 3) return Boolean(profile);
-    if (target === 4) return Boolean(profile && style);
+    if (target === 3) return Boolean(doc);
     return Boolean(doc);
   };
 
   const goTo = (target: number) => {
     if (!canVisit(target)) return;
-    if (target === 5) setPageIndex(0);
+    if (target < 3) setLoadedDoc(null);
+    if (target === 4) setPageIndex(0);
     setStep(target);
   };
-
   const nextFromPhotos = () => {
+    saveDraft();
     setPageIndex(0);
-    setStep(5);
+    setStep(4);
   };
 
   const totalPages = doc?.pages.length ?? 0;
@@ -895,10 +950,7 @@ export function CreateWizard() {
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8">
       <header className="mb-6">
-        <p className="pcs-eyebrow">
-          <Sparkles size={13} /> {year} · {t('create.stepOf', { step })}
-        </p>
-        <h1 className="pcs-display mt-3 text-3xl md:text-4xl">{t('create.title')}</h1>
+        <h1 className="pcs-display text-3xl md:text-4xl">{t('create.title')}</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--muted)]">{t('create.subtitle')}</p>
       </header>
 
@@ -939,108 +991,151 @@ export function CreateWizard() {
       </nav>
 
       {step === 1 ? (
-        <section aria-labelledby="create-type">
-          <h2 id="create-type" className="pcs-display text-2xl">
-            {t('create.typeTitle')}
-          </h2>
-          <p className="mt-1 text-sm text-[var(--muted)]">{t('create.typeSubtitle')}</p>
-          <div className="mt-5 grid gap-4 sm:grid-cols-3">
-            {TYPES.map((type) => (
-              <button
-                key={type.id}
-                type="button"
-                onClick={() => chooseType(type.id)}
-                className={cn(
-                  'pcs-card pcs-card--interactive flex flex-col items-start p-5 text-left',
-                  typeId === type.id && 'border-[var(--primary)]',
-                )}
-              >
-                <MockupSvg
-                  kind={type.mockup}
-                  family={type.family}
-                  className="mb-4 h-32 w-full text-[var(--text)]"
-                />
-                <span className="text-base font-bold">{t(`typeName.${type.id}`)}</span>
-                <span className="mt-1 text-sm leading-relaxed text-[var(--muted)]">
-                  {t(`typeBlurb.${type.id}`)}
-                </span>
-                <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[var(--primary)]">
-                  {t('create.next')} <ArrowRight size={13} />
-                </span>
-              </button>
-            ))}
+        <section aria-labelledby="create-type-size">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 id="create-type-size" className="pcs-display text-2xl">
+                {t('create.typeSizeTitle')}
+              </h2>
+              <p className="mt-1 text-sm text-[var(--muted)]">{t('create.typeSizeSubtitle')}</p>
+            </div>
+            <button
+              type="button"
+              className="pcs-btn pcs-btn--primary"
+              onClick={() => goTo(2)}
+              disabled={!profile}
+            >
+              {t('create.next')} <ArrowRight size={15} />
+            </button>
           </div>
-        </section>
-      ) : null}
 
-      {step === 2 ? (
-        <section aria-labelledby="create-size">
-          <h2 id="create-size" className="pcs-display text-2xl">
-            {t('create.sizeTitle')}
-          </h2>
-          <p className="mt-1 text-sm text-[var(--muted)]">
-            {t('create.sizeSubtitle', { type: typeId ? t(`typeName.${typeId}`) : '' })}
-          </p>
-          <p className="mt-2 text-xs text-[var(--muted)]">
-            <span aria-hidden>☕</span> {t('create.mugHint')}
-          </p>
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            {typeProfiles.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => chooseProfile(item)}
-                className={cn(
-                  'pcs-card pcs-card--interactive flex items-center gap-4 p-4 text-left',
-                  profileId === item.id && 'border-[var(--primary)]',
-                )}
-              >
-                <div className="h-24 w-28 shrink-0 rounded-xl bg-[var(--surface-2)] p-1.5 text-[var(--text)]">
-                  <ScaleMockup page={item.pageTrimMm} family={item.family} />
-                </div>
-                <span className="min-w-0">
-                  <span className="block text-sm font-bold">{t(item.nameKey)}</span>
-                  <span className="mt-0.5 block text-xs text-[var(--muted)]">
-                    {formatLabel(item.pageTrimMm)} {t('common.mm')}
-                    {item.paperWeightGsm
-                      ? ` · ${item.paperWeightGsm[0]}–${item.paperWeightGsm[1]} ${t('create.gsm')}`
-                      : ''}
+          <h3 className="pcs-label mt-7">{t('create.typeTitle')}</h3>
+          <div className="mt-3 grid gap-4 sm:grid-cols-3">
+            {TYPES.map((type) => {
+              const preview = productPreviews[type.id];
+              return (
+                <button
+                  key={type.id}
+                  type="button"
+                  onClick={() => chooseType(type.id)}
+                  aria-pressed={typeId === type.id}
+                  className={cn(
+                    'pcs-card pcs-card--interactive flex flex-col gap-3 p-3 text-left',
+                    typeId === type.id && 'border-[var(--primary)]',
+                  )}
+                >
+                  <div className="flex h-[360px] w-full items-center justify-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-3">
+                    {preview ? (
+                      <PageThumb
+                        doc={preview.doc}
+                        pageIndex={preview.pageIndex}
+                        widthPx={340}
+                        contain
+                        className="h-full w-full rounded-none"
+                      />
+                    ) : null}
+                  </div>
+                  <span className="text-base font-bold">{t(`typeName.${type.id}`)}</span>
+                  <span className="text-sm leading-relaxed text-[var(--muted)]">
+                    {t(`typeBlurb.${type.id}`)}
                   </span>
-                  <span className="mt-1 block text-xs text-[var(--muted)]">{t('create.mug')}</span>
-                </span>
-              </button>
-            ))}
+                </button>
+              );
+            })}
           </div>
-          <div className="mt-6">
-            <button type="button" className="pcs-btn" onClick={() => setStep(1)}>
-              <ArrowLeft size={15} /> {t('create.back')}
+
+          {typeId ? (
+            <>
+              <h3 className="pcs-label mt-8">{t('create.sizeTitle')}</h3>
+              <p className="mt-1 text-xs text-[var(--muted)]">
+                <span aria-hidden>☕</span> {t('create.mugHint')}
+              </p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {sizePreviews.map(({ profile: item, doc: sizeDoc, pageIndex }) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => chooseProfile(item)}
+                    aria-pressed={profileId === item.id}
+                    className={cn(
+                      'pcs-card pcs-card--interactive flex items-center gap-3 p-3 text-left',
+                      profileId === item.id && 'border-[var(--primary)]',
+                    )}
+                  >
+                    <div className="w-14 shrink-0 overflow-hidden rounded border border-[var(--border)] bg-[var(--surface-2)]">
+                      <PageThumb
+                        doc={sizeDoc}
+                        pageIndex={pageIndex}
+                        widthPx={140}
+                        className="rounded-none"
+                      />
+                    </div>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-bold">{t(item.nameKey)}</span>
+                      <span className="mt-0.5 block text-xs text-[var(--muted)]">
+                        {formatLabel(item.pageTrimMm)} {t('common.mm')}
+                        {item.paperWeightGsm
+                          ? ` · ${item.paperWeightGsm[0]}–${item.paperWeightGsm[1]} ${t('create.gsm')}`
+                          : ''}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="mt-6 text-sm text-[var(--muted)]">{t('create.chooseTypeHint')}</p>
+          )}
+
+          <div className="mt-6 flex justify-end">
+            <button
+              type="button"
+              className="pcs-btn pcs-btn--primary"
+              onClick={() => goTo(2)}
+              disabled={!profile}
+            >
+              {t('create.next')} <ArrowRight size={15} />
             </button>
           </div>
         </section>
       ) : null}
 
-      {step === 3 ? (
+      {step === 2 ? (
         <section aria-labelledby="create-style">
-          <h2 id="create-style" className="pcs-display text-2xl">
-            {t('create.styleTitle')}
-          </h2>
-          <p className="mt-1 text-sm text-[var(--muted)]">{t('create.styleSubtitle')}</p>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 id="create-style" className="pcs-display text-2xl">
+                {t('create.styleTitle')}
+              </h2>
+              <p className="mt-1 text-sm text-[var(--muted)]">{t('create.styleSubtitle')}</p>
+            </div>
+            <button
+              type="button"
+              className="pcs-btn pcs-btn--primary"
+              onClick={() => goTo(3)}
+              disabled={!style}
+            >
+              {t('create.next')} <ArrowRight size={15} />
+            </button>
+          </div>
+
+          <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {styleDocs.map(({ style: item, doc: previewDoc, pageIndex: previewIndex }) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => chooseStyle(item)}
+                aria-pressed={styleId === item.id}
                 className={cn(
                   'group text-left',
                   styleId === item.id && 'rounded-2xl outline outline-2 outline-[var(--primary)]',
                 )}
               >
-                <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-2)]">
+                <div className="mx-auto w-full max-w-[240px] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-2)] transition-shadow group-hover:shadow-md">
                   <PageThumb
                     doc={previewDoc}
                     pageIndex={previewIndex}
-                    widthPx={440}
+                    widthPx={280}
                     className="rounded-none"
                   />
                 </div>
@@ -1051,43 +1146,52 @@ export function CreateWizard() {
                 <span className="mt-0.5 block text-xs leading-snug text-[var(--muted)]">
                   {t(item.blurbKey)}
                 </span>
-                {profile ? (
-                  <span className="mt-1 block text-[11px] text-[var(--muted)]">
-                    {formatLabel(profile.pageTrimMm)} {t('common.mm')} ·{' '}
-                    {typeId ? t(`typeName.${typeId}`) : ''}
-                  </span>
-                ) : null}
               </button>
             ))}
           </div>
-          <div className="mt-6 flex flex-wrap gap-2">
-            <button type="button" className="pcs-btn" onClick={() => setStep(2)}>
+
+          <div className="mt-6 flex flex-wrap items-center gap-2">
+            <button type="button" className="pcs-btn" onClick={() => setStep(1)}>
               <ArrowLeft size={15} /> {t('create.back')}
+            </button>
+            <button
+              type="button"
+              className="pcs-btn pcs-btn--primary ml-auto"
+              onClick={() => goTo(3)}
+              disabled={!style}
+            >
+              {t('create.next')} <ArrowRight size={15} />
             </button>
           </div>
         </section>
       ) : null}
 
-      {step === 4 ? (
+      {step === 3 ? (
         <section aria-labelledby="create-photos">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <button type="button" className="pcs-btn" onClick={() => setStep(3)} disabled={busy}>
-              <ArrowLeft size={15} /> {t('create.back')}
-            </button>
-            <h2 id="create-photos" className="pcs-display text-2xl">
-              {t('create.photosTitle')}
-            </h2>
-            <button
-              type="button"
-              className="pcs-btn pcs-btn--primary"
-              onClick={nextFromPhotos}
-              disabled={busy}
-            >
-              {busy ? <Loader2 size={15} className="animate-spin" /> : null}
-              {t('create.next')} <ArrowRight size={15} />
-            </button>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 id="create-photos" className="pcs-display text-2xl">
+                {t('create.photosTitle')}
+              </h2>
+              <p className="mt-1 max-w-2xl text-sm text-[var(--muted)]">
+                {t('create.photosSubtitle')}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="pcs-btn" onClick={() => setStep(2)} disabled={busy}>
+                <ArrowLeft size={15} /> {t('create.back')}
+              </button>
+              <button
+                type="button"
+                className="pcs-btn pcs-btn--primary"
+                onClick={nextFromPhotos}
+                disabled={busy}
+              >
+                {busy ? <Loader2 size={15} className="animate-spin" /> : null}
+                {t('create.next')} <ArrowRight size={15} />
+              </button>
+            </div>
           </div>
-          <p className="mt-1 max-w-2xl text-sm text-[var(--muted)]">{t('create.photosSubtitle')}</p>
 
           <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_290px]">
             <div className="min-w-0 space-y-3">
@@ -1150,7 +1254,7 @@ export function CreateWizard() {
                 return (
                   <div
                     key={key}
-                    className="grid items-stretch gap-3 lg:grid-cols-[200px_minmax(0,1fr)]"
+                    className="grid items-start gap-3 lg:grid-cols-[200px_minmax(0,1fr)]"
                   >
                     <div className="pcs-card flex flex-col items-center justify-start gap-2 p-3">
                       <SlotPhoto
@@ -1167,15 +1271,15 @@ export function CreateWizard() {
                       <span className="text-[11px] text-[var(--muted)]">{modeLabel(mode)}</span>
                     </div>
 
-                    <div className="pcs-card flex items-center justify-center gap-4 p-3">
+                    <div className="pcs-card flex flex-col items-center gap-3 p-3">
                       {doc && previewIndex >= 0 ? (
-                        <div className="relative w-[300px] max-w-full">
+                        <div className="relative w-full max-w-[320px]">
                           <PageThumb doc={doc} pageIndex={previewIndex} widthPx={420} />
                           {photoBox && hitPhoto ? (
                             <button
                               type="button"
                               aria-label={t('create.slotCropHint')}
-                              className="absolute cursor-crosshair rounded-sm border border-transparent hover:border-[var(--primary)]"
+                              className="absolute cursor-crosshair rounded-sm border border-transparent transition-colors hover:border-[var(--primary)] hover:bg-[var(--primary)]/5"
                               style={photoBox}
                               onClick={(event) => {
                                 const rect = event.currentTarget.getBoundingClientRect();
@@ -1204,7 +1308,7 @@ export function CreateWizard() {
                       ) : (
                         <span className="text-xs text-[var(--muted)]">{t('create.noPhoto')}</span>
                       )}
-                      <div className="flex flex-col items-center gap-1">
+                      <div className="flex flex-wrap items-center justify-center gap-1.5">
                         <IconButton
                           label={t('create.uploadSlot')}
                           onClick={() => openUpload(key)}
@@ -1222,10 +1326,7 @@ export function CreateWizard() {
                             {modeIcon(option)}
                           </IconButton>
                         ))}
-                        <span className="my-1 h-px w-5 bg-[var(--border)]" />
-                        <IconButton label={t('create.editPage')} onClick={() => onEditSlot(key)}>
-                          <Pencil size={15} />
-                        </IconButton>
+                        <span className="mx-1 h-5 w-px bg-[var(--border)]" />
                         <IconButton
                           label={t('create.removePhoto')}
                           danger
@@ -1393,7 +1494,7 @@ export function CreateWizard() {
         </section>
       ) : null}
 
-      {step === 5 && doc && currentPage ? (
+      {step === 4 && doc && currentPage ? (
         <section aria-labelledby="create-preview">
           <h2 id="create-preview" className="pcs-display text-2xl">
             {t('create.previewTitle')}
@@ -1408,7 +1509,7 @@ export function CreateWizard() {
                 <p className="px-1 pb-2 text-xs font-semibold text-[var(--muted)]">
                   {t('create.page', { current: pageIndex + 1, total: totalPages })}
                 </p>
-                <ul className="flex-1 space-y-1 overflow-auto">
+                <ul className="flex-1 space-y-1 overflow-auto pb-3 [mask-image:linear-gradient(to_bottom,black_calc(100%-28px),transparent)]">
                   {doc.pages.map((item, index) => (
                     <li key={item.id}>
                       <button
@@ -1440,12 +1541,9 @@ export function CreateWizard() {
             </div>
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center gap-2">
-            <button type="button" className="pcs-btn" onClick={() => setStep(4)}>
+          <div className="sticky bottom-0 z-10 -mx-4 mt-5 flex flex-wrap items-center gap-2 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
+            <button type="button" className="pcs-btn" onClick={() => setStep(3)}>
               <ArrowLeft size={15} /> {t('create.back')}
-            </button>
-            <button type="button" className="pcs-btn" onClick={onEdit} disabled={busy}>
-              <Pencil size={15} /> {t('create.edit')}
             </button>
             <button
               type="button"

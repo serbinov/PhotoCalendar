@@ -1,4 +1,4 @@
-import type { EventItem, ObjNode, Page, PageRole, PhotoRef, PrintComponentRef } from '@/types';
+﻿import type { EventItem, ObjNode, Page, PageRole, PhotoRef, PrintComponentRef } from '@/types';
 import type { PrintProfile } from '@/types/print';
 import type { Locale } from '@/lib/locales';
 import {
@@ -63,7 +63,7 @@ export const CALENDAR_STYLES: StyleDef[] = [
     nameKey: 'styleName.classic',
     blurbKey: 'styleBlurb.classic',
     emoji: '✦',
-    photo: '/photos/family.jpg',
+    photo: '/photos/family.webp',
     palette: {
       bg: '#fffdf9',
       surface: '#f6f1e8',
@@ -84,7 +84,7 @@ export const CALENDAR_STYLES: StyleDef[] = [
     nameKey: 'styleName.warm',
     blurbKey: 'styleBlurb.warm',
     emoji: '☀️',
-    photo: '/photos/travel.jpg',
+    photo: '/photos/travel.webp',
     palette: {
       bg: '#fff6ec',
       surface: '#fde9d6',
@@ -105,7 +105,7 @@ export const CALENDAR_STYLES: StyleDef[] = [
     nameKey: 'styleName.botanical',
     blurbKey: 'styleBlurb.botanical',
     emoji: '🌿',
-    photo: '/photos/minimal.jpg',
+    photo: '/photos/minimal.webp',
     palette: {
       bg: '#f4f7f0',
       surface: '#e7eedf',
@@ -126,7 +126,7 @@ export const CALENDAR_STYLES: StyleDef[] = [
     nameKey: 'styleName.bold',
     blurbKey: 'styleBlurb.bold',
     emoji: '🎉',
-    photo: '/photos/art.jpg',
+    photo: '/photos/art.webp',
     palette: {
       bg: '#fffdf7',
       surface: '#ffe9df',
@@ -147,7 +147,7 @@ export const CALENDAR_STYLES: StyleDef[] = [
     nameKey: 'styleName.mono',
     blurbKey: 'styleBlurb.mono',
     emoji: '★',
-    photo: '/photos/planner.jpg',
+    photo: '/photos/planner.webp',
     palette: {
       bg: '#ffffff',
       surface: '#f2f2f2',
@@ -168,7 +168,7 @@ export const CALENDAR_STYLES: StyleDef[] = [
     nameKey: 'styleName.pastel',
     blurbKey: 'styleBlurb.pastel',
     emoji: '🌸',
-    photo: '/photos/pet.jpg',
+    photo: '/photos/pet.webp',
     palette: {
       bg: '#fdf6fb',
       surface: '#f6e7f1',

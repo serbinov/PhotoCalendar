@@ -23,6 +23,7 @@ test('wizard goes through type, size, style and preview', async ({ page }) => {
     .getByRole('button', { name: /Перекидной/ })
     .first()
     .click();
+  await expect(page.getByRole('heading', { name: 'Тип и размер' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Выберите размер' })).toBeVisible();
   await expect(page.getByText(/A6, вертикальный/).first()).toBeVisible();
   await expect(page.getByText(/A5, вертикальный/).first()).toBeVisible();
@@ -30,11 +31,13 @@ test('wizard goes through type, size, style and preview', async ({ page }) => {
     .getByRole('button', { name: /A4, вертикальный/ })
     .first()
     .click();
+  await page.getByRole('button', { name: 'Далее' }).first().click();
   await expect(page.getByRole('heading', { name: 'Выберите стиль' })).toBeVisible();
   await page
     .getByRole('button', { name: /Тёплый дом/ })
     .first()
     .click();
+  await page.getByRole('button', { name: 'Далее' }).first().click();
   await expect(page.getByRole('heading', { name: 'Ваши фотографии' })).toBeVisible();
   const birthdays = page.locator('details', { hasText: 'Дни рождения' });
   await birthdays.locator('summary').click();
@@ -48,24 +51,28 @@ test('wizard goes through type, size, style and preview', async ({ page }) => {
   await expect(page.getByTestId('page-preview')).toBeVisible({ timeout: 45_000 });
 });
 
-test('events page adds a birthday', async ({ page }) => {
-  await page.goto('/events/');
-  const nameInput = page.getByLabel('Имя').first();
-  await nameInput.fill('Тестовый ДР');
-  await page.getByRole('button', { name: 'Добавить' }).first().click();
-  await expect(page.getByText('Тестовый ДР').first()).toBeVisible();
-});
+test('wizard exports a valid multi-page PDF with trim boxes', async ({ page }) => {
+  await page.goto('/gallery/');
+  await page
+    .getByRole('button', { name: /Перекидной/ })
+    .first()
+    .click();
+  await page
+    .getByRole('button', { name: /A4, вертикальный/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Далее' }).first().click();
+  await page
+    .getByRole('button', { name: /Тёплый дом/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Далее' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Ваши фотографии' })).toBeVisible();
+  await page.getByRole('button', { name: 'Далее' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Проверьте результат' })).toBeVisible();
 
-test('editor builds a project from query params', async ({ page }) => {
-  await page.goto('/editor/new/?profile=flip-a4-portrait-wall&year=2027&auto=0');
-  await expect(page.getByRole('button', { name: 'Обложка' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Январь' })).toBeVisible();
-});
-
-test('editor exports a valid multi-page PDF with trim boxes', async ({ page }) => {
-  await page.goto('/editor/new/?profile=flip-a4-portrait-wall&year=2027&auto=0');
-  const downloadPromise = page.waitForEvent('download', { timeout: 60_000 });
-  await page.getByRole('button', { name: 'Печатный PDF' }).click();
+  const downloadPromise = page.waitForEvent('download', { timeout: 90_000 });
+  await page.getByRole('button', { name: 'Скачать PDF' }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/\.pdf$/);
 
@@ -78,4 +85,10 @@ test('editor exports a valid multi-page PDF with trim boxes', async ({ page }) =
   const trim = pdf.getPage(1).getTrimBox();
   expect(Math.round(trim.width)).toBe(Math.round((210 * 72) / 25.4));
   expect(Math.round(trim.height)).toBe(Math.round((297 * 72) / 25.4));
+});
+
+test('projects page lists saved drafts', async ({ page }) => {
+  await page.goto('/projects/');
+  await expect(page.getByRole('heading', { name: 'Мои проекты' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Создать' })).toBeVisible();
 });

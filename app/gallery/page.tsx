@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { CreateWizard } from '@/components/create/CreateWizard';
+import { GalleryPageClient } from '@/components/create/GalleryPageClient';
 
 export default function GalleryPage() {
   return (
@@ -10,7 +10,7 @@ export default function GalleryPage() {
         </div>
       }
     >
-      <CreateWizard />
+      <GalleryPageClient />
     </Suspense>
   );
 }

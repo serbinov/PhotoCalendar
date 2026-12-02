@@ -49,6 +49,11 @@ const MONTHS_GENITIVE = {
   en: MONTHS.en,
 } as const;
 
+const MONTHS_SHORT = {
+  ru: ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'],
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+} as const;
+
 const WEEKDAYS_SHORT = {
   ru: ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'],
   en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
@@ -71,6 +76,10 @@ export function monthName(
 export function monthNameCapitalized(month: number, locale: Locale): string {
   const name = monthName(month, locale);
   return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+export function monthNameShort(month: number, locale: Locale): string {
+  return MONTHS_SHORT[locale][month] ?? '';
 }
 
 export function weekdayShort(dayOfWeek: number, locale: Locale): string {

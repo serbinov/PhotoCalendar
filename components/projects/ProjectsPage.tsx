@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -53,7 +53,7 @@ export function ProjectsPage() {
     refresh();
   }, [refresh]);
 
-  const onOpen = (id: string) => router.push(`/editor/new/?project=${id}`);
+  const onOpen = (id: string) => router.push(`/gallery/?project=${id}`);
 
   const onDelete = (id: string) => {
     if (!window.confirm(t('projects.confirmDelete', { title: id }))) return;

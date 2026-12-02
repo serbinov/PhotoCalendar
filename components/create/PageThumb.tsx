@@ -15,6 +15,8 @@ export interface PageThumbProps {
   pageIndex: number;
   widthPx?: number;
   className?: string;
+  /** Fit the whole page inside the parent box instead of keeping the page aspect. */
+  contain?: boolean;
 }
 
 let renderQueue: Promise<unknown> = Promise.resolve();
@@ -26,7 +28,13 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   return result;
 }
 
-export function PageThumb({ doc, pageIndex, widthPx = 380, className }: PageThumbProps) {
+export function PageThumb({
+  doc,
+  pageIndex,
+  widthPx = 380,
+  className,
+  contain = false,
+}: PageThumbProps) {
   const profile = getProfile(doc.printProfileId);
   const page = doc.pages[pageIndex];
   const key = `${doc.id}:${page?.id ?? pageIndex}:${widthPx}`;
@@ -69,7 +77,9 @@ export function PageThumb({ doc, pageIndex, widthPx = 380, className }: PageThum
   return (
     <div
       className={cn('relative overflow-hidden rounded-lg bg-[var(--surface-2)]', className)}
-      style={{ aspectRatio: `${profile.pageTrimMm.w} / ${profile.pageTrimMm.h}` }}
+      style={
+        contain ? undefined : { aspectRatio: `${profile.pageTrimMm.w} / ${profile.pageTrimMm.h}` }
+      }
     >
       {url ? (
         <img src={url} alt="" className="h-full w-full object-contain" loading="lazy" />

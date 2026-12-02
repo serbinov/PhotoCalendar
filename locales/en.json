@@ -2,7 +2,7 @@
   "app": {
     "name": "PhotoCalendar Studio",
     "tagline": "Personal yearly photo calendars from your photos and kids' drawings",
-    "description": "Visual editor, automatic composition, calendar logic, birthdays and print-ready PDF export. All data stays on your device."
+    "description": "Step-by-step builder, automatic composition, calendar logic, birthdays and print-ready PDF export. All data stays on your device."
   },
   "nav": {
     "home": "Home",
@@ -10,7 +10,9 @@
     "editor": "Editor",
     "events": "Events",
     "projects": "My projects",
-    "account": "Account"
+    "account": "Account",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu"
   },
   "common": {
     "save": "Save",
@@ -46,10 +48,10 @@
   },
   "landing": {
     "heroTitle": "Your year in photos",
-    "heroSubtitle": "Build a 2027 calendar in a minute: type, size, style and photos — then a print-ready PDF. Fine-tune it in the editor if needed.",
+    "heroSubtitle": "Build a calendar in a minute: type, size, style and photos — then a print-ready PDF. Everything in one builder.",
     "start": "Start creating",
     "browseGallery": "Browse variants",
-    "featuresTitle": "What the editor can do",
+    "featuresTitle": "What you get",
     "localFirst": "Your photos never leave the device",
     "localFirstText": "Projects and photos are processed in the browser and stored locally. You can save the project file to your computer at any time.",
     "auto": "Auto mode",
@@ -67,8 +69,6 @@
     "step3Text": "Your photos replace the demo ones without changing the layout. Preview and export to PDF.",
     "themesTitle": "Themes for any year",
     "themesSubtitle": "Classic, warm home, botanical, vivid, mono and pastel.",
-    "statYear": "2027",
-    "statVariants": "15 variants",
     "statLocal": "100% local",
     "themeClassic": "Classic",
     "themeCrayon": "Crayons",
@@ -97,7 +97,8 @@
     "title": "Something went wrong",
     "fallback": "An unexpected error occurred. Reload the page — your project is saved locally.",
     "reload": "Reload page",
-    "notFound": "Page not found"
+    "notFound": "Page not found",
+    "notFoundHint": "This link is outdated or the page is gone. Start from the home page or open your projects."
   },
   "storage": {
     "persistRequest": "Browser storage is not protected from cleanup. Click to ask the browser to keep your projects.",
@@ -305,7 +306,12 @@
     "importIcs": "Import from ICS",
     "exportJson": "Export JSON",
     "emptyMonth": "No events",
-    "eventsCount": "{count} events",
+    "eventsCount": {
+      "one": "{count} event",
+      "few": "{count} events",
+      "many": "{count} events",
+      "other": "{count} events"
+    },
     "invalidDay": "This date does not exist in the selected month",
     "duplicate": "Possible duplicate: {person}",
     "also": "more",
@@ -477,15 +483,16 @@
     "title": "Create a calendar",
     "subtitle": "One path: type, size, style and photos — ending with a print-ready PDF.",
     "stepType": "Type",
-    "stepSize": "Size",
+    "stepTypeSize": "Type and size",
     "stepStyle": "Style",
     "stepPhotos": "Photos",
     "stepPreview": "Done",
-    "stepOf": "Step {step} of 5",
     "typeTitle": "Choose the calendar type",
     "typeSubtitle": "The three most popular formats.",
+    "typeSizeTitle": "Type and size",
+    "typeSizeSubtitle": "Pick the product and page size — the previews show how it really looks.",
+    "chooseTypeHint": "Choose a calendar type to see the available sizes.",
     "sizeTitle": "Choose the size",
-    "sizeSubtitle": "Print format for “{type}”.",
     "styleTitle": "Choose a style",
     "styleSubtitle": "A ready-made design: colors, decoration and emoji. Your photos replace the samples without changing the layout.",
     "photosTitle": "Your photos",
@@ -503,7 +510,7 @@
     "next": "Next",
     "toPreview": "Preview",
     "previewTitle": "Check the result",
-    "previewSubtitle": "Flip through the pages. Edit in the editor if needed, then download the PDF.",
+    "previewSubtitle": "Flip through the pages, then download the PDF.",
     "page": "Page {current} of {total}",
     "edit": "Edit",
     "export": "Download PDF",
@@ -536,7 +543,7 @@
     "stepVariants": "Variants",
     "showVariants": "Show variants",
     "variantsTitle": "Layout variants",
-    "variantsSubtitle": "The engine considered orientation, print resolution, colors and page variety. Pick a variant — you can refine it in the editor.",
+    "variantsSubtitle": "The engine considered orientation, print resolution, colors and page variety. Pick a variant.",
     "analyzing": "Analyzing photos…",
     "regenerate": "Regenerate",
     "variantScore": "Score",

@@ -1,4 +1,4 @@
-import type { PrintFamily } from '@/types/print';
+﻿import type { PrintFamily } from '@/types/print';
 
 export interface LibraryPhoto {
   id: string;
@@ -12,72 +12,72 @@ export interface LibraryPhoto {
  * plus the original unbranded set. Licences: public/licenses/PHOTOS.md.
  */
 export const PHOTO_LIBRARY = {
-  family: { id: 'family', src: '/photos/family.jpg', alt: 'Семья на закате у моря' },
-  travel: { id: 'travel', src: '/photos/travel.jpg', alt: 'Лодки на бирюзовом горном озере' },
-  pet: { id: 'pet', src: '/photos/pet.jpg', alt: 'Чёрный мопс в вязаном свитере' },
-  minimal: { id: 'minimal', src: '/photos/minimal.jpg', alt: 'Светлая гостиная с синим диваном' },
+  family: { id: 'family', src: '/photos/family.webp', alt: 'Семья на закате у моря' },
+  travel: { id: 'travel', src: '/photos/travel.webp', alt: 'Лодки на бирюзовом горном озере' },
+  pet: { id: 'pet', src: '/photos/pet.webp', alt: 'Чёрный мопс в вязаном свитере' },
+  minimal: { id: 'minimal', src: '/photos/minimal.webp', alt: 'Светлая гостиная с синим диваном' },
   celebration: {
     id: 'celebration',
-    src: '/photos/celebration.jpg',
+    src: '/photos/celebration.webp',
     alt: 'Празднично сервированный стол',
   },
-  art: { id: 'art', src: '/photos/art.jpg', alt: 'Кисти и яркие краски' },
-  planner: { id: 'planner', src: '/photos/planner.jpg', alt: 'Планер с чашкой кофе' },
+  art: { id: 'art', src: '/photos/art.webp', alt: 'Кисти и яркие краски' },
+  planner: { id: 'planner', src: '/photos/planner.webp', alt: 'Планер с чашкой кофе' },
   mountainLakes: {
     id: 'mountain-lakes',
-    src: '/photos/mountain-lake.jpg',
+    src: '/photos/mountain-lake.webp',
     alt: 'Заснеженные вершины Гималаев у горного озера',
   },
   riverValley: {
     id: 'river-valley',
-    src: '/photos/river-valley.jpg',
+    src: '/photos/river-valley.webp',
     alt: 'Заливы и хребты в утренней дымке',
   },
   children: {
     id: 'children',
-    src: '/photos/family-kids.jpg',
+    src: '/photos/family-kids.webp',
     alt: 'Двое детей обнявшись смотрят на воду',
   },
   beachSunset: {
     id: 'beach-sunset',
-    src: '/photos/beach-sunset.jpg',
+    src: '/photos/beach-sunset.webp',
     alt: 'Закат на тропическом пляже с пальмой',
   },
   winter: {
     id: 'winter',
-    src: '/photos/winter-snow.jpg',
+    src: '/photos/winter-snow.webp',
     alt: 'Килиманджаро в облаках под снегом',
   },
   tulips: {
     id: 'tulips',
-    src: '/photos/field-flowers.jpg',
+    src: '/photos/field-flowers.webp',
     alt: 'Красные тюльпаны на фоне синего неба',
   },
   poppyField: {
     id: 'poppy-field',
-    src: '/photos/spring-branch.jpg',
+    src: '/photos/spring-branch.webp',
     alt: 'Девушка с зонтом на поле оранжевых маков',
   },
   cityStreet: {
     id: 'city-street',
-    src: '/photos/city-street.jpg',
+    src: '/photos/city-street.webp',
     alt: 'Разноцветные дома холма Камчхон в Пусане',
   },
-  campfire: { id: 'campfire', src: '/photos/campfire.jpg', alt: 'Костёр в темноте' },
-  coffee: { id: 'coffee', src: '/photos/coffee-desk.jpg', alt: 'Чашка кофе и зёрна' },
+  campfire: { id: 'campfire', src: '/photos/campfire.webp', alt: 'Костёр в темноте' },
+  coffee: { id: 'coffee', src: '/photos/coffee-desk.webp', alt: 'Чашка кофе и зёрна' },
   vineyard: {
     id: 'vineyard',
-    src: '/photos/vineyard.jpg',
+    src: '/photos/vineyard.webp',
     alt: 'Виноградные ряды на рассвете',
   },
   architecture: {
     id: 'architecture',
-    src: '/photos/architecture.jpg',
+    src: '/photos/architecture.webp',
     alt: 'Неоготическое здание в сумерках',
   },
   sunsetRidge: {
     id: 'sunset-ridge',
-    src: '/photos/sunset-ridge.jpg',
+    src: '/photos/sunset-ridge.webp',
     alt: 'Горный хребет на закате',
   },
 } as const satisfies Record<string, LibraryPhoto>;

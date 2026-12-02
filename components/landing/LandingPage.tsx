@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import Link from 'next/link';
 import { ArrowRight, Camera, Printer, ShieldCheck, Sparkles } from 'lucide-react';
@@ -27,7 +27,7 @@ export function LandingPage() {
       <section className="grid gap-12 py-12 md:grid-cols-[1.02fr_0.98fr] md:items-center md:py-20">
         <div>
           <p className="pcs-eyebrow">
-            <Sparkles size={13} /> 2027 · RU / EN · local-first
+            <Sparkles size={13} /> RU / EN · local-first
           </p>
           <h1 className="pcs-display mt-5 text-4xl md:text-[3.4rem]">{t('landing.heroTitle')}</h1>
           <p className="mt-5 max-w-xl text-base leading-relaxed text-[var(--muted)]">
@@ -43,16 +43,12 @@ export function LandingPage() {
             </Link>
           </div>
           <dl className="mt-9 flex max-w-md flex-wrap gap-x-8 gap-y-3">
-            {[
-              { value: t('landing.statYear'), label: t('calendar.year') },
-              { value: t('landing.statVariants'), label: t('print.title') },
-              { value: t('landing.statLocal'), label: t('landing.localFirst') },
-            ].map((stat) => (
-              <div key={stat.label}>
-                <dt className="text-xl font-extrabold tabular-nums tracking-tight">{stat.value}</dt>
-                <dd className="mt-0.5 text-xs text-[var(--muted)]">{stat.label}</dd>
-              </div>
-            ))}
+            <div>
+              <dt className="text-xl font-extrabold tabular-nums tracking-tight">
+                {t('landing.statLocal')}
+              </dt>
+              <dd className="mt-0.5 text-xs text-[var(--muted)]">{t('landing.localFirst')}</dd>
+            </div>
           </dl>
         </div>
 

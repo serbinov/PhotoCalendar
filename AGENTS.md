@@ -30,7 +30,7 @@ npm run build
    ```
    В UI не должно появляться «сырых» ключей.
 7. **Статический экспорт.** `output:'export'`, `basePath`. Нельзя использовать API routes, middleware, cookies, `@supabase/ssr`. Клиентские фичи — через `useSearchParams` внутри `<Suspense>`.
-8. **SSR-безопасность.** Konva и canvas рендерятся только на клиенте (`dynamic(..., { ssr:false })`). Canvas2D-код проверяет `typeof document`.
+8. **SSR-безопасность.** Canvas и браузерные API (localStorage, `useSearchParams`) работают только на клиенте (`dynamic(..., { ssr:false })`). Canvas2D-код проверяет `typeof document`.
 9. **React 19 + ESLint.** Не вызывайте `setState` синхронно в теле `useEffect` (правило `react-hooks/set-state-in-effect`). Для внешних источников — `useSyncExternalStore` или колбэки/`requestAnimationFrame`.
 10. **Стиль.** Только типы без `any`, `import type`, 2 пробела, одинарные кавычки, `prettier` обязателен. Без комментариев, если не просили.
 11. **Тесты.** Для чистой логики (`core/*`) — Vitest, граничные случаи. UI — Testing Library/Playwright. Геометрия/prepress/календарь обязательны.
