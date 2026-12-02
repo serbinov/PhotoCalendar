@@ -24,7 +24,7 @@ import { openAnyFile, saveFile, savePack } from '@/core/projects/projectFile';
 import { exportDocumentPdf } from '@/core/export/exportDocument';
 import { deserializeProject } from '@/core/projects/projectService';
 import { localDb } from '@/services/localDb';
-import type { ObjNode, PhotoRef } from '@/types';
+import type { ObjNode, PhotoRef, ProjectDoc } from '@/types';
 import { uid } from '@/lib/utils';
 import { isLocale } from '@/lib/i18n';
 import { flags } from '@/lib/flags';
@@ -101,6 +101,15 @@ export function EditorPage() {
     if (useEditorStore.getState().doc) return;
     let cancelled = false;
 
+    const requestedPage = Math.max(0, queryNumber(searchParams?.get('page'), 0));
+    const applyPage = (target: ProjectDoc) => {
+      if (requestedPage <= 0 || !target.pages.length) return;
+      setTimeout(() => {
+        const index = Math.min(requestedPage, target.pages.length - 1);
+        useEditorStore.getState().setPageIndex(Math.max(0, index));
+      }, 0);
+    };
+
     const load = async () => {
       const projectId = searchParams?.get('project');
       if (projectId) {
@@ -109,7 +118,10 @@ export function EditorPage() {
           if (stored) {
             const parsed = deserializeProject(stored);
             if (parsed.ok && parsed.doc) {
-              if (!cancelled) setDoc(parsed.doc);
+              if (!cancelled) {
+                setDoc(parsed.doc);
+                applyPage(parsed.doc);
+              }
               return;
             }
           }
@@ -156,6 +168,7 @@ export function EditorPage() {
         photos: photoRefs,
       });
       setDoc(draft);
+      applyPage(draft);
     };
 
     void load();

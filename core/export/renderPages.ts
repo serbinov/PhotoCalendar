@@ -245,9 +245,12 @@ function drawObject(
       const iw = 'width' in image ? Number(image.width) : 0;
       const ih = 'height' in image ? Number(image.height) : 0;
       if (iw && ih) {
-        const scale = Math.max(w / iw, h / ih);
-        const dw = iw * scale;
-        const dh = ih * scale;
+        const scale =
+          node.crop === 'contain'
+            ? Math.min(w / iw, h / ih)
+            : Math.max(w / iw, h / ih);
+        const dw = node.crop === 'stretch' ? w : iw * scale;
+        const dh = node.crop === 'stretch' ? h : ih * scale;
         ctx.save();
         roundedRect(ctx, 0, 0, w, h, (border?.radiusMm ?? 0) * pxPerMm);
         ctx.clip();

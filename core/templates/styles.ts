@@ -198,6 +198,7 @@ export interface StyledContext {
   weekStartsOn: 0 | 1;
   locale: Locale;
   photos?: PhotoRef[];
+  slotPhotos?: { cover?: PhotoRef; months: Array<PhotoRef | undefined> };
   title?: string;
   author?: string;
   studio?: string;
@@ -419,7 +420,7 @@ export function buildStyledCoverPage(ctx: StyledContext, style: StyleDef): Page 
   const size = ctx.profile.pageTrimMm;
   const pad = ctx.profile.safeMm;
   const result = page('cover', 'cover', style.palette.bg);
-  const photo = coverPhoto(ctx);
+  const photo = ctx.slotPhotos ? ctx.slotPhotos.cover : coverPhoto(ctx);
   const title = ctx.title?.trim() || ctx.author?.trim() || '';
   const { palette } = style;
 
@@ -654,7 +655,7 @@ export function buildStyledMonthPage(
   const pad = ctx.profile.safeMm;
   const result = page('month', 'month', style.palette.bg);
   result.month = month;
-  const photo = photoAt(ctx, photoIndex);
+  const photo = ctx.slotPhotos ? ctx.slotPhotos.months[month] : photoAt(ctx, photoIndex);
   const name = monthNameCapitalized(month, ctx.locale);
   const emoji = MONTH_EMOJI[month] ?? style.emoji;
   const { palette } = style;
@@ -922,7 +923,7 @@ export function buildStyledPosterPage(ctx: StyledContext, style: StyleDef): Page
     const emoji = MONTH_EMOJI[month] ?? style.emoji;
     addPhoto(
       result.objects,
-      photoAt(ctx, month),
+      ctx.slotPhotos ? ctx.slotPhotos.months[month] : photoAt(ctx, month),
       { x: blockX, y: blockY, w: cellW, h: photoH },
       style,
       { radiusMm: 1.2, placeholderEmoji: emoji },
@@ -1015,6 +1016,13 @@ function buildStyledRibbonPage(ctx: StyledContext, style: StyleDef, month: numbe
   const result = page('ribbon', 'ribbon', style.palette.bg);
   result.month = month;
   const emoji = MONTH_EMOJI[month] ?? style.emoji;
+  const photo = ctx.slotPhotos?.months[month];
+  const photoW = photo ? size.w * 0.46 : 0;
+  if (photo) {
+    addPhoto(result.objects, photo, { x: 0, y: 0, w: photoW, h: size.h }, style, {
+      placeholderEmoji: emoji,
+    });
+  }
   result.objects.push(
     createTextNode({
       text: `${emoji} ${monthNameCapitalized(month, ctx.locale)}`,
@@ -1023,11 +1031,16 @@ function buildStyledRibbonPage(ctx: StyledContext, style: StyleDef, month: numbe
       color: style.palette.accent,
       bold: true,
       align: 'left',
-      transform: box(4, 4, size.w - 8, size.h * 0.12),
+      transform: box(photoW + 4, 4, size.w - photoW - 8, size.h * 0.12),
     }),
   );
   result.objects.push(
-    monthCalendar(ctx, style, month, { x: 4, y: size.h * 0.2, w: size.w - 8, h: size.h * 0.75 }),
+    monthCalendar(ctx, style, month, {
+      x: photoW + 4,
+      y: size.h * 0.2,
+      w: size.w - photoW - 8,
+      h: size.h * 0.75,
+    }),
   );
   return result;
 }

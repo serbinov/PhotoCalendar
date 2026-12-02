@@ -207,4 +207,44 @@ describe('styled calendar templates', () => {
     expect(texts.some((text) => text.includes('Мама') && text.includes('12'))).toBe(true);
     expect(texts).toContain('Год вместе');
   });
+
+  it('places explicit per-slot photos without shifting month order', () => {
+    const months = Array.from({ length: 12 }, (_, index) => photo(`slot-${index}`));
+    const pages = buildStyledPages({
+      profile: flip,
+      styleId: 'warm',
+      year: 2027,
+      firstMonth: 0,
+      weekStartsOn: 1,
+      locale: 'ru',
+      photos: [],
+      slotPhotos: { cover: photo('slot-cover'), months },
+    });
+    const monthIds = pages
+      .filter((page) => page.role === 'month')
+      .map((page) => page.objects.find((object) => object.kind === 'photo'))
+      .map((object) => (object && object.kind === 'photo' ? object.photoId : ''));
+    expect(monthIds).toEqual(months.map((item) => item.id));
+    const cover = pages[0]!.objects.find((object) => object.kind === 'photo');
+    expect(cover && cover.kind === 'photo' ? cover.photoId : '').toBe('slot-cover');
+  });
+
+  it('adds photos to ribbon segments', () => {
+    const months = Array.from({ length: 12 }, (_, index) => photo(`ribbon-${index}`));
+    const pages = buildStyledPages({
+      profile: desk,
+      styleId: 'bold',
+      year: 2027,
+      firstMonth: 0,
+      weekStartsOn: 1,
+      locale: 'ru',
+      photos: [],
+      slotPhotos: { months },
+    });
+    const ribbons = pages.filter((page) => page.role === 'ribbon');
+    expect(ribbons).toHaveLength(12);
+    expect(ribbons.every((page) => page.objects.some((object) => object.kind === 'photo'))).toBe(
+      true,
+    );
+  });
 });

@@ -15,10 +15,10 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { Page, PhotoRef, ProjectDoc } from '@/types';
+import type { ObjNode, Page, PhotoRef, ProjectDoc } from '@/types';
 import type { PrintFamily, PrintProfile } from '@/types/print';
 import { useT } from '@/components/ui/I18nProvider';
-import { CALENDAR_STYLES, findStyle, photoSlotCount, type StyleDef } from '@/core/templates/styles';
+import { CALENDAR_STYLES, findStyle, type StyleDef } from '@/core/templates/styles';
 import { PRINT_PROFILES, getProfile } from '@/core/print/printProfiles';
 import { formatLabel } from '@/core/print/formats';
 import { createDraftProject } from '@/components/editor/draftProject';
@@ -26,24 +26,15 @@ import { exportDocumentPdf } from '@/core/export/exportDocument';
 import { renderPageToBlob } from '@/core/export/renderPages';
 import { photoManager } from '@/core/photos/photoManager';
 import { importDemoPhotos } from '@/lib/demoPhotos';
-import { analyzePhotos } from '@/lib/analyzePhotos';
-import {
-  withFocus,
-  type FocusPoint,
-  type PhotoAnalysis,
-} from '@/core/photo-analysis/photoAnalyzer';
-import { generateLayoutVariants } from '@/core/layout/layoutOptimizer';
-import { composeVariantPages } from '@/core/layout/pageComposer';
-import type { LayoutVariant } from '@/core/layout/templateTypes';
+import { analyzeDimensions, type FocusPoint } from '@/core/photo-analysis/photoAnalyzer';
+import { computeCrop } from '@/core/layout/cropEngine';
 import { monthNameCapitalized } from '@/lib/dateFormat';
 import { loadPhotoImage } from '@/lib/photoImages';
 import { flags } from '@/lib/flags';
 import { cn, uid } from '@/lib/utils';
 import { MockupSvg } from '@/components/print/MockupSvg';
 import { ScaleMockup } from './ScaleMockup';
-import { SlotBoard } from './SlotBoard';
 import { PageThumb } from './PageThumb';
-import { PhotoManager } from './PhotoManager';
 
 const DRAFT_KEY = 'pcs.activeProject';
 
@@ -95,8 +86,7 @@ const STEPS = [
   { n: 2, key: 'create.stepSize' },
   { n: 3, key: 'create.stepStyle' },
   { n: 4, key: 'create.stepPhotos' },
-  { n: 5, key: 'create.stepVariants' },
-  { n: 6, key: 'create.stepPreview' },
+  { n: 5, key: 'create.stepPreview' },
 ] as const;
 
 const DEFAULT_PROFILE = 'flip-a4-portrait-wall';
@@ -112,6 +102,92 @@ interface CaptionDraft {
   id: string;
   text: string;
   month: number;
+}
+
+type SlotMode = 'fit' | 'stretch' | 'auto';
+
+interface SlotConfig {
+  photoId?: string;
+  mode: SlotMode;
+}
+
+type SlotStateMap = Record<string, SlotConfig>;
+
+const MONTH_KEYS = Array.from({ length: 12 }, (_, month) => `month-${month}`);
+
+const slotKeyForMonth = (month: number): string => `month-${month}`;
+
+function slotKeysFor(profile: PrintProfile | null): string[] {
+  if (!profile) return [];
+  const poster = profile.components.some((component) => component.kind === 'poster');
+  const cover = profile.block.hasCover && !poster ? ['cover'] : [];
+  return [...cover, ...MONTH_KEYS];
+}
+
+function applySlotCrops(
+  doc: ProjectDoc,
+  slots: SlotStateMap,
+  photos: PhotoRef[],
+  focusById: Record<string, FocusPoint>,
+): ProjectDoc {
+  const byId = new Map(photos.map((photo) => [photo.id, photo]));
+
+  const applyNode = (node: ObjNode, key: string): ObjNode => {
+    const slot = slots[key];
+    if (!slot || node.kind !== 'photo') return node;
+    if (slot.mode === 'fit') {
+      return { ...node, crop: 'contain' as const, panX: 0, panY: 0, zoom: 1 };
+    }
+    if (slot.mode === 'stretch') {
+      return { ...node, crop: 'stretch' as const, panX: 0, panY: 0, zoom: 1 };
+    }
+    const ref = byId.get(node.photoId);
+    if (!ref) return node;
+    const analysis = analyzeDimensions(node.photoId, ref.width, ref.height);
+    const crop = computeCrop({
+      photo: analysis,
+      frameAspect: node.transform.w / node.transform.h,
+      frameWidthMm: node.transform.w,
+      frameHeightMm: node.transform.h,
+      focus: focusById[node.photoId],
+    });
+    return {
+      ...node,
+      crop: 'cover' as const,
+      panX: crop.panX,
+      panY: crop.panY,
+      zoom: 1,
+    };
+  };
+
+  return {
+    ...doc,
+    pages: doc.pages.map((page) => {
+      if (page.role === 'poster') {
+        let monthIndex = 0;
+        return {
+          ...page,
+          objects: page.objects.map((node) => {
+            if (node.kind !== 'photo') return node;
+            const next = applyNode(node, slotKeyForMonth(monthIndex));
+            monthIndex += 1;
+            return next;
+          }),
+        };
+      }
+      const key =
+        page.role === 'cover'
+          ? 'cover'
+          : page.month !== undefined
+            ? slotKeyForMonth(page.month)
+            : null;
+      if (!key) return page;
+      return {
+        ...page,
+        objects: page.objects.map((node) => applyNode(node, key)),
+      };
+    }),
+  };
 }
 
 function profilesFor(type: TypeId | null): PrintProfile[] {
@@ -203,6 +279,102 @@ function PageCanvas({
   );
 }
 
+function focusFromEvent(
+  event: React.MouseEvent<HTMLButtonElement>,
+  photo: PhotoRef,
+  mode: SlotMode,
+): FocusPoint {
+  const rect = event.currentTarget.getBoundingClientRect();
+  const x0 = event.clientX - rect.left;
+  const y0 = event.clientY - rect.top;
+  const aspect = photo.width && photo.height ? photo.width / photo.height : 1;
+  if (mode === 'stretch') {
+    return {
+      x: Math.max(0, Math.min(1, x0 / rect.width)),
+      y: Math.max(0, Math.min(1, y0 / rect.height)),
+    };
+  }
+  const containerAspect = rect.width / rect.height;
+  const cover = mode === 'auto';
+  let drawnW: number;
+  let drawnH: number;
+  if (cover) {
+    const scale = Math.max(rect.width / (aspect || 1), rect.height);
+    drawnW = (aspect || 1) * scale;
+    drawnH = scale;
+  } else if (aspect > containerAspect) {
+    drawnW = rect.width;
+    drawnH = rect.width / aspect;
+  } else {
+    drawnH = rect.height;
+    drawnW = rect.height * aspect;
+  }
+  const offsetX = (rect.width - drawnW) / 2;
+  const offsetY = (rect.height - drawnH) / 2;
+  return {
+    x: Math.max(0, Math.min(1, (x0 - offsetX) / drawnW)),
+    y: Math.max(0, Math.min(1, (y0 - offsetY) / drawnH)),
+  };
+}
+
+function SlotPhoto({
+  photo,
+  mode,
+  focus,
+  onFocus,
+  emptyLabel,
+}: {
+  photo?: PhotoRef;
+  mode: SlotMode;
+  focus?: FocusPoint;
+  onFocus: (focus: FocusPoint) => void;
+  emptyLabel: string;
+}) {
+  const [url, setUrl] = useState<string | null>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    if (!photo) return;
+    let cancelled = false;
+    void photoManager.getPhotoUrl(photo.id).then((next) => {
+      if (!cancelled && next) setUrl(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [photo]);
+
+  const objectFit = mode === 'fit' ? 'contain' : mode === 'stretch' ? 'fill' : 'cover';
+  const dotLeft = focus ? `${focus.x * 100}%` : null;
+  const dotTop = focus ? `${focus.y * 100}%` : null;
+
+  return (
+    <button
+      type="button"
+      onClick={(event) => {
+        if (photo) onFocus(focusFromEvent(event, photo, mode));
+      }}
+      className="relative h-44 w-32 shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-2)]"
+      aria-label={emptyLabel}
+    >
+      {photo && url ? (
+        <img ref={imgRef} src={url} alt="" className="h-full w-full" style={{ objectFit }} />
+      ) : (
+        <span className="flex h-full w-full items-center justify-center px-2 text-center text-xs text-[var(--muted)]">
+          {emptyLabel}
+        </span>
+      )}
+      {photo && focus && mode === 'auto' && dotLeft && dotTop ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white bg-[var(--primary)] shadow"
+          style={{ left: dotLeft, top: dotTop }}
+        />
+      ) : null}
+    </button>
+  );
+}
+
 export function CreateWizard() {
   const { t, locale } = useT();
   const router = useRouter();
@@ -227,24 +399,19 @@ export function CreateWizard() {
   const [pageIndex, setPageIndex] = useState(0);
   const [demoLoaded, setDemoLoaded] = useState(false);
   const [focusById, setFocusById] = useState<Record<string, FocusPoint>>({});
-  const [analyses, setAnalyses] = useState<PhotoAnalysis[] | null>(null);
-  const [variantSeed, setVariantSeed] = useState(1);
-  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
+  const [year, setYear] = useState(2027);
+  const [slotState, setSlotState] = useState<SlotStateMap>({});
 
   const fileRef = useRef<HTMLInputElement>(null);
+  const uploadTarget = useRef<string | 'all' | null>(null);
   const demoImportStarted = useRef(false);
   const ownChosenRef = useRef(false);
 
   const profile = profileId ? getProfile(profileId) : null;
-  const ribbonProfile = profile
-    ? profile.components.some((component) => component.kind === 'ribbon')
-    : false;
-  const engineSupported = profile
-    ? !profile.components.some((component) => component.kind === 'poster')
-    : false;
   const typeProfiles = useMemo(() => profilesFor(typeId), [typeId]);
   const style = styleId ? findStyle(styleId) : null;
-  const slots = profile ? photoSlotCount(profile) : 0;
+  const slotKeys = useMemo(() => slotKeysFor(profile), [profile]);
+  const slots = slotKeys.length;
   const slotHint =
     slots === 13
       ? t('create.slotsMonthsCover', { count: slots })
@@ -255,6 +422,12 @@ export function CreateWizard() {
     () => Array.from({ length: 12 }, (_, month) => monthNameCapitalized(month, locale)),
     [locale],
   );
+  const modeLabel = (mode: SlotMode): string =>
+    mode === 'fit'
+      ? t('create.modeFit')
+      : mode === 'stretch'
+        ? t('create.modeStretch')
+        : t('create.modeAuto');
 
   const draftEvents = useMemo(
     () =>
@@ -279,25 +452,49 @@ export function CreateWizard() {
     [captions],
   );
 
+  const slotPhotos = useMemo(() => {
+    const byId = new Map(photos.map((photo) => [photo.id, photo]));
+    const pick = (key: string) => {
+      const id = slotState[key]?.photoId;
+      return id ? byId.get(id) : undefined;
+    };
+    return {
+      cover: pick('cover'),
+      months: MONTH_KEYS.map((key) => pick(key)),
+    };
+  }, [photos, slotState]);
+
   const doc = useMemo(() => {
     if (!profileId || !styleId) return null;
-    return {
-      ...createDraftProject({
-        profile: getProfile(profileId),
-        year: 2027,
-        firstMonth: 0,
-        weekStartsOn: 1,
-        locale,
-        auto: false,
-        photos,
-        title: title.trim() || undefined,
-        styleId,
-        events: draftEvents,
-        captions: draftCaptions,
-      }),
-      id: draftId,
-    };
-  }, [profileId, styleId, locale, photos, title, draftId, draftEvents, draftCaptions]);
+    const base = createDraftProject({
+      profile: getProfile(profileId),
+      year,
+      firstMonth: 0,
+      weekStartsOn: 1,
+      locale,
+      auto: false,
+      photos,
+      slotPhotos,
+      title: title.trim() || undefined,
+      styleId,
+      events: draftEvents,
+      captions: draftCaptions,
+    });
+    return applySlotCrops({ ...base, id: draftId }, slotState, photos, focusById);
+  }, [
+    profileId,
+    styleId,
+    locale,
+    photos,
+    slotPhotos,
+    title,
+    draftId,
+    draftEvents,
+    draftCaptions,
+    year,
+    slotState,
+    focusById,
+  ]);
 
   const styleDocs = useMemo(() => {
     if (!profileId || step !== 3) return [];
@@ -306,7 +503,7 @@ export function CreateWizard() {
       const built: ProjectDoc = {
         ...createDraftProject({
           profile: previewProfile,
-          year: 2027,
+          year,
           firstMonth: 0,
           weekStartsOn: 1,
           locale,
@@ -324,93 +521,39 @@ export function CreateWizard() {
       );
       return { style: item, doc: built, pageIndex: monthIndex < 0 ? 0 : monthIndex };
     });
-  }, [profileId, locale, photos, title, draftId, draftEvents, draftCaptions, step]);
+  }, [profileId, locale, photos, title, draftId, draftEvents, draftCaptions, step, year]);
 
   useEffect(() => {
-    if (step !== 5 || analyses || !photos.length) return;
-    let cancelled = false;
-    void analyzePhotos(photos).then((result) => {
-      if (!cancelled) setAnalyses(result);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [step, analyses, photos]);
-
-  const variants = useMemo<LayoutVariant[]>(() => {
-    if (!profile || !analyses || !engineSupported) return [];
-    const focused = analyses.map((analysis) =>
-      focusById[analysis.id] ? withFocus(analysis, focusById[analysis.id]!) : analysis,
-    );
-    return generateLayoutVariants({
-      analyses: focused,
-      profile,
-      firstMonth: 0,
-      seed: variantSeed,
-      top: 4,
-    });
-  }, [profile, analyses, engineSupported, focusById, variantSeed]);
-
-  const variantDocs = useMemo(() => {
-    if (!profile || !style) return [] as Array<{ variant: LayoutVariant; doc: ProjectDoc }>;
-    const base = createDraftProject({
-      profile,
-      year: 2027,
-      firstMonth: 0,
-      weekStartsOn: 1,
-      locale,
-      auto: false,
-      photos,
-      title: title.trim() || undefined,
-      styleId: style.id,
-      events: draftEvents,
-      captions: draftCaptions,
-    });
-    return variants.map((variant) => ({
-      variant,
-      doc: {
-        ...base,
-        id: `variant-${draftId}-${variant.id}`,
-        pages: composeVariantPages({
-          candidate: variant.candidate,
-          profile,
-          styleId: style.id,
-          year: 2027,
-          firstMonth: 0,
-          weekStartsOn: 1,
-          locale,
-          photos,
-          title: title.trim() || undefined,
-          events: draftEvents,
-          captions: draftCaptions,
-        }),
-      } as ProjectDoc,
-    }));
-  }, [variants, profile, style, locale, photos, title, draftId, draftEvents, draftCaptions]);
-
-  const selectedVariantEntry =
-    variantDocs.find((entry) => entry.variant.id === selectedVariantId) ?? variantDocs[0] ?? null;
-  const previewDoc: ProjectDoc | null = selectedVariantEntry?.doc ?? doc;
-
-  useEffect(() => {
-    if (step < 3 || step > 5) return;
-    if (photos.length || photoSource === 'own' || demoImportStarted.current) return;
+    if (step < 3 || step > 4) return;
+    if (!slotKeys.length || photoSource === 'own' || demoImportStarted.current) return;
+    if (Object.keys(slotState).length) return;
     demoImportStarted.current = true;
     void importDemoPhotos(DEMO_SOURCES).then((added) => {
       if (ownChosenRef.current) return;
-      if (added.length) setPhotos((current) => (current.length ? current : added));
+      if (!added.length) {
+        setDemoLoaded(true);
+        return;
+      }
+      setPhotos(added);
+      setSlotState((current) => {
+        const next = { ...current };
+        slotKeys.forEach((key, index) => {
+          next[key] = { photoId: added[index % added.length]!.id, mode: 'auto' };
+        });
+        return next;
+      });
       setDemoLoaded(true);
     });
-  }, [step, photos.length, photoSource]);
+  }, [step, slotKeys, slotState, photoSource]);
 
   useEffect(() => {
-    if (step !== 6 || !previewDoc) return;
+    if (step !== 5 || !doc) return;
     try {
-      localStorage.setItem(`${DRAFT_KEY}.${previewDoc.id}`, JSON.stringify(previewDoc));
+      localStorage.setItem(`${DRAFT_KEY}.${doc.id}`, JSON.stringify(doc));
     } catch {
       /* storage may be unavailable */
     }
-  }, [step, previewDoc]);
+  }, [step, doc]);
 
   const chooseType = (next: TypeId) => {
     setTypeId(next);
@@ -427,41 +570,79 @@ export function CreateWizard() {
 
   const chooseStyle = (next: StyleDef) => {
     setStyleId(next.id);
-    setSelectedVariantId(null);
-    setAnalyses(null);
     setStep(4);
   };
 
+  const openUpload = (target: string | 'all') => {
+    uploadTarget.current = target;
+    fileRef.current?.click();
+  };
+
   const onUpload = async (files: FileList | null) => {
-    if (!files?.length) return;
+    const target = uploadTarget.current;
+    uploadTarget.current = null;
+    if (!files?.length || !target) return;
     setBusy(true);
     try {
       const result = await photoManager.importFiles(Array.from(files));
-      if (result.added.length) {
-        if (photoSource === 'demo') {
-          ownChosenRef.current = true;
-          for (const demo of photos) void photoManager.removePhoto(demo.id);
-          setPhotos(result.added);
-          setPhotoSource('own');
-        } else {
-          setPhotos((current) => [...current, ...result.added]);
-        }
-        setAnalyses(null);
-        setSelectedVariantId(null);
-        setBanner(null);
-      } else {
+      if (!result.added.length) {
         setBanner(t('create.failed'));
+        return;
+      }
+      ownChosenRef.current = true;
+      setBanner(null);
+      if (target === 'all') {
+        if (photoSource === 'demo') {
+          for (const demo of photos) void photoManager.removePhoto(demo.id);
+        }
+        setPhotos(result.added);
+        setPhotoSource('own');
+        setSlotState(() => {
+          const next: SlotStateMap = {};
+          slotKeys.forEach((key, index) => {
+            const photo = result.added[index % result.added.length]!;
+            next[key] = { photoId: photo.id, mode: 'auto' };
+          });
+          return next;
+        });
+      } else {
+        const picked = result.added[0]!;
+        setPhotos((current) =>
+          current.some((photo) => photo.id === picked.id) ? current : [...current, picked],
+        );
+        setSlotState((current) => ({
+          ...current,
+          [target]: { ...(current[target] ?? { mode: 'auto' as const }), photoId: picked.id },
+        }));
       }
     } finally {
       setBusy(false);
     }
   };
 
-  const removePhoto = (id: string) => {
-    setPhotos((current) => current.filter((photo) => photo.id !== id));
-    setAnalyses(null);
-    setSelectedVariantId(null);
-    void photoManager.removePhoto(id);
+  const setSlotMode = (key: string, mode: SlotMode) => {
+    setSlotState((current) => ({
+      ...current,
+      [key]: { ...(current[key] ?? { mode }), mode },
+    }));
+  };
+
+  const clearSlot = (key: string) => {
+    setSlotState((current) => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const applyModeToAll = (mode: SlotMode) => {
+    setSlotState((current) => {
+      const next = { ...current };
+      slotKeys.forEach((key) => {
+        next[key] = { ...(current[key] ?? { mode }), mode };
+      });
+      return next;
+    });
   };
 
   const addBirthday = () => {
@@ -499,23 +680,23 @@ export function CreateWizard() {
     setStyleId('');
     setTitle('');
     setBanner(null);
-    setAnalyses(null);
     setFocusById({});
-    setSelectedVariantId(null);
+    setSlotState({});
+    setYear(2027);
   };
 
   const onExport = async () => {
-    if (!previewDoc) return;
+    if (!doc) return;
     setBusy(true);
-    setBanner(t('create.exporting', { done: 0, total: previewDoc.pages.length }));
+    setBanner(t('create.exporting', { done: 0, total: doc.pages.length }));
     try {
       const dpi = flags.paymentsEnabled ? 300 : 96;
-      const result = await exportDocumentPdf(previewDoc, {
+      const result = await exportDocumentPdf(doc, {
         dpi,
         withCropMarks: true,
         loadImage: loadPhotoImage,
       });
-      downloadFile('photo-calendar-2027.pdf', result.bytes, 'application/pdf');
+      downloadFile(`photo-calendar-${year}.pdf`, result.bytes, 'application/pdf');
       setBanner(t('create.exported'));
     } catch {
       setBanner(t('create.failed'));
@@ -524,46 +705,63 @@ export function CreateWizard() {
     }
   };
 
-  const onEdit = () => {
-    if (!previewDoc) return;
+  const saveDraft = () => {
+    if (!doc) return null;
     try {
-      localStorage.setItem(`${DRAFT_KEY}.${previewDoc.id}`, JSON.stringify(previewDoc));
+      localStorage.setItem(`${DRAFT_KEY}.${doc.id}`, JSON.stringify(doc));
     } catch {
       /* storage may be unavailable */
     }
-    router.push(`/editor/new/?project=${previewDoc.id}`);
+    return doc.id;
+  };
+
+  const onEdit = () => {
+    const id = saveDraft();
+    if (!id) return;
+    router.push(`/editor/new/?project=${id}`);
+  };
+
+  const onEditSlot = (key: string) => {
+    if (!doc) return;
+    const month = key === 'cover' ? null : Number(key.replace('month-', ''));
+    const pageIndexForSlot = doc.pages.findIndex((page) =>
+      key === 'cover'
+        ? page.role === 'cover'
+        : (page.role === 'month' || page.role === 'ribbon') && page.month === month,
+    );
+    const id = saveDraft();
+    if (!id) return;
+    const target = pageIndexForSlot < 0 ? 0 : pageIndexForSlot;
+    router.push(`/editor/new/?project=${id}&page=${target}`);
   };
 
   const canVisit = (target: number): boolean => {
     if (target === 1) return true;
     if (target === 2) return Boolean(typeId);
     if (target === 3) return Boolean(profile);
-    if (target === 4) return Boolean(profile && style && slots > 0);
-    if (target === 5) {
-      return Boolean(profile && style && photos.length && engineSupported);
-    }
-    return Boolean(previewDoc);
+    if (target === 4) return Boolean(profile && style);
+    return Boolean(doc);
   };
 
   const goTo = (target: number) => {
     if (!canVisit(target)) return;
-    if (target === 6) setPageIndex(0);
+    if (target === 5) setPageIndex(0);
     setStep(target);
   };
 
   const nextFromPhotos = () => {
     setPageIndex(0);
-    setStep(engineSupported ? 5 : 6);
+    setStep(5);
   };
 
-  const totalPages = previewDoc?.pages.length ?? 0;
-  const currentPage = previewDoc?.pages[Math.min(pageIndex, Math.max(0, totalPages - 1))];
+  const totalPages = doc?.pages.length ?? 0;
+  const currentPage = doc?.pages[Math.min(pageIndex, Math.max(0, totalPages - 1))];
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8">
       <header className="mb-6">
         <p className="pcs-eyebrow">
-          <Sparkles size={13} /> 2027 · {t('create.stepOf', { step })}
+          <Sparkles size={13} /> {year} · {t('create.stepOf', { step })}
         </p>
         <h1 className="pcs-display mt-3 text-3xl md:text-4xl">{t('create.title')}</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--muted)]">{t('create.subtitle')}</p>
@@ -737,30 +935,76 @@ export function CreateWizard() {
 
       {step === 4 ? (
         <section aria-labelledby="create-photos">
-          <h2 id="create-photos" className="pcs-display text-2xl">
-            {t('create.photosTitle')}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button type="button" className="pcs-btn" onClick={() => setStep(3)} disabled={busy}>
+              <ArrowLeft size={15} /> {t('create.back')}
+            </button>
+            <h2 id="create-photos" className="pcs-display text-2xl">
+              {t('create.photosTitle')}
+            </h2>
+            <button
+              type="button"
+              className="pcs-btn pcs-btn--primary"
+              onClick={nextFromPhotos}
+              disabled={busy}
+            >
+              {busy ? <Loader2 size={15} className="animate-spin" /> : null}
+              {t('create.next')} <ArrowRight size={15} />
+            </button>
+          </div>
           <p className="mt-1 max-w-2xl text-sm text-[var(--muted)]">{t('create.photosSubtitle')}</p>
 
-          <div className="mt-5 space-y-4">
-            <div className="pcs-card p-4">
-              <div className="mb-3 flex flex-wrap items-center gap-2">
-                <span className="pcs-badge">
-                  {photoSource === 'demo' ? t('create.demo') : t('create.own')}
-                </span>
+          <div className="mt-5 grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)_290px]">
+            <aside className="pcs-card h-fit p-3">
+              <h3 className="text-sm font-bold">{t('create.previewLabel')}</h3>
+              <ul className="mt-3 space-y-4">
+                {doc
+                  ? doc.pages
+                      .map((page, index) => ({ page, index }))
+                      .filter(({ page }) =>
+                        ['cover', 'month', 'ribbon', 'poster'].includes(page.role),
+                      )
+                      .map(({ page, index }) => (
+                        <li key={page.id}>
+                          <span className="mb-1 block text-xs font-semibold text-[var(--muted)]">
+                            {pageLabel(page, locale, t)}
+                          </span>
+                          <div className="w-[160px]">
+                            <PageThumb doc={doc} pageIndex={index} widthPx={280} />
+                          </div>
+                        </li>
+                      ))
+                  : null}
+              </ul>
+            </aside>
+
+            <div className="min-w-0 space-y-3">
+              <div className="pcs-card flex flex-wrap items-center gap-2 p-3">
+                <button
+                  type="button"
+                  className="pcs-btn pcs-btn--primary"
+                  onClick={() => openUpload('all')}
+                  disabled={busy}
+                >
+                  <Upload size={15} /> {t('create.uploadAll')}
+                </button>
                 <span className="text-xs text-[var(--muted)]">
                   {!photos.length && photoSource === 'demo' && !demoLoaded
                     ? t('create.loadingDemo')
                     : t('create.photoCount', { count: photos.length })}
                 </span>
-                <button
-                  type="button"
-                  className="pcs-btn ml-auto text-sm"
-                  onClick={() => fileRef.current?.click()}
-                  disabled={busy}
-                >
-                  <Upload size={15} /> {t('create.addPhotos')}
-                </button>
+                <div className="ml-auto flex flex-wrap gap-1">
+                  {(['fit', 'stretch', 'auto'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className="pcs-btn px-2 text-[11px]"
+                      onClick={() => applyModeToAll(mode)}
+                    >
+                      {modeLabel(mode)}
+                    </button>
+                  ))}
+                </div>
                 <input
                   ref={fileRef}
                   type="file"
@@ -774,303 +1018,235 @@ export function CreateWizard() {
                 />
               </div>
 
-              <PhotoManager
-                photos={photos}
-                focusById={focusById}
-                focusHint={t('create.focusHint')}
-                removeLabel={t('create.removePhoto')}
-                onFocus={(id, focus) => {
-                  setFocusById((current) => ({ ...current, [id]: focus }));
-                  setSelectedVariantId(null);
-                }}
-                onRemove={removePhoto}
-              />
-
-              {!ribbonProfile && doc && style ? (
-                <SlotBoard
-                  doc={doc}
-                  style={style}
-                  photos={photos}
-                  coverLabel={t('create.cover')}
-                  removeLabel={t('create.removePhoto')}
-                  onRemovePhoto={removePhoto}
-                />
-              ) : null}
-
-              {ribbonProfile ? (
-                <p className="mt-3 text-xs text-[var(--muted)]">{t('create.ribbonPhotosHint')}</p>
-              ) : null}
-
-              <p className="mt-3 text-xs text-[var(--muted)]">{slotHint}</p>
-            </div>
-
-            <div className="pcs-card flex flex-wrap items-end gap-3 p-4">
-              <div className="min-w-56 flex-1">
-                <label htmlFor="create-title" className="pcs-label">
-                  {t('create.titleLabel')}
-                </label>
-                <input
-                  id="create-title"
-                  className="pcs-input mt-1"
-                  value={title}
-                  maxLength={40}
-                  placeholder={t('create.titlePlaceholder')}
-                  onChange={(event) => setTitle(event.target.value)}
-                />
-              </div>
-              <button type="button" className="pcs-btn" onClick={() => setStep(3)} disabled={busy}>
-                <ArrowLeft size={15} /> {t('create.back')}
-              </button>
-              <button
-                type="button"
-                className="pcs-btn pcs-btn--primary"
-                onClick={nextFromPhotos}
-                disabled={busy}
-              >
-                {busy ? <Loader2 size={15} className="animate-spin" /> : null}
-                {t('create.showVariants')} <ArrowRight size={15} />
-              </button>
-            </div>
-          </div>
-
-          {slots > 0 ? (
-            <div className="mt-5 grid gap-4 lg:grid-cols-2">
-              <div className="pcs-card p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold">{t('create.birthdaysTitle')}</h3>
-                  <button type="button" className="pcs-btn text-xs" onClick={addBirthday}>
-                    <Plus size={14} /> {t('create.addBirthday')}
-                  </button>
-                </div>
-                <p className="mt-1 text-xs text-[var(--muted)]">{t('create.birthdaysHint')}</p>
-                {birthdays.length ? (
-                  <ul className="mt-3 space-y-2">
-                    {birthdays.map((item) => (
-                      <li
-                        key={item.id}
-                        className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_4rem_2rem]"
-                      >
-                        <input
-                          className="pcs-input min-w-0"
-                          value={item.person}
-                          maxLength={24}
-                          placeholder={t('create.person')}
-                          aria-label={t('create.person')}
-                          onChange={(event) =>
-                            updateBirthday(item.id, { person: event.target.value })
-                          }
-                        />
-                        <select
-                          className="pcs-input"
-                          value={item.month}
-                          aria-label={t('create.month')}
-                          onChange={(event) =>
-                            updateBirthday(item.id, { month: Number(event.target.value) })
-                          }
-                        >
-                          {monthOptions.map((name, month) => (
-                            <option key={name} value={month}>
-                              {name}
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          type="number"
-                          min={1}
-                          max={31}
-                          className="pcs-input"
-                          value={item.day}
-                          aria-label={t('create.day')}
-                          onChange={(event) =>
-                            updateBirthday(item.id, {
-                              day: Math.min(31, Math.max(1, Number(event.target.value) || 1)),
-                            })
-                          }
-                        />
-                        <button
-                          type="button"
-                          className="pcs-btn pcs-btn--ghost justify-self-start px-2 sm:justify-self-auto"
-                          aria-label={t('common.delete')}
-                          onClick={() => removeBirthday(item.id)}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="mt-3 text-xs text-[var(--muted)]">{t('common.none')}</p>
-                )}
-              </div>
-
-              <div className="pcs-card p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold">{t('create.captionsTitle')}</h3>
-                  <button type="button" className="pcs-btn text-xs" onClick={addCaption}>
-                    <Plus size={14} /> {t('create.addCaption')}
-                  </button>
-                </div>
-                <p className="mt-1 text-xs text-[var(--muted)]">{t('create.captionsHint')}</p>
-                {captions.length ? (
-                  <ul className="mt-3 space-y-2">
-                    {captions.map((item) => (
-                      <li
-                        key={item.id}
-                        className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_2rem]"
-                      >
-                        <input
-                          className="pcs-input min-w-0"
-                          value={item.text}
-                          maxLength={48}
-                          placeholder={t('create.captionPlaceholder')}
-                          aria-label={t('create.caption')}
-                          onChange={(event) => updateCaption(item.id, { text: event.target.value })}
-                        />
-                        <select
-                          className="pcs-input"
-                          value={item.month}
-                          aria-label={t('create.month')}
-                          onChange={(event) =>
-                            updateCaption(item.id, { month: Number(event.target.value) })
-                          }
-                        >
-                          {monthOptions.map((name, month) => (
-                            <option key={name} value={month}>
-                              {name}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          className="pcs-btn pcs-btn--ghost justify-self-start px-2 sm:justify-self-auto"
-                          aria-label={t('common.delete')}
-                          onClick={() => removeCaption(item.id)}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="mt-3 text-xs text-[var(--muted)]">{t('common.none')}</p>
-                )}
-              </div>
-            </div>
-          ) : null}
-        </section>
-      ) : null}
-
-      {step === 5 && engineSupported ? (
-        <section aria-labelledby="create-variants">
-          <h2 id="create-variants" className="pcs-display text-2xl">
-            {t('create.variantsTitle')}
-          </h2>
-          <p className="mt-1 max-w-3xl text-sm text-[var(--muted)]">
-            {t('create.variantsSubtitle')}
-          </p>
-
-          {!analyses ? (
-            <p className="mt-6 flex items-center gap-2 text-sm text-[var(--muted)]">
-              <Loader2 size={16} className="animate-spin" /> {t('create.analyzing')}
-            </p>
-          ) : variantDocs.length ? (
-            <>
-              <div className="mt-5 grid gap-4 lg:grid-cols-2">
-                {variantDocs.map(({ variant, doc: variantDoc }) => {
-                  const active = selectedVariantEntry?.variant.id === variant.id;
-                  const coverIndex = variantDoc.pages.findIndex((page) => page.role === 'cover');
-                  const monthIndex = variantDoc.pages.findIndex(
-                    (page) => page.role === 'month' || page.role === 'ribbon',
-                  );
+              <ul className="space-y-3">
+                {slotKeys.map((key) => {
+                  const slot = slotState[key];
+                  const photo = photos.find((item) => item.id === slot?.photoId);
+                  const label =
+                    key === 'cover'
+                      ? t('create.cover')
+                      : monthNameCapitalized(Number(key.replace('month-', '')), locale);
                   return (
-                    <button
-                      key={variant.id}
-                      type="button"
-                      onClick={() => setSelectedVariantId(variant.id)}
-                      className={cn(
-                        'rounded-2xl border p-3 text-left transition-colors',
-                        active
-                          ? 'border-[var(--primary)] bg-[var(--surface)]'
-                          : 'border-[var(--border)] hover:border-[var(--primary)]',
-                      )}
-                    >
-                      <div
-                        className={cn(
-                          'grid gap-2',
-                          coverIndex >= 0 ? 'grid-cols-2' : 'grid-cols-1',
-                        )}
-                      >
-                        {coverIndex >= 0 ? (
-                          <PageThumb doc={variantDoc} pageIndex={coverIndex} widthPx={300} />
-                        ) : null}
-                        <PageThumb
-                          doc={variantDoc}
-                          pageIndex={monthIndex >= 0 ? monthIndex : 0}
-                          widthPx={360}
-                        />
+                    <li key={key} className="pcs-card flex gap-3 p-3">
+                      <SlotPhoto
+                        photo={photo}
+                        mode={slot?.mode ?? 'auto'}
+                        focus={photo ? focusById[photo.id] : undefined}
+                        onFocus={(focus) => {
+                          if (photo) setFocusById((current) => ({ ...current, [photo.id]: focus }));
+                        }}
+                        emptyLabel={t('create.noPhoto')}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-sm font-bold">{label}</span>
+                          <span className="text-[11px] text-[var(--muted)]">
+                            {modeLabel(slot?.mode ?? 'auto')}
+                          </span>
+                        </div>
+                        <div className="mt-2 flex flex-col items-start gap-1">
+                          <button
+                            type="button"
+                            className="pcs-btn px-2 text-[11px]"
+                            onClick={() => openUpload(key)}
+                            disabled={busy}
+                          >
+                            {t('create.uploadSlot')}
+                          </button>
+                          <div className="flex flex-wrap gap-1">
+                            {(['fit', 'stretch', 'auto'] as const).map((mode) => (
+                              <button
+                                key={mode}
+                                type="button"
+                                className={cn(
+                                  'pcs-btn px-2 text-[11px]',
+                                  (slot?.mode ?? 'auto') === mode && 'pcs-btn--primary',
+                                )}
+                                onClick={() => setSlotMode(key, mode)}
+                              >
+                                {modeLabel(mode)}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="flex flex-wrap gap-1">
+                            <button
+                              type="button"
+                              className="pcs-btn px-2 text-[11px]"
+                              onClick={() => onEditSlot(key)}
+                            >
+                              {t('create.editPage')}
+                            </button>
+                            <button
+                              type="button"
+                              className="pcs-btn pcs-btn--ghost px-2 text-[11px]"
+                              onClick={() => clearSlot(key)}
+                            >
+                              {t('create.removePhoto')}
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold">
-                          {t('create.variantScore')}: {Math.round(variant.score * 100)}%
-                        </span>
-                        <span className="text-[11px] text-[var(--muted)]">
-                          {t('create.variantOrientation')}{' '}
-                          {Math.round(variant.breakdown.orientation * 100)}%{' · '}
-                          {t('create.variantResolution')}{' '}
-                          {Math.round(variant.breakdown.resolution * 100)}%{' · '}
-                          {t('create.variantColors')}{' '}
-                          {Math.round(variant.breakdown.colorDiversity * 100)}%{' · '}
-                          {t('create.variantVariety')}{' '}
-                          {Math.round(variant.breakdown.templateVariety * 100)}%
-                        </span>
-                      </div>
-                    </button>
+                    </li>
                   );
                 })}
-              </div>
-
-              <div className="mt-5 flex flex-wrap items-center gap-2">
-                <button type="button" className="pcs-btn" onClick={() => setStep(4)}>
-                  <ArrowLeft size={15} /> {t('create.back')}
-                </button>
-                <button
-                  type="button"
-                  className="pcs-btn"
-                  onClick={() => {
-                    setVariantSeed((value) => value + 1);
-                    setSelectedVariantId(null);
-                  }}
-                >
-                  {t('create.regenerate')}
-                </button>
-                <button
-                  type="button"
-                  className="pcs-btn pcs-btn--primary ml-auto"
-                  onClick={() => {
-                    setPageIndex(0);
-                    setStep(6);
-                  }}
-                >
-                  {t('create.toPreview')} <ArrowRight size={15} />
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="mt-5 flex flex-wrap items-center gap-2">
-              <p className="text-sm text-[var(--muted)]">{t('create.noVariants')}</p>
-              <button
-                type="button"
-                className="pcs-btn"
-                onClick={() => setVariantSeed((value) => value + 1)}
-              >
-                {t('create.regenerate')}
-              </button>
+              </ul>
             </div>
-          )}
+
+            <aside className="h-fit space-y-3 lg:sticky lg:top-20">
+              <div className="pcs-card space-y-4 p-3">
+                <label className="block">
+                  <span className="pcs-label">{t('create.yearLabel')}</span>
+                  <select
+                    className="pcs-input mt-1"
+                    value={year}
+                    onChange={(event) => setYear(Number(event.target.value))}
+                  >
+                    {[2026, 2027, 2028].map((value) => (
+                      <option key={value} value={value}>
+                        {value}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="pcs-label">{t('create.titleLabel')}</span>
+                  <input
+                    className="pcs-input mt-1"
+                    value={title}
+                    maxLength={40}
+                    placeholder={t('create.titlePlaceholder')}
+                    onChange={(event) => setTitle(event.target.value)}
+                  />
+                </label>
+
+                <details className="rounded-lg border border-[var(--border)] p-2">
+                  <summary className="cursor-pointer text-sm font-bold">
+                    {t('create.birthdaysTitle')}
+                  </summary>
+                  <div className="mt-2">
+                    <button type="button" className="pcs-btn text-xs" onClick={addBirthday}>
+                      <Plus size={14} /> {t('create.addBirthday')}
+                    </button>
+                    {birthdays.length ? (
+                      <ul className="mt-2 space-y-2">
+                        {birthdays.map((item) => (
+                          <li key={item.id} className="space-y-1">
+                            <input
+                              className="pcs-input"
+                              value={item.person}
+                              maxLength={24}
+                              placeholder={t('create.person')}
+                              aria-label={t('create.person')}
+                              onChange={(event) =>
+                                updateBirthday(item.id, { person: event.target.value })
+                              }
+                            />
+                            <div className="flex gap-1">
+                              <select
+                                className="pcs-input"
+                                value={item.month}
+                                aria-label={t('create.month')}
+                                onChange={(event) =>
+                                  updateBirthday(item.id, { month: Number(event.target.value) })
+                                }
+                              >
+                                {monthOptions.map((name, month) => (
+                                  <option key={name} value={month}>
+                                    {name}
+                                  </option>
+                                ))}
+                              </select>
+                              <input
+                                type="number"
+                                min={1}
+                                max={31}
+                                className="pcs-input w-16"
+                                value={item.day}
+                                aria-label={t('create.day')}
+                                onChange={(event) =>
+                                  updateBirthday(item.id, {
+                                    day: Math.min(31, Math.max(1, Number(event.target.value) || 1)),
+                                  })
+                                }
+                              />
+                              <button
+                                type="button"
+                                className="pcs-btn pcs-btn--ghost px-2"
+                                aria-label={t('common.delete')}
+                                onClick={() => removeBirthday(item.id)}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                </details>
+
+                <details className="rounded-lg border border-[var(--border)] p-2">
+                  <summary className="cursor-pointer text-sm font-bold">
+                    {t('create.captionsTitle')}
+                  </summary>
+                  <div className="mt-2">
+                    <button type="button" className="pcs-btn text-xs" onClick={addCaption}>
+                      <Plus size={14} /> {t('create.addCaption')}
+                    </button>
+                    {captions.length ? (
+                      <ul className="mt-2 space-y-2">
+                        {captions.map((item) => (
+                          <li key={item.id} className="space-y-1">
+                            <input
+                              className="pcs-input"
+                              value={item.text}
+                              maxLength={48}
+                              placeholder={t('create.captionPlaceholder')}
+                              aria-label={t('create.caption')}
+                              onChange={(event) =>
+                                updateCaption(item.id, { text: event.target.value })
+                              }
+                            />
+                            <div className="flex gap-1">
+                              <select
+                                className="pcs-input"
+                                value={item.month}
+                                aria-label={t('create.month')}
+                                onChange={(event) =>
+                                  updateCaption(item.id, { month: Number(event.target.value) })
+                                }
+                              >
+                                {monthOptions.map((name, month) => (
+                                  <option key={name} value={month}>
+                                    {name}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                className="pcs-btn pcs-btn--ghost px-2"
+                                aria-label={t('common.delete')}
+                                onClick={() => removeCaption(item.id)}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                </details>
+
+                <p className="text-[11px] text-[var(--muted)]">{slotHint}</p>
+                <p className="text-[11px] text-[var(--muted)]">{t('create.slotCropHint')}</p>
+              </div>
+            </aside>
+          </div>
         </section>
       ) : null}
 
-      {step === 6 && previewDoc && currentPage ? (
+      {step === 5 && doc && currentPage ? (
         <section aria-labelledby="create-preview">
           <h2 id="create-preview" className="pcs-display text-2xl">
             {t('create.previewTitle')}
@@ -1078,7 +1254,7 @@ export function CreateWizard() {
           <p className="mt-1 text-sm text-[var(--muted)]">{t('create.previewSubtitle')}</p>
 
           <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_240px]">
-            <PageCanvas doc={previewDoc} pageIndex={pageIndex} locale={locale} />
+            <PageCanvas doc={doc} pageIndex={pageIndex} locale={locale} />
 
             <div className="flex flex-col gap-3">
               <div className="pcs-card flex max-h-[46vh] flex-col p-3">
@@ -1086,7 +1262,7 @@ export function CreateWizard() {
                   {t('create.page', { current: pageIndex + 1, total: totalPages })}
                 </p>
                 <ul className="flex-1 space-y-1 overflow-auto">
-                  {previewDoc.pages.map((item, index) => (
+                  {doc.pages.map((item, index) => (
                     <li key={item.id}>
                       <button
                         type="button"
@@ -1118,11 +1294,7 @@ export function CreateWizard() {
           </div>
 
           <div className="mt-5 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className="pcs-btn"
-              onClick={() => setStep(engineSupported ? 5 : 4)}
-            >
+            <button type="button" className="pcs-btn" onClick={() => setStep(4)}>
               <ArrowLeft size={15} /> {t('create.back')}
             </button>
             <button type="button" className="pcs-btn" onClick={onEdit} disabled={busy}>
@@ -1142,7 +1314,7 @@ export function CreateWizard() {
           <p className="mt-3 text-xs text-[var(--muted)]">
             {typeId ? t(`typeName.${typeId}`) : ''} ·{' '}
             {profile ? formatLabel(profile.pageTrimMm) : ''} {t('common.mm')} ·{' '}
-            {style ? t(style.nameKey) : ''}
+            {style ? t(style.nameKey) : ''} · {year}
           </p>
           <button
             type="button"

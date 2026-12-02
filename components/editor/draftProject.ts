@@ -19,6 +19,7 @@ export interface DraftInput {
   author?: string;
   studio?: string;
   photos?: PhotoRef[];
+  slotPhotos?: { cover?: PhotoRef; months: Array<PhotoRef | undefined> };
   events?: EventItem[];
   captions?: Array<{ text: string; month: number }>;
   seed?: number;
@@ -44,6 +45,7 @@ export function createDraftProject(input: DraftInput): ProjectDoc {
       weekStartsOn: input.weekStartsOn,
       locale: input.locale,
       photos: input.photos,
+      slotPhotos: input.slotPhotos,
       author: input.author,
       studio: input.studio,
       title: input.title,
