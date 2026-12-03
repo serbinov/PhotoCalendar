@@ -96,6 +96,18 @@ export interface CalendarNode extends ObjectBase {
   headerRule?: boolean;
   /** Horizontal alignment of day numbers inside their column. */
   numberAlign?: 'left' | 'center';
+  /** Force bold day numbers. */
+  bold?: boolean;
+  /** Force italic day numbers. */
+  italic?: boolean;
+  /** Extra vertical space between week rows, mm. */
+  rowGapMm: number;
+  /** Extra horizontal space between weekday columns, mm. */
+  columnGapMm: number;
+  /** Day numbers to outline (birthdays and holidays). */
+  highlightDays?: number[];
+  /** Outline color for special days. */
+  highlightColor?: string;
 }
 
 export interface DecorativeNode extends ObjectBase {

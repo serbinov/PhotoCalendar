@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { Locale } from '@/lib/locales';
 import type { ProjectDoc } from '@/types';
@@ -37,16 +37,20 @@ export function PageThumb({
 }: PageThumbProps) {
   const profile = getProfile(doc.printProfileId);
   const page = doc.pages[pageIndex];
+  const component = page
+    ? profile.components.find((item) => item.kind === page.components.kind)
+    : undefined;
+  const pageSize = component?.trimMm ?? profile.pageTrimMm;
   const key = `${doc.id}:${page?.id ?? pageIndex}:${widthPx}`;
   const [entry, setEntry] = useState<{ key: string; url: string } | null>(null);
+  const urlRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!page) return;
     let cancelled = false;
-    let created: string | null = null;
 
     const run = async () => {
-      const dpi = Math.max(16, Math.min(180, widthPx / (profile.pageTrimMm.w / 25.4)));
+      const dpi = Math.max(16, Math.min(180, widthPx / (pageSize.w / 25.4)));
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
           const rendered = await enqueue(() =>
@@ -56,7 +60,9 @@ export function PageThumb({
             }),
           );
           if (cancelled) return;
-          created = URL.createObjectURL(rendered.blob);
+          const created = URL.createObjectURL(rendered.blob);
+          if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+          urlRef.current = created;
           setEntry({ key, url: created });
           return;
         } catch {
@@ -68,21 +74,37 @@ export function PageThumb({
     void run();
     return () => {
       cancelled = true;
-      if (created) URL.revokeObjectURL(created);
     };
-  }, [doc, page, pageIndex, profile, widthPx, key]);
+  }, [doc, page, pageIndex, profile, pageSize, widthPx, key]);
 
-  const url = entry && entry.key === key ? entry.url : null;
+  useEffect(
+    () => () => {
+      if (urlRef.current) {
+        URL.revokeObjectURL(urlRef.current);
+        urlRef.current = null;
+      }
+    },
+    [],
+  );
+
+  const url = entry?.url ?? null;
 
   return (
     <div
-      className={cn('relative overflow-hidden rounded-lg bg-[var(--surface-2)]', className)}
-      style={
-        contain ? undefined : { aspectRatio: `${profile.pageTrimMm.w} / ${profile.pageTrimMm.h}` }
-      }
+      className={cn(
+        'relative touch-manipulation select-none overflow-hidden rounded-none bg-[var(--surface-2)]',
+        className,
+      )}
+      style={contain ? undefined : { aspectRatio: `${pageSize.w} / ${pageSize.h}` }}
     >
       {url ? (
-        <img src={url} alt="" className="h-full w-full object-contain" loading="lazy" />
+        <img
+          src={url}
+          alt=""
+          className="h-full w-full touch-manipulation object-contain"
+          draggable={false}
+          loading="lazy"
+        />
       ) : (
         <div className="flex h-full w-full items-center justify-center">
           <Loader2 size={16} className="animate-spin text-[var(--muted)]" />

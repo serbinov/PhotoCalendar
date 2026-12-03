@@ -32,7 +32,9 @@ export function AccountPage() {
             {entitlements.map((item) => (
               <li key={item.orderId} className="flex justify-between">
                 <span>{item.sku}</span>
-                <span className="text-[var(--muted)]">{new Date(item.issuedAt * 1000).toLocaleDateString()}</span>
+                <span className="text-[var(--muted)]">
+                  {new Date(item.issuedAt * 1000).toLocaleDateString()}
+                </span>
               </li>
             ))}
           </ul>

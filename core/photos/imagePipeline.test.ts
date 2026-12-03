@@ -64,7 +64,10 @@ describe('loadImageSize', () => {
 
   it('uses createImageBitmap when available', async () => {
     const close = vi.fn();
-    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 4032, height: 3024, close })));
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => ({ width: 4032, height: 3024, close })),
+    );
     await expect(loadImageSize(jpeg())).resolves.toEqual({ width: 4032, height: 3024 });
     expect(close).toHaveBeenCalled();
   });
@@ -72,7 +75,10 @@ describe('loadImageSize', () => {
 
 describe('downscaleImage', () => {
   it('is a no-op returning the original blob when the image already fits', async () => {
-    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 800, height: 600, close: vi.fn() })));
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => ({ width: 800, height: 600, close: vi.fn() })),
+    );
     const input = jpeg();
     const result = await downscaleImage(input, { maxEdgePx: 1600 });
     expect(result.blob).toBe(input);
@@ -80,7 +86,10 @@ describe('downscaleImage', () => {
   });
 
   it('is a no-op when canvas/DOM are unavailable even for large images', async () => {
-    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 8000, height: 6000, close: vi.fn() })));
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => ({ width: 8000, height: 6000, close: vi.fn() })),
+    );
     const input = jpeg();
     const result = await downscaleImage(input, { maxEdgePx: 1024 });
     expect(result.blob).toBe(input);
@@ -121,15 +130,25 @@ describe('dpiForPrint', () => {
 
 describe('printWarnings', () => {
   it('marks 3000×2000 in A4 as low but not very low', () => {
-    expect(printWarnings(ref(3000, 2000), { w: 210, h: 297 })).toEqual({ dpi: 171, low: true, veryLow: false });
+    expect(printWarnings(ref(3000, 2000), { w: 210, h: 297 })).toEqual({
+      dpi: 171,
+      low: true,
+      veryLow: false,
+    });
   });
 
   it('leaves 6000×4000 in A4 without warnings', () => {
-    expect(printWarnings(ref(6000, 4000), { w: 210, h: 297 })).toMatchObject({ low: false, veryLow: false });
+    expect(printWarnings(ref(6000, 4000), { w: 210, h: 297 })).toMatchObject({
+      low: false,
+      veryLow: false,
+    });
   });
 
   it('marks tiny images as very low', () => {
-    expect(printWarnings(ref(800, 600), { w: 210, h: 297 })).toMatchObject({ low: true, veryLow: true });
+    expect(printWarnings(ref(800, 600), { w: 210, h: 297 })).toMatchObject({
+      low: true,
+      veryLow: true,
+    });
   });
 
   it('respects a custom minDpi', () => {
@@ -145,7 +164,13 @@ describe('photo filters', () => {
 
   it('serializes non-identity filters in CSS order', () => {
     expect(
-      cssFilterFor({ ...defaultPhotoFilters(), brightness: 1.2, grayscale: 1, hueRotate: -30, blur: 2 }),
+      cssFilterFor({
+        ...defaultPhotoFilters(),
+        brightness: 1.2,
+        grayscale: 1,
+        hueRotate: -30,
+        blur: 2,
+      }),
     ).toBe('brightness(1.2) blur(2px) grayscale(1) hue-rotate(-30deg)');
   });
 });

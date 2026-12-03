@@ -75,7 +75,13 @@ export function createCalendarNode(
 ): CalendarNode {
   const { transform, ...rest } = input;
   return {
-    ...base('calendar', transform?.x ?? 15, transform?.y ?? 40, transform?.w ?? 180, transform?.h ?? 140),
+    ...base(
+      'calendar',
+      transform?.x ?? 15,
+      transform?.y ?? 40,
+      transform?.w ?? 180,
+      transform?.h ?? 140,
+    ),
     kind: 'calendar',
     layout: rest.layout,
     fontFamily: rest.fontFamily ?? 'Inter, sans-serif',
@@ -92,14 +98,22 @@ export function createCalendarNode(
     showAdjacentDays: rest.showAdjacentDays ?? true,
     highlightToday: rest.highlightToday ?? true,
     weekStartsOn: rest.weekStartsOn ?? 1,
+    rowGapMm: rest.rowGapMm ?? 0,
+    columnGapMm: rest.columnGapMm ?? 0,
     ...(rest.month !== undefined ? { month: rest.month } : {}),
     ...(rest.yearGrid !== undefined ? { yearGrid: rest.yearGrid } : {}),
     ...(rest.style !== undefined ? { style: rest.style } : {}),
     ...(rest.hideHeader !== undefined ? { hideHeader: rest.hideHeader } : {}),
     ...(rest.headerRule !== undefined ? { headerRule: rest.headerRule } : {}),
     ...(rest.numberAlign !== undefined ? { numberAlign: rest.numberAlign } : {}),
+    ...(rest.bold !== undefined ? { bold: rest.bold } : {}),
+    ...(rest.italic !== undefined ? { italic: rest.italic } : {}),
+    ...(rest.highlightDays !== undefined ? { highlightDays: rest.highlightDays } : {}),
+    ...(rest.highlightColor !== undefined ? { highlightColor: rest.highlightColor } : {}),
     ...commonOverrides(rest),
-    ...(transform ? { transform: { ...base('calendar', 0, 0, 0, 0).transform, ...transform } } : {}),
+    ...(transform
+      ? { transform: { ...base('calendar', 0, 0, 0, 0).transform, ...transform } }
+      : {}),
   };
 }
 
@@ -108,7 +122,13 @@ export function createBirthdayNode(
 ): BirthdayNode {
   const { transform, ...rest } = input;
   return {
-    ...base('birthday', transform?.x ?? 10, transform?.y ?? 10, transform?.w ?? 55, transform?.h ?? 8),
+    ...base(
+      'birthday',
+      transform?.x ?? 10,
+      transform?.y ?? 10,
+      transform?.w ?? 55,
+      transform?.h ?? 8,
+    ),
     kind: 'birthday',
     eventId: rest.eventId,
     person: rest.person,
@@ -120,14 +140,22 @@ export function createBirthdayNode(
     iconColor: rest.iconColor ?? '#f59e0b',
     ...(rest.auto !== undefined ? { auto: rest.auto } : {}),
     ...commonOverrides(rest),
-    ...(transform ? { transform: { ...base('birthday', 0, 0, 0, 0).transform, ...transform } } : {}),
+    ...(transform
+      ? { transform: { ...base('birthday', 0, 0, 0, 0).transform, ...transform } }
+      : {}),
   };
 }
 
 export function createDecorNode(input: Partial<DecorativeNode> = {}): DecorativeNode {
   const { transform, ...rest } = input;
   return {
-    ...base('decor', transform?.x ?? 40, transform?.y ?? 40, transform?.w ?? 40, transform?.h ?? 20),
+    ...base(
+      'decor',
+      transform?.x ?? 40,
+      transform?.y ?? 40,
+      transform?.w ?? 40,
+      transform?.h ?? 20,
+    ),
     kind: 'decor',
     shape: rest.shape ?? 'rect',
     fill: rest.fill ?? '#fde68a',

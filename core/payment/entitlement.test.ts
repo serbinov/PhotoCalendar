@@ -24,7 +24,10 @@ describe('entitlement store', () => {
 
   it('ignores expired entitlements', () => {
     const past = Math.floor(Date.now() / 1000) - 10;
-    grantEntitlement({ orderId: 'o2', sku: EXPORT_SKU, issuedAt: past - 100, expiresAt: past }, EXPORT_SKU);
+    grantEntitlement(
+      { orderId: 'o2', sku: EXPORT_SKU, issuedAt: past - 100, expiresAt: past },
+      EXPORT_SKU,
+    );
     expect(hasEntitlement(EXPORT_SKU)).toBe(false);
   });
 

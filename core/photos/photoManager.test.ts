@@ -4,7 +4,11 @@ import type { LocalDb } from '@/services/localDb';
 import { createPhotoManager, MAX_PHOTO_BYTES, usageCount } from './photoManager';
 
 vi.mock('exifr', () => ({
-  parse: vi.fn(async () => ({ Make: 'Nikon', Model: 'Z6', DateTimeOriginal: new Date('2023-03-01T00:00:00.000Z') })),
+  parse: vi.fn(async () => ({
+    Make: 'Nikon',
+    Model: 'Z6',
+    DateTimeOriginal: new Date('2023-03-01T00:00:00.000Z'),
+  })),
 }));
 
 interface MemDb extends LocalDb {
@@ -29,7 +33,7 @@ function memoryDb(): MemDb {
     putProject: async (doc) => {
       projects.set((doc as { id: string }).id, doc);
     },
-    getProject: async <T,>(id: string) => projects.get(id) as T | undefined,
+    getProject: async <T>(id: string) => projects.get(id) as T | undefined,
     listProjects: async () => [],
     deleteProject: async (id) => {
       projects.delete(id);
@@ -53,7 +57,7 @@ function memoryDb(): MemDb {
     setMeta: async (key, value) => {
       meta.set(key, value);
     },
-    getMeta: async <T,>(key: string) => meta.get(key) as T | undefined,
+    getMeta: async <T>(key: string) => meta.get(key) as T | undefined,
     deleteMeta: async (key) => {
       meta.delete(key);
     },
@@ -119,7 +123,10 @@ describe('photoManager.importFiles', () => {
     );
 
     expect(result.added.map((r) => r.fileName)).toEqual(['a.jpg', 'b.png', 'same.jpg']);
-    expect(result.rejected).toContainEqual({ name: 'unsupported.heic', reason: 'unsupported-format' });
+    expect(result.rejected).toContainEqual({
+      name: 'unsupported.heic',
+      reason: 'unsupported-format',
+    });
     expect(result.rejected).toContainEqual({ name: 'legacy.heic', reason: 'unsupported-format' });
     expect(result.rejected).toContainEqual({ name: 'huge.jpg', reason: 'too-large' });
     expect(result.rejected).toHaveLength(3);
@@ -132,7 +139,10 @@ describe('photoManager.importFiles', () => {
   it('reports zero progress for an empty batch', async () => {
     const manager = createPhotoManager({ db: memoryDb(), ...fakeUrls() });
     const progress = vi.fn();
-    await expect(manager.importFiles([], { onProgress: progress })).resolves.toEqual({ added: [], rejected: [] });
+    await expect(manager.importFiles([], { onProgress: progress })).resolves.toEqual({
+      added: [],
+      rejected: [],
+    });
     expect(progress).toHaveBeenCalledWith(0, 0);
   });
 });
@@ -174,8 +184,20 @@ describe('photoManager photo lifecycle', () => {
 describe('usageCount', () => {
   it('walks nested page objects for matching photo nodes', () => {
     const pages = [
-      { id: 'p1', objects: [{ kind: 'photo', photoId: 'photo-1' }, { kind: 'text', text: 'hi' }] },
-      { id: 'p2', objects: [{ kind: 'photo', photoId: 'photo-2' }, { kind: 'photo', photoId: 'photo-1' }] },
+      {
+        id: 'p1',
+        objects: [
+          { kind: 'photo', photoId: 'photo-1' },
+          { kind: 'text', text: 'hi' },
+        ],
+      },
+      {
+        id: 'p2',
+        objects: [
+          { kind: 'photo', photoId: 'photo-2' },
+          { kind: 'photo', photoId: 'photo-1' },
+        ],
+      },
       { id: 'p3', nested: { deep: [{ kind: 'photo', photoId: 'photo-1' }] } },
     ] as unknown[];
     expect(usageCount('photo-1', pages)).toBe(3);
@@ -196,7 +218,10 @@ describe('photoManager storage guards', () => {
     const manager = createPhotoManager({ db: memoryDb(), ...fakeUrls() });
     const persist = vi.fn(async () => true);
     const estimate = vi.fn(async () => ({ usage: 1234, quota: 9999 }));
-    Object.defineProperty(navigator, 'storage', { configurable: true, value: { persist, estimate } });
+    Object.defineProperty(navigator, 'storage', {
+      configurable: true,
+      value: { persist, estimate },
+    });
 
     expect(await manager.requestPersistentStorage()).toBe('granted');
     expect(await manager.storageEstimate()).toEqual({ usage: 1234, quota: 9999 });

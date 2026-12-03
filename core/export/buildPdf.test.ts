@@ -95,9 +95,7 @@ describe('buildPdf — crop marks and registration content', () => {
     const component = profile.components[1] as PrintComponent;
 
     const plain = await load(await buildPdf([{ profile, component }], { withCropMarks: false }));
-    const marked = await load(
-      await buildPdf([{ profile, component }], { withCropMarks: true }),
-    );
+    const marked = await load(await buildPdf([{ profile, component }], { withCropMarks: true }));
     expect(marked.getPage(0).node.Contents()).toBeTruthy();
     expect(marked.getPage(0).node.Contents()).not.toEqual(plain.getPage(0).node.Contents());
   });

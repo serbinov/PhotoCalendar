@@ -17,7 +17,7 @@ test('creation wizard starts with three calendar types', async ({ page }) => {
   expect(text).toContain('Постер');
 });
 
-test('wizard goes through type, size, style and preview', async ({ page }) => {
+test('wizard goes through type, size, photos and preview', async ({ page }) => {
   await page.goto('/gallery/');
   await page
     .getByRole('button', { name: /Перекидной/ })
@@ -32,13 +32,11 @@ test('wizard goes through type, size, style and preview', async ({ page }) => {
     .first()
     .click();
   await page.getByRole('button', { name: 'Далее' }).first().click();
-  await expect(page.getByRole('heading', { name: 'Выберите стиль' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ваши фотографии' })).toBeVisible();
   await page
     .getByRole('button', { name: /Тёплый дом/ })
     .first()
     .click();
-  await page.getByRole('button', { name: 'Далее' }).first().click();
-  await expect(page.getByRole('heading', { name: 'Ваши фотографии' })).toBeVisible();
   const birthdays = page.locator('details', { hasText: 'Дни рождения' });
   await birthdays.locator('summary').click();
   await birthdays.getByRole('button', { name: 'Добавить' }).click();
@@ -62,12 +60,11 @@ test('wizard exports a valid multi-page PDF with trim boxes', async ({ page }) =
     .first()
     .click();
   await page.getByRole('button', { name: 'Далее' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Ваши фотографии' })).toBeVisible();
   await page
     .getByRole('button', { name: /Тёплый дом/ })
     .first()
     .click();
-  await page.getByRole('button', { name: 'Далее' }).first().click();
-  await expect(page.getByRole('heading', { name: 'Ваши фотографии' })).toBeVisible();
   await page.getByRole('button', { name: 'Далее' }).first().click();
   await expect(page.getByRole('heading', { name: 'Проверьте результат' })).toBeVisible();
 

@@ -8,13 +8,19 @@ export interface MmBox {
   h: number;
 }
 
-export function componentSize(profile: PrintProfile, kind: 'cover' | 'month' | 'final' | 'ribbon' | 'base' | 'poster'): SizeMm {
+export function componentSize(
+  profile: PrintProfile,
+  kind: 'cover' | 'month' | 'final' | 'ribbon' | 'base' | 'poster',
+): SizeMm {
   const component = profile.components.find((item) => item.kind === kind);
   return component?.trimMm ?? profile.pageTrimMm;
 }
 
 /** Safe content rectangle in millimetres for a page role. */
-export function contentRect(profile: PrintProfile, kind: 'cover' | 'month' | 'final' | 'ribbon' | 'base' | 'poster'): MmBox {
+export function contentRect(
+  profile: PrintProfile,
+  kind: 'cover' | 'month' | 'final' | 'ribbon' | 'base' | 'poster',
+): MmBox {
   const size = componentSize(profile, kind);
   const safe = Math.min(profile.safeMm, Math.min(size.w, size.h) * 0.12);
   return { x: safe, y: safe, w: size.w - safe * 2, h: size.h - safe * 2 };

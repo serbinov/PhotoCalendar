@@ -1,6 +1,8 @@
 import type { EventItem, Page, PhotoRef, ProjectDoc, TemplateRef } from '@/types';
+import type { CalendarLayout } from '@/types/calendar';
 import type { PrintProfile } from '@/types/print';
 import type { Locale } from '@/lib/locales';
+import { DEFAULT_CALENDAR_LAYOUT } from '@/types/calendar';
 import { buildPagesForProfile } from '@/core/templates/templateEngine';
 import { autoCompose } from '@/core/templates/autoCompose';
 import { buildKrasochnoPages } from '@/core/templates/krasochno';
@@ -27,11 +29,11 @@ export interface DraftInput {
   template?: TemplateId;
   /** Design preset from the creation wizard; takes precedence over `auto`. */
   styleId?: string;
+  calendarLayout?: CalendarLayout;
 }
 
 /**
  * Builds a brand-new project document without depending on the persistence layer.
- * `projectService` can consume this doc and persist it as-is.
  */
 export function createDraftProject(input: DraftInput): ProjectDoc {
   let pages: Page[];
@@ -51,6 +53,7 @@ export function createDraftProject(input: DraftInput): ProjectDoc {
       title: input.title,
       events: input.events,
       captions: input.captions,
+      calendarLayout: input.calendarLayout ?? DEFAULT_CALENDAR_LAYOUT,
     });
   } else if (input.template === 'krasochno') {
     pages = buildKrasochnoPages({
@@ -111,6 +114,7 @@ export function createDraftProject(input: DraftInput): ProjectDoc {
       firstMonth: input.firstMonth,
       weekStartsOn: input.weekStartsOn,
       highlightToday: true,
+      layout: input.calendarLayout ?? DEFAULT_CALENDAR_LAYOUT,
     },
     printProfileId: input.profile.id,
     photos: input.photos ?? [],

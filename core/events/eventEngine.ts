@@ -57,7 +57,7 @@ export interface EventDuplicatePair {
   person: string;
 }
 
-/** Layout hints for `eventsToLabels` (see core/events/eventLayout.ts). */
+/** Layout hints for `eventsToLabels`. */
 export interface LabelLayoutHint {
   gapMm?: number;
   lineHeightMm?: number;

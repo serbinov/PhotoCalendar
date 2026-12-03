@@ -157,6 +157,14 @@ body {
   border-color: var(--primary);
   color: var(--primary-contrast);
   box-shadow: 0 1px 2px color-mix(in srgb, var(--primary) 18%, transparent);
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.pcs-btn--primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 28%, transparent);
 }
 
 .pcs-btn--primary:hover {
@@ -203,13 +211,15 @@ body {
 
 .pcs-card--interactive {
   transition:
+    transform 180ms ease,
     box-shadow 180ms ease,
     border-color 180ms ease;
 }
 
 .pcs-card--interactive:hover {
+  transform: translateY(-2px);
   border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-lift);
 }
 
 .pcs-input {

@@ -1,4 +1,5 @@
-﻿import type { PrintFamily } from '@/types/print';
+import type { PrintFamily } from '@/types/print';
+import type { StyleId } from '@/core/templates/styles';
 
 export interface LibraryPhoto {
   id: string;
@@ -53,11 +54,6 @@ export const PHOTO_LIBRARY = {
     src: '/photos/field-flowers.webp',
     alt: 'Красные тюльпаны на фоне синего неба',
   },
-  poppyField: {
-    id: 'poppy-field',
-    src: '/photos/spring-branch.webp',
-    alt: 'Девушка с зонтом на поле оранжевых маков',
-  },
   cityStreet: {
     id: 'city-street',
     src: '/photos/city-street.webp',
@@ -98,7 +94,6 @@ const ORDER: PhotoKey[] = [
   'beachSunset',
   'winter',
   'tulips',
-  'poppyField',
   'cityStreet',
   'campfire',
   'coffee',
@@ -123,7 +118,7 @@ export function photoForProfile(family: PrintFamily, index: number): LibraryPhot
 }
 
 export interface ThemeCard {
-  key: string;
+  key: StyleId;
   nameKey: string;
   href: string;
   photo: LibraryPhoto;

@@ -5,6 +5,8 @@ import { ArrowRight, Camera, Printer, ShieldCheck, Sparkles } from 'lucide-react
 import { useT } from '@/components/ui/I18nProvider';
 import { AssetImage } from '@/components/marketing/AssetImage';
 import { PhotoCalendarMockup } from '@/components/marketing/PhotoCalendarMockup';
+import { ThemeCalendarPreview } from '@/components/marketing/ThemeCalendarPreview';
+import { findStyle } from '@/core/templates/styles';
 import { PHOTO_LIBRARY, THEME_CARDS } from '@/lib/photoLibrary';
 
 const FEATURES = [
@@ -20,7 +22,7 @@ const STEPS = [
 ] as const;
 
 export function LandingPage() {
-  const { t } = useT();
+  const { t, locale } = useT();
   return (
     <div className="mx-auto w-full max-w-6xl px-4">
       {/* Hero */}
@@ -92,32 +94,41 @@ export function LandingPage() {
 
         {THEME_CARDS.length > 0 ? (
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {THEME_CARDS.map((theme) => (
-              <Link
-                key={theme.key}
-                href={theme.href}
-                prefetch={false}
-                className="pcs-card pcs-card--interactive group overflow-hidden p-0"
-              >
-                <div className="relative aspect-[4/5] overflow-hidden">
-                  <AssetImage
-                    src={theme.photo.src}
-                    alt={theme.photo.alt}
-                    className="h-full w-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
-                  <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-bold text-[#1e1e24]">
-                    2027
-                  </span>
-                  <div className="absolute inset-x-3 bottom-3 flex items-center justify-between text-white">
-                    <span className="text-sm font-bold drop-shadow">{t(theme.nameKey)}</span>
-                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/20 backdrop-blur transition group-hover:translate-x-0.5 group-hover:bg-white/30">
+            {THEME_CARDS.map((theme) => {
+              const palette = findStyle(theme.key).palette;
+              return (
+                <Link
+                  key={theme.key}
+                  href={theme.href}
+                  prefetch={false}
+                  className="pcs-card pcs-card--interactive group flex flex-col overflow-hidden p-0"
+                >
+                  <div className="relative aspect-[4/5] overflow-hidden" aria-hidden="true">
+                    <ThemeCalendarPreview
+                      styleId={theme.key}
+                      photo={theme.photo}
+                      month={4}
+                      year={2027}
+                      locale={locale}
+                    />
+                  </div>
+                  <div
+                    className="flex items-center justify-between gap-2 border-t px-3 py-2.5"
+                    style={{ background: palette.bg, borderColor: palette.line }}
+                  >
+                    <span className="text-sm font-bold" style={{ color: palette.ink }}>
+                      {t(theme.nameKey)}
+                    </span>
+                    <span
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-full transition group-hover:translate-x-0.5"
+                      style={{ background: palette.accent, color: palette.onAccent }}
+                    >
                       <ArrowRight size={14} />
                     </span>
                   </div>
-                </div>
-              </Link>
-            ))}
+                </Link>
+              );
+            })}
           </div>
         ) : null}
 

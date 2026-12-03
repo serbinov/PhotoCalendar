@@ -9,6 +9,8 @@ import {
   Check,
   FileDown,
   Loader2,
+  Maximize2,
+  Minimize2,
   MoveHorizontal,
   Plus,
   Shrink,
@@ -17,9 +19,15 @@ import {
   Upload,
 } from 'lucide-react';
 import type { ObjNode, Page, PhotoNode, PhotoRef, ProjectDoc } from '@/types';
+import type { CalendarLayout } from '@/types/calendar';
 import type { PrintFamily, PrintProfile } from '@/types/print';
 import { useT } from '@/components/ui/I18nProvider';
-import { CALENDAR_STYLES, findStyle, type StyleDef } from '@/core/templates/styles';
+import {
+  CALENDAR_STYLES,
+  findStyle,
+  styleCalendarLayout,
+  type StyleDef,
+} from '@/core/templates/styles';
 import { PRINT_PROFILES, getProfile } from '@/core/print/printProfiles';
 import { formatLabel } from '@/core/print/formats';
 import { componentSize } from '@/core/print/printGeometry';
@@ -34,9 +42,12 @@ import { computeCrop } from '@/core/layout/cropEngine';
 import { monthNameCapitalized } from '@/lib/dateFormat';
 import { loadPhotoImage } from '@/lib/photoImages';
 import { flags } from '@/lib/flags';
-import { cn, uid } from '@/lib/utils';
+import { cn, clamp, uid } from '@/lib/utils';
 import { ScaleMockup } from './ScaleMockup';
 import { PageThumb } from './PageThumb';
+import { CalendarDragOverlay } from './CalendarDragOverlay';
+import { PageRuler } from './PageRuler';
+import { BadgeDragOverlay } from './BadgeDragOverlay';
 
 const DRAFT_KEY = 'pcs.activeProject';
 
@@ -74,14 +85,24 @@ const TYPES: TypeDef[] = [
 
 const STEPS = [
   { n: 1, key: 'create.stepTypeSize' },
-  { n: 2, key: 'create.stepStyle' },
-  { n: 3, key: 'create.stepPhotos' },
-  { n: 4, key: 'create.stepPreview' },
+  { n: 2, key: 'create.stepPhotos' },
+  { n: 3, key: 'create.stepPreview' },
 ] as const;
 
 const PREVIEW_STYLE = 'warm';
 
 const DEFAULT_PROFILE = 'flip-a4-portrait-wall';
+
+const CALENDAR_FONTS = [
+  { value: 'Nunito, Segoe UI, Arial, sans-serif', label: 'Nunito' },
+  { value: "Georgia, 'Times New Roman', serif", label: 'Georgia' },
+  { value: "'Times New Roman', Times, serif", label: 'Times New Roman' },
+  { value: 'Arial, Helvetica, sans-serif', label: 'Arial' },
+  { value: 'Verdana, Geneva, sans-serif', label: 'Verdana' },
+  { value: 'Tahoma, Geneva, sans-serif', label: 'Tahoma' },
+  { value: "'Trebuchet MS', Helvetica, sans-serif", label: 'Trebuchet MS' },
+  { value: "'Courier New', monospace", label: 'Courier New' },
+] as const;
 
 interface BirthdayDraft {
   id: string;
@@ -112,7 +133,8 @@ const slotKeyForMonth = (month: number): string => `month-${month}`;
 function slotKeysFor(profile: PrintProfile | null): string[] {
   if (!profile) return [];
   const poster = profile.components.some((component) => component.kind === 'poster');
-  const cover = profile.block.hasCover && !poster ? ['cover'] : [];
+  const hasCoverPage = profile.components.some((component) => component.kind === 'cover');
+  const cover = hasCoverPage && !poster ? ['cover'] : [];
   return [...cover, ...MONTH_KEYS];
 }
 
@@ -457,14 +479,14 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const initialStyle = searchParams?.get('style') ?? '';
   const initialHasStyle = CALENDAR_STYLES.some((style) => style.id === initialStyle);
 
-  const [step, setStep] = useState<number>(initialProject ? 3 : initialHasStyle ? 2 : 1);
+  const [step, setStep] = useState<number>(initialProject ? 2 : initialHasStyle ? 2 : 1);
   const [typeId, setTypeId] = useState<TypeId | null>(
     initialProject?.meta.productFamily ?? (initialHasStyle ? 'flip' : null),
   );
   const [profileId, setProfileId] = useState<string | null>(
     initialProject?.printProfileId ?? (initialHasStyle ? DEFAULT_PROFILE : null),
   );
-  const [styleId, setStyleId] = useState<string>(initialHasStyle ? initialStyle : '');
+  const [styleId, setStyleId] = useState<string>(initialHasStyle ? initialStyle : PREVIEW_STYLE);
   const [photos, setPhotos] = useState<PhotoRef[]>([]);
   const [photoSource, setPhotoSource] = useState<'demo' | 'own'>('demo');
   const [title, setTitle] = useState(initialProject?.meta.title ?? '');
@@ -474,9 +496,15 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const [draftId] = useState(() => uid('project'));
   const [banner, setBanner] = useState<string | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
+  const [expandedSlot, setExpandedSlot] = useState<string | null>(null);
+  const [selectedElement, setSelectedElement] = useState<'calendar' | 'badge' | null>(null);
   const [demoLoaded, setDemoLoaded] = useState(false);
   const [focusById, setFocusById] = useState<Record<string, FocusPoint>>({});
   const [year, setYear] = useState(initialProject?.calendar.year ?? 2027);
+  const [calendarLayout, setCalendarLayout] = useState<CalendarLayout>(
+    initialProject?.calendar.layout ??
+      styleCalendarLayout(initialHasStyle ? initialStyle : PREVIEW_STYLE),
+  );
   const [slotState, setSlotState] = useState<SlotStateMap>({});
   const [loadedDoc, setLoadedDoc] = useState<ProjectDoc | null>(initialProject);
 
@@ -485,6 +513,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const demoImportStarted = useRef(false);
   const ownChosenRef = useRef(false);
   const profileIdRef = useRef<string | null>(profileId);
+  const appearanceRef = useRef<HTMLDetailsElement>(null);
+  const badgePanelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     profileIdRef.current = profileId;
@@ -569,6 +599,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       styleId,
       events: draftEvents,
       captions: draftCaptions,
+      calendarLayout,
     });
     return applySlotCrops({ ...base, id: draftId }, slotState, photos, focusById);
   }, [
@@ -584,13 +615,17 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     year,
     slotState,
     focusById,
+    calendarLayout,
   ]);
 
   const doc = loadedDoc ?? generatedDoc;
 
   const pageIndexForSlot = (key: string): number => {
     if (!doc) return -1;
-    if (key === 'cover') return doc.pages.findIndex((page) => page.role === 'cover');
+    if (key === 'cover') {
+      const cover = doc.pages.findIndex((page) => page.role === 'cover');
+      return cover >= 0 ? cover : doc.pages.length > 0 ? 0 : -1;
+    }
     const month = Number(key.replace('month-', ''));
     const index = doc.pages.findIndex(
       (page) => (page.role === 'month' || page.role === 'ribbon') && page.month === month,
@@ -620,7 +655,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   ): { x: number; y: number; w: number; h: number } | undefined => {
     const node = photoNodeForSlot(key);
     const mode = slotState[key]?.mode ?? 'auto';
-    if (!node || !photos.length) return undefined;
+    if (!node || !node.visible || !photos.length) return undefined;
     if (mode !== 'auto') return { x: 0, y: 0, w: 1, h: 1 };
     const photo = photos.find((item) => item.id === node.photoId);
     if (!photo) return undefined;
@@ -637,7 +672,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const slotPhotoBox = (key: string) => {
     const page = pageForSlot(key);
     const node = photoNodeForSlot(key);
-    if (!page || !node || !profile) return null;
+    if (!page || !node || !node.visible || !profile) return null;
     const size = page.role === 'ribbon' ? componentSize(profile, 'ribbon') : profile.pageTrimMm;
     return {
       left: (node.transform.x / size.w) * 100,
@@ -647,50 +682,45 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     };
   };
 
-  const styleDocs = useMemo(() => {
-    if (!profileId || step !== 2) return [];
-    const previewProfile = getProfile(profileId);
-    return CALENDAR_STYLES.map((item, index) => {
-      const previewSlots = photos.length
-        ? {
-            cover: photos[index % photos.length],
-            months: MONTH_KEYS.map((_, month) => photos[(index + month) % photos.length]),
-          }
-        : slotPhotos;
-      const built: ProjectDoc = {
-        ...createDraftProject({
-          profile: previewProfile,
-          year,
-          firstMonth: 0,
-          weekStartsOn: 1,
-          locale,
-          auto: false,
-          photos,
-          slotPhotos: previewSlots,
-          title: title.trim() || undefined,
-          styleId: item.id,
-          events: draftEvents,
-          captions: draftCaptions,
-        }),
-        id: `preview-${draftId}-${item.id}`,
-      };
-      const monthIndex = built.pages.findIndex(
-        (page) => page.role === 'month' || page.role === 'ribbon' || page.role === 'poster',
-      );
-      return { style: item, doc: built, pageIndex: monthIndex < 0 ? 0 : monthIndex };
-    });
-  }, [
-    profileId,
-    locale,
-    photos,
-    slotPhotos,
-    title,
-    draftId,
-    draftEvents,
-    draftCaptions,
-    step,
-    year,
-  ]);
+  const calendarRectForSlot = (key: string) => {
+    const page = pageForSlot(key);
+    if (!page || !profile) return null;
+    const month = Number(key.replace('month-', ''));
+    const node =
+      page.role === 'poster'
+        ? page.objects.find((object) => object.kind === 'calendar' && object.month === month)
+        : page.role === 'month' || page.role === 'ribbon'
+          ? page.objects.find((object) => object.kind === 'calendar')
+          : undefined;
+    if (!node || node.kind !== 'calendar' || !node.visible) return null;
+    const size = page.role === 'ribbon' ? componentSize(profile, 'ribbon') : profile.pageTrimMm;
+    const left = clamp(node.transform.x / size.w, 0, 1);
+    const top = clamp(node.transform.y / size.h, 0, 1);
+    const right = clamp((node.transform.x + node.transform.w) / size.w, 0, 1);
+    const bottom = clamp((node.transform.y + node.transform.h) / size.h, 0, 1);
+    return { x: left, y: top, w: Math.max(0, right - left), h: Math.max(0, bottom - top) };
+  };
+
+  const pageRulerSizeForSlot = (key: string) => {
+    const page = pageForSlot(key);
+    if (!profile) return null;
+    return page?.role === 'ribbon' ? componentSize(profile, 'ribbon') : profile.pageTrimMm;
+  };
+
+  const badgeRectForSlot = (key: string) => {
+    const page = pageForSlot(key);
+    if (!page || !profile || page.role !== 'month') return null;
+    const node = page.objects.find(
+      (object) => object.kind === 'decor' && object.name === 'month-badge-fill',
+    );
+    if (!node || node.kind !== 'decor' || !node.visible) return null;
+    const size = profile.pageTrimMm;
+    const left = clamp(node.transform.x / size.w, 0, 1);
+    const top = clamp(node.transform.y / size.h, 0, 1);
+    const right = clamp((node.transform.x + node.transform.w) / size.w, 0, 1);
+    const bottom = clamp((node.transform.y + node.transform.h) / size.h, 0, 1);
+    return { x: left, y: top, w: Math.max(0, right - left), h: Math.max(0, bottom - top) };
+  };
 
   const productPreviews = useMemo(() => {
     const result: Partial<Record<TypeId, { doc: ProjectDoc; pageIndex: number }>> = {};
@@ -711,6 +741,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         photos,
         slotPhotos: previewSlots,
         styleId: PREVIEW_STYLE,
+        calendarLayout,
       });
       const index = built.pages.findIndex(
         (page) => page.role === 'cover' || page.role === 'poster',
@@ -718,7 +749,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       result[type.id] = { doc: built, pageIndex: index < 0 ? 0 : index };
     }
     return result;
-  }, [photos, year, locale]);
+  }, [photos, year, locale, calendarLayout]);
 
   const sizePreviewTypeId = typeId ?? TYPES[0]?.id ?? 'flip';
   const sizePreviews = useMemo(() => {
@@ -739,13 +770,14 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         photos,
         slotPhotos: previewSlots,
         styleId: PREVIEW_STYLE,
+        calendarLayout,
       });
       const index = built.pages.findIndex(
         (page) => page.role === 'month' || page.role === 'cover' || page.role === 'poster',
       );
       return { profile: item, doc: built, pageIndex: index < 0 ? 0 : index };
     });
-  }, [sizePreviewTypeId, photos, year, locale]);
+  }, [sizePreviewTypeId, photos, year, locale, calendarLayout]);
 
   useEffect(() => {
     if (photoSource === 'own' || demoImportStarted.current) return;
@@ -764,7 +796,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   }, [photoSource]);
 
   useEffect(() => {
-    if (step !== 4 || !doc) return;
+    if (step !== 3 || !doc) return;
     try {
       localStorage.setItem(`${DRAFT_KEY}.${doc.id}`, JSON.stringify(doc));
     } catch {
@@ -785,7 +817,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     const nextProfileId = nextProfiles[0]?.id ?? null;
     setTypeId(next);
     setProfileId(nextProfileId);
-    setStyleId('');
+    setStyleId((current) => current || PREVIEW_STYLE);
     setBanner(null);
     assignDemoSlots(nextProfileId, photos);
   };
@@ -796,6 +828,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
 
   const chooseStyle = (next: StyleDef) => {
     setStyleId(next.id);
+    setCalendarLayout(styleCalendarLayout(next.id));
+    setSelectedElement(null);
   };
 
   const openUpload = (target: string | 'all') => {
@@ -870,6 +904,23 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     });
   };
 
+  const updateCalendarLayout = (patch: Partial<CalendarLayout>) => {
+    setCalendarLayout((current) => ({ ...current, ...patch }));
+  };
+
+  const selectElement = (element: 'calendar' | 'badge') => {
+    setSelectedElement(element);
+    if (!appearanceRef.current) return;
+    appearanceRef.current.open = true;
+    requestAnimationFrame(() => {
+      const target =
+        element === 'badge'
+          ? badgePanelRef.current
+          : appearanceRef.current?.querySelector('summary');
+      target?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+  };
+
   const addBirthday = () => {
     setBirthdays((current) => [...current, { id: uid('bday'), person: '', month: 0, day: 1 }]);
   };
@@ -903,7 +954,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setLoadedDoc(null);
     setTypeId(null);
     setProfileId(null);
-    setStyleId('');
+    setStyleId(PREVIEW_STYLE);
+    setCalendarLayout(styleCalendarLayout(PREVIEW_STYLE));
     setTitle('');
     setBanner(null);
     setFocusById({});
@@ -951,13 +1003,13 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const goTo = (target: number) => {
     if (!canVisit(target)) return;
     if (target < 3) setLoadedDoc(null);
-    if (target === 4) setPageIndex(0);
+    if (target === 3) setPageIndex(0);
     setStep(target);
   };
   const nextFromPhotos = () => {
     saveDraft();
     setPageIndex(0);
-    setStep(4);
+    setStep(3);
   };
 
   const totalPages = doc?.pages.length ?? 0;
@@ -1133,72 +1185,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       ) : null}
 
       {step === 2 ? (
-        <section aria-labelledby="create-style">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 id="create-style" className="pcs-display text-2xl">
-                {t('create.styleTitle')}
-              </h2>
-              <p className="mt-1 text-sm text-[var(--muted)]">{t('create.styleSubtitle')}</p>
-            </div>
-            <button
-              type="button"
-              className="pcs-btn pcs-btn--primary"
-              onClick={() => goTo(3)}
-              disabled={!style}
-            >
-              {t('create.next')} <ArrowRight size={15} />
-            </button>
-          </div>
-
-          <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {styleDocs.map(({ style: item, doc: previewDoc, pageIndex: previewIndex }) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => chooseStyle(item)}
-                aria-pressed={styleId === item.id}
-                className={cn(
-                  'group text-left',
-                  styleId === item.id && 'rounded-2xl outline outline-2 outline-[var(--primary)]',
-                )}
-              >
-                <div className="mx-auto w-full max-w-[240px] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-2)] transition-shadow group-hover:shadow-md">
-                  <PageThumb
-                    doc={previewDoc}
-                    pageIndex={previewIndex}
-                    widthPx={280}
-                    className="rounded-none"
-                  />
-                </div>
-                <span className="mt-2 flex items-center gap-1.5 text-sm font-bold">
-                  <span aria-hidden>{item.emoji}</span>
-                  {t(item.nameKey)}
-                </span>
-                <span className="mt-0.5 block text-xs leading-snug text-[var(--muted)]">
-                  {t(item.blurbKey)}
-                </span>
-              </button>
-            ))}
-          </div>
-
-          <div className="mt-6 flex flex-wrap items-center gap-2">
-            <button type="button" className="pcs-btn" onClick={() => setStep(1)}>
-              <ArrowLeft size={15} /> {t('create.back')}
-            </button>
-            <button
-              type="button"
-              className="pcs-btn pcs-btn--primary ml-auto"
-              onClick={() => goTo(3)}
-              disabled={!style}
-            >
-              {t('create.next')} <ArrowRight size={15} />
-            </button>
-          </div>
-        </section>
-      ) : null}
-
-      {step === 3 ? (
         <section aria-labelledby="create-photos">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
@@ -1210,7 +1196,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" className="pcs-btn" onClick={() => setStep(2)} disabled={busy}>
+              <button type="button" className="pcs-btn" onClick={() => setStep(1)} disabled={busy}>
                 <ArrowLeft size={15} /> {t('create.back')}
               </button>
               <button
@@ -1223,6 +1209,27 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                 {t('create.next')} <ArrowRight size={15} />
               </button>
             </div>
+          </div>
+
+          <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+            <span className="pcs-label">{t('create.stepStyle')}</span>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {CALENDAR_STYLES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => chooseStyle(item)}
+                  aria-pressed={styleId === item.id}
+                  className={cn('pcs-btn text-xs', styleId === item.id && 'pcs-btn--primary')}
+                >
+                  <span aria-hidden>{item.emoji}</span>
+                  {t(item.nameKey)}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-xs leading-snug text-[var(--muted)]">
+              {t('create.styleSubtitle')}
+            </p>
           </div>
 
           <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_290px]">
@@ -1280,38 +1287,94 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                 const previewIndex = pageIndexForSlot(key);
                 const cropRect = slotCropRect(key);
                 const photoBox = slotPhotoBox(key);
+                const calendarRect = calendarRectForSlot(key);
+                const badgeRect = badgeRectForSlot(key);
+                const rulerSize = pageRulerSizeForSlot(key);
                 const node = photoNodeForSlot(key);
                 const hitPhoto = node ? photos.find((item) => item.id === node.photoId) : undefined;
                 const mode = slot?.mode ?? 'auto';
+                const isExpanded = expandedSlot === key;
                 return (
                   <div
                     key={key}
-                    className="grid items-start gap-3 lg:grid-cols-[200px_minmax(0,1fr)]"
+                    className={cn(
+                      'grid items-start gap-3',
+                      isExpanded ? 'grid-cols-1' : 'lg:grid-cols-[200px_minmax(0,1fr)]',
+                    )}
                   >
-                    <div className="pcs-card flex flex-col items-center justify-start gap-2 p-3">
-                      <SlotPhoto
-                        photo={photo}
-                        mode={mode}
-                        focus={photo ? focusById[photo.id] : undefined}
-                        cropRect={cropRect}
-                        onFocus={(focus) => {
-                          if (photo) setFocusById((current) => ({ ...current, [photo.id]: focus }));
-                        }}
-                        emptyLabel={t('create.noPhoto')}
-                      />
-                      <span className="text-sm font-bold">{label}</span>
-                      <span className="text-[11px] text-[var(--muted)]">{modeLabel(mode)}</span>
-                    </div>
+                    {!isExpanded ? (
+                      <div className="pcs-card flex flex-col items-center justify-start gap-2 p-3">
+                        <SlotPhoto
+                          photo={photo}
+                          mode={mode}
+                          focus={photo ? focusById[photo.id] : undefined}
+                          cropRect={cropRect}
+                          onFocus={(focus) => {
+                            if (photo)
+                              setFocusById((current) => ({ ...current, [photo.id]: focus }));
+                          }}
+                          emptyLabel={t('create.noPhoto')}
+                        />
+                        <span className="text-sm font-bold">{label}</span>
+                        <span className="text-[11px] text-[var(--muted)]">{modeLabel(mode)}</span>
+                      </div>
+                    ) : null}
 
-                    <div className="pcs-card flex flex-col items-center gap-3 p-3">
+                    <div className={cn('flex flex-col items-center gap-3', isExpanded && 'w-full')}>
                       {doc && previewIndex >= 0 ? (
-                        <div className="relative w-full max-w-[320px]">
-                          <PageThumb doc={doc} pageIndex={previewIndex} widthPx={420} />
+                        <div
+                          className={cn(
+                            'relative w-full touch-manipulation select-none overflow-hidden',
+                            isExpanded ? 'max-w-[900px]' : 'max-w-[600px]',
+                          )}
+                          onClick={() => setSelectedElement(null)}
+                        >
+                          <PageThumb
+                            doc={doc}
+                            pageIndex={previewIndex}
+                            widthPx={isExpanded ? 1100 : 800}
+                          />
+                          {rulerSize ? (
+                            <PageRuler widthMm={rulerSize.w} heightMm={rulerSize.h} />
+                          ) : null}
+                          {previewIndex >= 0 ? (
+                            <button
+                              type="button"
+                              aria-label={isExpanded ? t('common.zoomOut') : t('common.zoomIn')}
+                              onClick={() =>
+                                setExpandedSlot((current) => (current === key ? null : key))
+                              }
+                              className="absolute right-1 top-1 z-30 inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--surface)]/90 text-[var(--text)] shadow-sm ring-1 ring-[var(--border)] transition hover:bg-[var(--surface)]"
+                            >
+                              {isExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+                            </button>
+                          ) : null}
+                          {calendarRect && !calendarLayout.fullPage ? (
+                            <CalendarDragOverlay
+                              rect={calendarRect}
+                              layout={calendarLayout}
+                              onChange={setCalendarLayout}
+                              onSelect={() => selectElement('calendar')}
+                              active={selectedElement === 'calendar'}
+                              moveLabel={t('create.calendarMove')}
+                              resizeLabel={t('create.calendarResize')}
+                            />
+                          ) : null}
+                          {badgeRect ? (
+                            <BadgeDragOverlay
+                              rect={badgeRect}
+                              layout={calendarLayout}
+                              onChange={setCalendarLayout}
+                              onSelect={() => selectElement('badge')}
+                              active={selectedElement === 'badge'}
+                              label={t('create.calendarMoveBadge')}
+                            />
+                          ) : null}
                           {photoBox && hitPhoto ? (
                             <button
                               type="button"
                               aria-label={t('create.slotCropHint')}
-                              className="absolute cursor-crosshair rounded-sm border border-transparent transition-colors hover:border-[var(--primary)] hover:bg-[var(--primary)]/5"
+                              className="absolute touch-manipulation cursor-crosshair rounded-sm border border-transparent transition-colors hover:border-[var(--primary)] hover:bg-[var(--primary)]/5"
                               style={photoBox}
                               onClick={(event) => {
                                 const rect = event.currentTarget.getBoundingClientRect();
@@ -1372,8 +1435,475 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                 );
               })}
             </div>
-            <aside className="h-fit space-y-3 lg:sticky lg:top-20">
+            <aside className="h-fit space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
               <div className="pcs-card space-y-4 p-3">
+                <details
+                  ref={appearanceRef}
+                  open
+                  className={cn(
+                    'rounded-lg border border-[var(--border)] p-2',
+                    selectedElement === 'calendar' && 'ring-2 ring-[var(--primary)]/35',
+                  )}
+                >
+                  <summary className="cursor-pointer text-sm font-bold">
+                    {t('create.calendarAppearance')}
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    {selectedElement ? (
+                      <p className="rounded-md bg-[var(--surface-2)] px-2 py-1 text-[11px] font-bold text-[var(--primary)]">
+                        {selectedElement === 'calendar'
+                          ? t('create.calendarProperties')
+                          : t('create.badgeProperties')}
+                      </p>
+                    ) : null}
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={calendarLayout.photoUnderCalendar ?? false}
+                        onChange={(event) =>
+                          updateCalendarLayout({ photoUnderCalendar: event.target.checked })
+                        }
+                        className="accent-[var(--primary)]"
+                      />
+                      {t('create.calendarPhotoUnder')}
+                    </label>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={calendarLayout.backgroundVisible ?? true}
+                        onChange={(event) =>
+                          updateCalendarLayout({
+                            backgroundVisible: event.target.checked,
+                            backgroundColor:
+                              calendarLayout.backgroundColor ?? style?.palette.bg ?? '#fff6ec',
+                          })
+                        }
+                        className="accent-[var(--primary)]"
+                      />
+                      {t('create.calendarBackground')}
+                    </label>
+                    <label className="flex items-center justify-between gap-2 text-sm">
+                      <span>{t('create.calendarBackgroundColor')}</span>
+                      <input
+                        type="color"
+                        value={calendarLayout.backgroundColor ?? style?.palette.bg ?? '#fff6ec'}
+                        onChange={(event) =>
+                          updateCalendarLayout({
+                            backgroundColor: event.target.value,
+                            backgroundVisible: true,
+                          })
+                        }
+                        className="h-8 w-10 cursor-pointer rounded border border-[var(--border)] bg-transparent p-0.5"
+                      />
+                    </label>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={calendarLayout.outlineEvents ?? false}
+                        onChange={(event) =>
+                          updateCalendarLayout({ outlineEvents: event.target.checked })
+                        }
+                        className="accent-[var(--primary)]"
+                      />
+                      {t('create.calendarOutlineEvents')}
+                    </label>
+                    <label className="flex items-center justify-between gap-2 text-sm">
+                      <span>{t('create.calendarTextColor')}</span>
+                      <input
+                        type="color"
+                        value={calendarLayout.textColor ?? style?.palette.ink ?? '#1f2430'}
+                        onChange={(event) =>
+                          updateCalendarLayout({ textColor: event.target.value })
+                        }
+                        className="h-8 w-10 cursor-pointer rounded border border-[var(--border)] bg-transparent p-0.5"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between gap-2 text-sm">
+                      <span>{t('create.calendarWeekendColor')}</span>
+                      <input
+                        type="color"
+                        value={calendarLayout.weekendColor ?? style?.palette.accent2 ?? '#e11d48'}
+                        onChange={(event) =>
+                          updateCalendarLayout({ weekendColor: event.target.value })
+                        }
+                        className="h-8 w-10 cursor-pointer rounded border border-[var(--border)] bg-transparent p-0.5"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between gap-2 text-sm">
+                      <span>{t('create.calendarEventColor')}</span>
+                      <input
+                        type="color"
+                        value={calendarLayout.eventColor ?? style?.palette.accent2 ?? '#e11d48'}
+                        onChange={(event) =>
+                          updateCalendarLayout({ eventColor: event.target.value })
+                        }
+                        className="h-8 w-10 cursor-pointer rounded border border-[var(--border)] bg-transparent p-0.5"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between gap-2 text-sm">
+                      <span>{t('create.calendarGridColor')}</span>
+                      <input
+                        type="color"
+                        value={calendarLayout.gridLineColor ?? style?.palette.line ?? '#e5e7eb'}
+                        onChange={(event) =>
+                          updateCalendarLayout({ gridLineColor: event.target.value })
+                        }
+                        className="h-8 w-10 cursor-pointer rounded border border-[var(--border)] bg-transparent p-0.5"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="pcs-label">
+                        <span className="flex items-center justify-between gap-2">
+                          <span>{t('create.calendarFontSize')}</span>
+                          <span className="tabular-nums">
+                            {Math.round((calendarLayout.fontScale ?? 1) * 100)}%
+                          </span>
+                        </span>
+                      </span>
+                      <input
+                        type="range"
+                        min={40}
+                        max={500}
+                        step={5}
+                        value={Math.round((calendarLayout.fontScale ?? 1) * 100)}
+                        onChange={(event) =>
+                          updateCalendarLayout({ fontScale: Number(event.target.value) / 100 })
+                        }
+                        className="mt-1 w-full accent-[var(--primary)]"
+                      />
+                    </label>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={calendarLayout.fontBold ?? false}
+                          onChange={(event) =>
+                            updateCalendarLayout({ fontBold: event.target.checked })
+                          }
+                          className="accent-[var(--primary)]"
+                        />
+                        {t('create.calendarBold')}
+                      </label>
+                      <label className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={calendarLayout.fontItalic ?? false}
+                          onChange={(event) =>
+                            updateCalendarLayout({ fontItalic: event.target.checked })
+                          }
+                          className="accent-[var(--primary)]"
+                        />
+                        {t('create.calendarItalic')}
+                      </label>
+                    </div>
+                    <label className="block">
+                      <span className="pcs-label">{t('create.calendarFont')}</span>
+                      <select
+                        className="pcs-input mt-1"
+                        value={calendarLayout.fontFamily ?? CALENDAR_FONTS[0].value}
+                        onChange={(event) =>
+                          updateCalendarLayout({ fontFamily: event.target.value })
+                        }
+                      >
+                        {CALENDAR_FONTS.map((font) => (
+                          <option key={font.value} value={font.value}>
+                            {font.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block">
+                      <span className="pcs-label">{t('create.calendarLayer')}</span>
+                      <select
+                        className="pcs-input mt-1"
+                        value={calendarLayout.layerOrder ?? 'calendar-front'}
+                        onChange={(event) =>
+                          updateCalendarLayout({
+                            layerOrder: event.target.value as CalendarLayout['layerOrder'],
+                          })
+                        }
+                      >
+                        <option value="calendar-front">{t('create.calendarLayerCalendar')}</option>
+                        <option value="photo-front">{t('create.calendarLayerPhoto')}</option>
+                      </select>
+                    </label>
+                    <label className="block">
+                      <span className="pcs-label">
+                        <span className="flex items-center justify-between gap-2">
+                          <span>{t('create.calendarRowGap')}</span>
+                          <span className="tabular-nums">
+                            {calendarLayout.rowGapMm ?? 0} {t('common.mm')}
+                          </span>
+                        </span>
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={8}
+                        step={0.5}
+                        value={calendarLayout.rowGapMm ?? 0}
+                        onChange={(event) =>
+                          updateCalendarLayout({ rowGapMm: Number(event.target.value) })
+                        }
+                        className="mt-1 w-full accent-[var(--primary)]"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="pcs-label">
+                        <span className="flex items-center justify-between gap-2">
+                          <span>{t('create.calendarColumnGap')}</span>
+                          <span className="tabular-nums">
+                            {calendarLayout.columnGapMm ?? 0} {t('common.mm')}
+                          </span>
+                        </span>
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={8}
+                        step={0.5}
+                        value={calendarLayout.columnGapMm ?? 0}
+                        onChange={(event) =>
+                          updateCalendarLayout({ columnGapMm: Number(event.target.value) })
+                        }
+                        className="mt-1 w-full accent-[var(--primary)]"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="pcs-label">{t('create.calendarEmoji')}</span>
+                      <input
+                        className="pcs-input mt-1"
+                        value={calendarLayout.emoji ?? ''}
+                        maxLength={4}
+                        placeholder="🎂"
+                        onChange={(event) => updateCalendarLayout({ emoji: event.target.value })}
+                      />
+                    </label>
+                    <div
+                      ref={badgePanelRef}
+                      className={cn(
+                        'border-t border-[var(--border)] pt-3',
+                        selectedElement === 'badge' &&
+                          '-mx-1 rounded-lg bg-[var(--surface-2)]/60 px-1 ring-2 ring-[var(--primary)]/35',
+                      )}
+                    >
+                      <span className="pcs-label">{t('create.calendarBadge')}</span>
+                      <div className="mt-2 space-y-3">
+                        <p className="text-[11px] leading-snug text-[var(--muted)]">
+                          {t('create.calendarBadgeHint')}
+                        </p>
+                        <label className="block">
+                          <span className="pcs-label">
+                            <span className="flex items-center justify-between gap-2">
+                              <span>{t('create.calendarBadgeWidth')}</span>
+                              <span className="tabular-nums">
+                                {Math.round((calendarLayout.badgeScaleX ?? 1) * 100)}%
+                              </span>
+                            </span>
+                          </span>
+                          <input
+                            type="range"
+                            min={50}
+                            max={180}
+                            step={5}
+                            value={Math.round((calendarLayout.badgeScaleX ?? 1) * 100)}
+                            onChange={(event) =>
+                              updateCalendarLayout({
+                                badgeScaleX: Number(event.target.value) / 100,
+                              })
+                            }
+                            className="mt-1 w-full accent-[var(--primary)]"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="pcs-label">
+                            <span className="flex items-center justify-between gap-2">
+                              <span>{t('create.calendarBadgeHeight')}</span>
+                              <span className="tabular-nums">
+                                {Math.round((calendarLayout.badgeScaleY ?? 1) * 100)}%
+                              </span>
+                            </span>
+                          </span>
+                          <input
+                            type="range"
+                            min={50}
+                            max={180}
+                            step={5}
+                            value={Math.round((calendarLayout.badgeScaleY ?? 1) * 100)}
+                            onChange={(event) =>
+                              updateCalendarLayout({
+                                badgeScaleY: Number(event.target.value) / 100,
+                              })
+                            }
+                            className="mt-1 w-full accent-[var(--primary)]"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="pcs-label">{t('create.calendarBadgeStyle')}</span>
+                          <select
+                            className="pcs-input mt-1"
+                            value={
+                              calendarLayout.badgeStyle ??
+                              (style?.decor === 'brush'
+                                ? 'brush'
+                                : style?.decor === 'bar'
+                                  ? 'bar'
+                                  : 'pill')
+                            }
+                            onChange={(event) =>
+                              updateCalendarLayout({
+                                badgeStyle: event.target.value as CalendarLayout['badgeStyle'],
+                              })
+                            }
+                          >
+                            <option value="pill">{t('create.calendarBadgePill')}</option>
+                            <option value="bar">{t('create.calendarBadgeBar')}</option>
+                            <option value="brush">{t('create.calendarBadgeBrush')}</option>
+                          </select>
+                        </label>
+                        <label className="flex items-center justify-between gap-2 text-sm">
+                          <span>{t('create.calendarBadgeTextColor')}</span>
+                          <input
+                            type="color"
+                            value={
+                              calendarLayout.badgeTextColor ?? style?.palette.onAccent ?? '#ffffff'
+                            }
+                            onChange={(event) =>
+                              updateCalendarLayout({ badgeTextColor: event.target.value })
+                            }
+                            className="h-8 w-10 cursor-pointer rounded border border-[var(--border)] bg-transparent p-0.5"
+                          />
+                        </label>
+                        <label className="flex items-center justify-between gap-2 text-sm">
+                          <span>{t('create.calendarBadgeColor')}</span>
+                          <input
+                            type="color"
+                            value={calendarLayout.badgeColor ?? style?.palette.accent ?? '#d97742'}
+                            onChange={(event) =>
+                              updateCalendarLayout({ badgeColor: event.target.value })
+                            }
+                            className="h-8 w-10 cursor-pointer rounded border border-[var(--border)] bg-transparent p-0.5"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="pcs-label">
+                            <span className="flex items-center justify-between gap-2">
+                              <span>{t('create.calendarBadgeFontSize')}</span>
+                              <span className="tabular-nums">
+                                {Math.round((calendarLayout.badgeFontScale ?? 1) * 100)}%
+                              </span>
+                            </span>
+                          </span>
+                          <input
+                            type="range"
+                            min={50}
+                            max={200}
+                            step={5}
+                            value={Math.round((calendarLayout.badgeFontScale ?? 1) * 100)}
+                            onChange={(event) =>
+                              updateCalendarLayout({
+                                badgeFontScale: Number(event.target.value) / 100,
+                              })
+                            }
+                            className="mt-1 w-full accent-[var(--primary)]"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="pcs-label">{t('create.calendarBadgeFont')}</span>
+                          <select
+                            className="pcs-input mt-1"
+                            value={
+                              calendarLayout.badgeFontFamily ??
+                              calendarLayout.fontFamily ??
+                              CALENDAR_FONTS[0].value
+                            }
+                            onChange={(event) =>
+                              updateCalendarLayout({ badgeFontFamily: event.target.value })
+                            }
+                          >
+                            {CALENDAR_FONTS.map((font) => (
+                              <option key={font.value} value={font.value}>
+                                {font.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <label className="flex items-center gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={calendarLayout.badgeBold ?? true}
+                              onChange={(event) =>
+                                updateCalendarLayout({ badgeBold: event.target.checked })
+                              }
+                              className="accent-[var(--primary)]"
+                            />
+                            {t('create.calendarBadgeBold')}
+                          </label>
+                          <label className="flex items-center gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={calendarLayout.badgeItalic ?? false}
+                              onChange={(event) =>
+                                updateCalendarLayout({ badgeItalic: event.target.checked })
+                              }
+                              className="accent-[var(--primary)]"
+                            />
+                            {t('create.calendarBadgeItalic')}
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={calendarLayout.showGridLines ?? style?.id === 'classic'}
+                        onChange={(event) =>
+                          updateCalendarLayout({ showGridLines: event.target.checked })
+                        }
+                        className="accent-[var(--primary)]"
+                      />
+                      {t('create.calendarGrid')}
+                    </label>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={calendarLayout.showAdjacentDays ?? false}
+                        onChange={(event) =>
+                          updateCalendarLayout({ showAdjacentDays: event.target.checked })
+                        }
+                        className="accent-[var(--primary)]"
+                      />
+                      {t('create.calendarAdjacent')}
+                    </label>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={calendarLayout.highlightToday ?? false}
+                        onChange={(event) =>
+                          updateCalendarLayout({ highlightToday: event.target.checked })
+                        }
+                        className="accent-[var(--primary)]"
+                      />
+                      {t('create.calendarToday')}
+                    </label>
+                    <label className="block">
+                      <span className="pcs-label">{t('create.calendarAlign')}</span>
+                      <select
+                        className="pcs-input mt-1"
+                        value={calendarLayout.numberAlign ?? 'center'}
+                        onChange={(event) =>
+                          updateCalendarLayout({
+                            numberAlign: event.target.value as CalendarLayout['numberAlign'],
+                          })
+                        }
+                      >
+                        <option value="left">{t('create.calendarAlignLeft')}</option>
+                        <option value="center">{t('create.calendarAlignCenter')}</option>
+                      </select>
+                    </label>
+                  </div>
+                </details>
                 <label className="block">
                   <span className="pcs-label">{t('create.yearLabel')}</span>
                   <select
@@ -1526,7 +2056,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         </section>
       ) : null}
 
-      {step === 4 && doc && currentPage ? (
+      {step === 3 && doc && currentPage ? (
         <section aria-labelledby="create-preview">
           <h2 id="create-preview" className="pcs-display text-2xl">
             {t('create.previewTitle')}
@@ -1574,7 +2104,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
           </div>
 
           <div className="sticky bottom-0 z-10 -mx-4 mt-5 flex flex-wrap items-center gap-2 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
-            <button type="button" className="pcs-btn" onClick={() => setStep(3)}>
+            <button type="button" className="pcs-btn" onClick={() => setStep(2)}>
               <ArrowLeft size={15} /> {t('create.back')}
             </button>
             <button

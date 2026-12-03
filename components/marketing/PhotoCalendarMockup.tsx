@@ -44,7 +44,12 @@ export function PhotoCalendarMockup({
       )}
     >
       <div className={cn('relative overflow-hidden', PHOTO_FLEX[variant])}>
-        <AssetImage src={photo.src} alt={photo.alt} eager={eager} className="h-full w-full object-cover" />
+        <AssetImage
+          src={photo.src}
+          alt={photo.alt}
+          eager={eager}
+          className="h-full w-full object-cover"
+        />
         <div className="absolute inset-x-0 top-0 flex justify-center gap-2 py-1">
           {Array.from({ length: 8 }).map((_, i) => (
             <span key={i} className="h-1 w-1 rounded-full bg-white/85 ring-1 ring-black/10" />
@@ -57,7 +62,9 @@ export function PhotoCalendarMockup({
 
       <div className="flex flex-[5] flex-col bg-white px-2 pb-1.5 pt-1">
         <div className="flex items-baseline justify-between">
-          <span className="text-[9px] font-extrabold uppercase tracking-[0.1em] text-[#1e1e24]">{title}</span>
+          <span className="text-[9px] font-extrabold uppercase tracking-[0.1em] text-[#1e1e24]">
+            {title}
+          </span>
           <span className="text-[7px] font-semibold text-[#8a8794]">{year}</span>
         </div>
         <div className="mt-0.5 grid flex-1 grid-cols-7 gap-y-0 overflow-hidden text-center">

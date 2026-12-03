@@ -34,10 +34,20 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.props.fallback) return this.props.fallback(this.reset);
     const t = (key: string) => translate(DEFAULT_LOCALE, key);
     return (
-      <div role='alert' className='pcs-card' style={{ margin: '2rem auto', maxWidth: 520, padding: '1.5rem' }}>
+      <div
+        role="alert"
+        className="pcs-card"
+        style={{ margin: '2rem auto', maxWidth: 520, padding: '1.5rem' }}
+      >
         <h2 style={{ margin: '0 0 0.5rem', fontSize: '1.1rem' }}>{t('error.title')}</h2>
-        <p style={{ margin: '0 0 1rem', color: 'var(--muted)', fontSize: '0.9rem' }}>{t('error.fallback')}</p>
-        <button type='button' className='pcs-btn pcs-btn--primary' onClick={() => window.location.reload()}>
+        <p style={{ margin: '0 0 1rem', color: 'var(--muted)', fontSize: '0.9rem' }}>
+          {t('error.fallback')}
+        </p>
+        <button
+          type="button"
+          className="pcs-btn pcs-btn--primary"
+          onClick={() => window.location.reload()}
+        >
           {t('error.reload')}
         </button>
       </div>

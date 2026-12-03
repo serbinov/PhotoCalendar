@@ -6,7 +6,7 @@ source: https://github.com/PatrickJS/awesome-cursorrules (rules/playwright-e2e-t
 
 # Playwright E2E — PhotoCalendar Studio
 
-Adapted from awesome-cursorrules Playwright rule. Config: `playwright.config.ts` (`testDir: ./tests/e2e`, baseURL `http://localhost:3100`, Chromium, `webServer: next dev -p 3100`).
+Adapted from awesome-cursorrules Playwright rule. Config: `config/playwright.config.ts` (`testDir: ./tests/e2e`, baseURL `http://localhost:3100`, Chromium, `webServer: next dev -p 3100`).
 
 ## Focus: critical user flows
 

@@ -230,7 +230,9 @@ export function createDb(factory?: IDBFactoryLike) {
         updatedAt: typeof doc.updatedAt === 'string' ? doc.updatedAt : '',
       });
     }
-    return summaries.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
+    return summaries.sort((a, b) =>
+      a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0,
+    );
   }
 
   async function deleteProject(id: string): Promise<void> {

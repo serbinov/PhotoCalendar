@@ -1,5 +1,6 @@
 export type {
   CalendarDay,
+  CalendarLayout,
   CalendarMonth,
   CalendarOptions,
   CalendarSpec,

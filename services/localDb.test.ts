@@ -29,7 +29,10 @@ interface RequestLike {
 }
 
 class MapStore {
-  constructor(readonly rows = new Map<unknown, unknown>(), readonly keyPath: string | null = null) {}
+  constructor(
+    readonly rows = new Map<unknown, unknown>(),
+    readonly keyPath: string | null = null,
+  ) {}
 
   get(key: unknown): RequestLike {
     return settle(this.rows.get(key));
@@ -157,8 +160,16 @@ describe('localDb', () => {
       updatedAt: '2026-05-01T10:00:00.000Z',
     };
     await db.putProject(doc);
-    await db.putProject({ id: 'proj-2', meta: { title: 'Older' }, updatedAt: '2026-01-01T00:00:00.000Z' });
-    await db.putProject({ id: 'proj-3', meta: { title: 'Newest' }, updatedAt: '2026-07-01T00:00:00.000Z' });
+    await db.putProject({
+      id: 'proj-2',
+      meta: { title: 'Older' },
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+    await db.putProject({
+      id: 'proj-3',
+      meta: { title: 'Newest' },
+      updatedAt: '2026-07-01T00:00:00.000Z',
+    });
 
     expect(await db.getProject('proj-1')).toEqual(doc);
     expect(await db.getProject('missing')).toBeUndefined();

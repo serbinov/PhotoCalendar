@@ -81,7 +81,8 @@ export async function readExif(file: Blob): Promise<ExifData> {
     const result: ExifData = {};
     const createDate = raw['CreateDate'];
     const original = raw['DateTimeOriginal'];
-    const date = original instanceof Date ? original : createDate instanceof Date ? createDate : undefined;
+    const date =
+      original instanceof Date ? original : createDate instanceof Date ? createDate : undefined;
     if (date && !Number.isNaN(date.getTime())) result.capturedAt = date.toISOString();
 
     const make = typeof raw['Make'] === 'string' ? raw['Make'].trim() : '';
@@ -90,7 +91,8 @@ export async function readExif(file: Blob): Promise<ExifData> {
     if (camera) result.camera = camera;
 
     const orientation = raw['Orientation'] ?? raw['orientation'];
-    if (typeof orientation === 'number' && Number.isFinite(orientation)) result.orientation = orientation;
+    if (typeof orientation === 'number' && Number.isFinite(orientation))
+      result.orientation = orientation;
 
     return result;
   } catch {
@@ -180,7 +182,10 @@ export async function loadImageSize(file: Blob): Promise<Size> {
   }
 }
 
-function createCanvas(width: number, height: number): {
+function createCanvas(
+  width: number,
+  height: number,
+): {
   canvas: OffscreenCanvas | HTMLCanvasElement;
   context: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 } | null {

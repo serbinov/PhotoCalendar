@@ -3,7 +3,12 @@ import type { PrintComponent, PrintProfile } from '@/types/print';
 import { getProfile } from '@/core/print/printProfiles';
 import type { Locale } from '@/lib/locales';
 import { buildPdf, type PdfPageInput } from './buildPdf';
-import { renderPageToBlob, renderPagesToBlobs, type RenderOptions, type RenderedPage } from './renderPages';
+import {
+  renderPageToBlob,
+  renderPagesToBlobs,
+  type RenderOptions,
+  type RenderedPage,
+} from './renderPages';
 
 export interface DocumentExportOptions {
   dpi?: number;

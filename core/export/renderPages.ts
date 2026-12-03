@@ -39,7 +39,14 @@ function cssFilter(filters: NonNullable<Extract<ObjNode, { kind: 'photo' }>['fil
   return parts.length ? parts.join(' ') : 'none';
 }
 
-function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+function roundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
   const radius = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
   if (radius <= 0) {
@@ -121,7 +128,13 @@ function drawYearCalendar(
       layout: 'month',
       month: cell.month,
       showGridLines: false,
-      transform: { x: 0, y: 0, w: node.transform.w / cols, h: node.transform.h / rows, rotation: 0 },
+      transform: {
+        x: 0,
+        y: 0,
+        w: node.transform.w / cols,
+        h: node.transform.h / rows,
+        rotation: 0,
+      },
     };
     drawMonthCalendar(ctx, mini, year, locale, pxPerMm, dpi, cellW, cellH, cell.monthTitle);
     ctx.restore();
@@ -142,17 +155,38 @@ function drawMonthCalendar(
   const month = node.month ?? 0;
   const calendar = generateCalendar(year, month, node.weekStartsOn);
   const cols = calendar.weekLength;
-  const rows = calendar.weekCount;
+  const lastCurrent = calendar.days.reduce(
+    (last, day, index) => (day.isCurrentMonth ? index : last),
+    0,
+  );
+  const rows = Math.max(
+    4,
+    Math.min(calendar.weekCount, Math.ceil((lastCurrent + 1) / calendar.weekLength)),
+  );
   const minimal = node.style === 'minimal';
   const hideHeader = node.hideHeader === true;
-  const numberAlign: CanvasTextAlign = (node.numberAlign ?? (minimal ? 'center' : 'left')) === 'center' ? 'center' : 'left';
+  const numberAlign: CanvasTextAlign =
+    (node.numberAlign ?? (minimal ? 'center' : 'left')) === 'center' ? 'center' : 'left';
   const headerPx = hideHeader ? 0 : Math.max(4, node.headerSizePt * (dpi / 72) * 1.15);
   const weekdayPx = (minimal ? 6 : 3.2) * pxPerMm;
   const gridTop = headerPx;
   const cellsTop = gridTop + weekdayPx;
-  const cellW = widthPx / cols;
-  const cellH = (heightPx - cellsTop) / rows;
-  const dayFont = Math.max(2, Math.min(cellH * (minimal ? 0.52 : 0.42), node.daySizePt * (dpi / 72)));
+  const columnGap = Math.min(
+    Math.max(0, (node.columnGapMm ?? 0) * pxPerMm),
+    (widthPx / Math.max(1, cols - 1)) * 0.35,
+  );
+  const rowGap = Math.min(
+    Math.max(0, (node.rowGapMm ?? 0) * pxPerMm),
+    (Math.max(1, heightPx - cellsTop) / Math.max(1, rows - 1)) * 0.35,
+  );
+  const cellW = (widthPx - columnGap * (cols - 1)) / cols;
+  const cellH = (heightPx - cellsTop - rowGap * (rows - 1)) / rows;
+  const columnX = (column: number) => column * (cellW + columnGap);
+  const rowY = (row: number) => cellsTop + row * (cellH + rowGap);
+  const dayFont = Math.max(
+    2,
+    Math.min(cellH * (minimal ? 0.9 : 0.78), node.daySizePt * (dpi / 72)),
+  );
 
   ctx.save();
   ctx.textBaseline = 'middle';
@@ -165,12 +199,14 @@ function drawMonthCalendar(
 
   ctx.font = `${minimal ? 700 : 600} ${Math.max(1.6, weekdayPx * (minimal ? 0.5 : 0.55))}px ${node.fontFamily}`;
   ctx.textAlign = 'center';
-  const headers = Array.from({ length: 7 }, (_, i) => weekdayShort((i + node.weekStartsOn) % 7, locale));
+  const headers = Array.from({ length: 7 }, (_, i) =>
+    weekdayShort((i + node.weekStartsOn) % 7, locale),
+  );
   headers.forEach((label, i) => {
     const dow = (i + node.weekStartsOn) % 7;
     const weekendHeader = dow === 0 || dow === 6;
     ctx.fillStyle = minimal ? (weekendHeader ? node.weekendColor : node.color) : node.mutedColor;
-    ctx.fillText(label, i * cellW + cellW / 2, gridTop + weekdayPx / 2);
+    ctx.fillText(label, columnX(i) + cellW / 2, gridTop + weekdayPx / 2);
   });
 
   if (node.headerRule) {
@@ -186,23 +222,31 @@ function drawMonthCalendar(
     ctx.strokeStyle = node.gridLineColor;
     ctx.lineWidth = Math.max(0.4, 0.15 * pxPerMm);
     ctx.beginPath();
-    for (let r = 0; r <= rows; r += 1) {
-      const y = cellsTop + r * cellH;
+    for (let r = 0; r < rows; r += 1) {
+      const y = rowY(r);
       ctx.moveTo(0, y);
       ctx.lineTo(widthPx, y);
     }
-    for (let c = 0; c <= cols; c += 1) {
-      const x = c * cellW;
+    const bottom = rowY(rows - 1) + cellH;
+    ctx.moveTo(0, bottom);
+    ctx.lineTo(widthPx, bottom);
+    for (let c = 0; c < cols; c += 1) {
+      const x = columnX(c);
       ctx.moveTo(x, gridTop);
-      ctx.lineTo(x, heightPx);
+      ctx.lineTo(x, bottom);
     }
+    const right = columnX(cols - 1) + cellW;
+    ctx.moveTo(right, gridTop);
+    ctx.lineTo(right, bottom);
     ctx.stroke();
   }
 
   ctx.textAlign = numberAlign;
-  ctx.font = `${minimal ? 700 : 400} ${dayFont}px ${node.fontFamily}`;
+  const dayWeight = node.bold === undefined ? (minimal ? 700 : 400) : node.bold ? 700 : 400;
+  ctx.font = `${node.italic ? 'italic ' : ''}${dayWeight} ${dayFont}px ${node.fontFamily}`;
   ctx.textBaseline = minimal ? 'middle' : 'top';
   calendar.days.forEach((day, index) => {
+    if (Math.floor(index / cols) >= rows) return;
     if (!day.isCurrentMonth && !node.showAdjacentDays) return;
     const col = index % cols;
     const row = Math.floor(index / cols);
@@ -214,9 +258,20 @@ function drawMonthCalendar(
           ? node.weekendColor
           : node.color;
     ctx.fillStyle = color;
-    const x = numberAlign === 'center' ? col * cellW + cellW / 2 : col * cellW + 0.4 * pxPerMm;
-    const y = minimal ? cellsTop + row * cellH + cellH / 2 : cellsTop + row * cellH + 0.3 * pxPerMm;
+    const cellX = columnX(col);
+    const cellY = rowY(row);
+    const x = numberAlign === 'center' ? cellX + cellW / 2 : cellX + 0.4 * pxPerMm;
+    const y = minimal ? cellY + cellH / 2 : cellY + 0.3 * pxPerMm;
     ctx.fillText(String(day.date), x, y);
+
+    if (day.isCurrentMonth && node.highlightDays?.includes(day.date)) {
+      ctx.save();
+      ctx.strokeStyle = node.highlightColor ?? node.weekendColor;
+      ctx.lineWidth = Math.max(0.6, 0.35 * pxPerMm);
+      const inset = Math.min(cellW, cellH) * 0.1;
+      ctx.strokeRect(cellX + inset, cellY + inset, cellW - inset * 2, cellH - inset * 2);
+      ctx.restore();
+    }
   });
   ctx.restore();
 }
@@ -245,17 +300,21 @@ function drawObject(
       const iw = 'width' in image ? Number(image.width) : 0;
       const ih = 'height' in image ? Number(image.height) : 0;
       if (iw && ih) {
-        const scale =
-          node.crop === 'contain'
-            ? Math.min(w / iw, h / ih)
-            : Math.max(w / iw, h / ih);
+        const scale = node.crop === 'contain' ? Math.min(w / iw, h / ih) : Math.max(w / iw, h / ih);
         const dw = node.crop === 'stretch' ? w : iw * scale;
         const dh = node.crop === 'stretch' ? h : ih * scale;
         ctx.save();
         roundedRect(ctx, 0, 0, w, h, (border?.radiusMm ?? 0) * pxPerMm);
         ctx.clip();
-        if (node.filters && cssFilter(node.filters) !== 'none') ctx.filter = cssFilter(node.filters);
-        ctx.drawImage(image, (w - dw) / 2 + node.panX * w * 0.5, (h - dh) / 2 + node.panY * h * 0.5, dw, dh);
+        if (node.filters && cssFilter(node.filters) !== 'none')
+          ctx.filter = cssFilter(node.filters);
+        ctx.drawImage(
+          image,
+          (w - dw) / 2 + node.panX * w * 0.5,
+          (h - dh) / 2 + node.panY * h * 0.5,
+          dw,
+          dh,
+        );
         ctx.restore();
       }
     } else {
@@ -319,7 +378,12 @@ function drawObject(
     ctx.fillStyle = node.color;
     ctx.font = `500 ${Math.max(2, node.fontSizePt * (dpi / 72))}px ${node.fontFamily}`;
     ctx.textBaseline = 'middle';
-    ctx.fillText(`${node.person} · ${node.dayLabel}`, 8 * pxPerMm, h / 2, Math.max(1, w - 8 * pxPerMm));
+    ctx.fillText(
+      `${node.person} · ${node.dayLabel}`,
+      8 * pxPerMm,
+      h / 2,
+      Math.max(1, w - 8 * pxPerMm),
+    );
   } else if (node.kind === 'qr') {
     ctx.fillStyle = node.bg;
     ctx.fillRect(0, 0, w, h);
@@ -353,7 +417,11 @@ function drawObject(
   ctx.restore();
 }
 
-function effectiveDpi(profile: PrintProfile, requested: number, maxMegapixels: number): { dpi: number; clamped: boolean } {
+function effectiveDpi(
+  profile: PrintProfile,
+  requested: number,
+  maxMegapixels: number,
+): { dpi: number; clamped: boolean } {
   const mediaW = profile.pageTrimMm.w + profile.bleedMm * 2;
   const mediaH = profile.pageTrimMm.h + profile.bleedMm * 2;
   let dpi = requested;
@@ -374,7 +442,8 @@ export async function renderPageToBlob(
   locale: Locale,
   options: RenderOptions,
 ): Promise<RenderedPage> {
-  if (typeof document === 'undefined') throw new Error('renderPageToBlob requires a DOM environment');
+  if (typeof document === 'undefined')
+    throw new Error('renderPageToBlob requires a DOM environment');
   const requested = options.dpi ?? 300;
   const { dpi, clamped } = effectiveDpi(profile, requested, options.maxMegapixels ?? 60);
   const pxPerMm = dpi / 25.4;

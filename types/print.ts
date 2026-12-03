@@ -10,7 +10,8 @@ export interface PointMm {
 
 export type PrintFamily = 'flip' | 'desk' | 'poster';
 
-export type PrintComponentKind = 'cover' | 'month' | 'final' | 'backing' | 'base' | 'ribbon' | 'poster';
+export type PrintComponentKind =
+  'cover' | 'month' | 'final' | 'backing' | 'base' | 'ribbon' | 'poster';
 
 export type RibbonSequence = 'jan-dec' | 'from-start-month' | 'quarters';
 

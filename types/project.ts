@@ -1,4 +1,5 @@
 import type { PrintFamily } from './print';
+import type { CalendarLayout } from './calendar';
 
 export interface PhotoRef {
   id: string;
@@ -66,6 +67,7 @@ export interface ProjectDoc {
     firstMonth: number;
     weekStartsOn: 0 | 1;
     highlightToday: boolean;
+    layout?: CalendarLayout;
   };
   printProfileId: string;
   photos: PhotoRef[];

@@ -6,7 +6,7 @@ source: https://github.com/PatrickJS/awesome-cursorrules (rules/vitest-unit-test
 
 # Vitest Testing — PhotoCalendar Studio
 
-Adapted from awesome-cursorrules Vitest rule. Config: `vitest.config.ts`, setup `tests/setup.ts`, jsdom environment.
+Adapted from awesome-cursorrules Vitest rule. Config: `config/vitest.config.ts`, setup `tests/setup.ts`, jsdom environment.
 
 ## Scope
 

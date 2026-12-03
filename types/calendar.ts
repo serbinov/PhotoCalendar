@@ -51,3 +51,93 @@ export interface CalendarSpec {
   weekStartsOn: WeekStartsOn;
   highlightToday: boolean;
 }
+
+/** Shared placement and appearance of the calendar block. */
+export interface CalendarLayout {
+  /** Relative width of the calendar block, 0.4..1.6. */
+  scaleX: number;
+  /** Relative height of the calendar block, 0.4..1.6. */
+  scaleY: number;
+  /** Horizontal shift as a fraction of the page width, -0.35..0.35. */
+  offsetX: number;
+  /** Vertical shift as a fraction of the page height, -0.35..0.35. */
+  offsetY: number;
+  /** Let the calendar fill the available page area; photos give way. */
+  fullPage: boolean;
+  /** Photo fills the page and the calendar is drawn above it. */
+  photoUnderCalendar?: boolean;
+  /** Page background fill; falls back to the style palette. */
+  backgroundColor?: string;
+  /** Draw the page background; when false the sheet is white. */
+  backgroundVisible?: boolean;
+  /** Day-number color; falls back to the theme. */
+  textColor?: string;
+  /** Weekend color; falls back to the theme. */
+  weekendColor?: string;
+  /** Grid line color; falls back to the theme. */
+  gridLineColor?: string;
+  /** Day font scale relative to the theme size, 0.4..3. */
+  fontScale?: number;
+  /** Canvas font stack for the calendar. */
+  fontFamily?: string;
+  /** Force bold day numbers. */
+  fontBold?: boolean;
+  /** Force italic day numbers. */
+  fontItalic?: boolean;
+  /** Outline birthday and holiday cells. */
+  outlineEvents?: boolean;
+  /** Outline color for special days. */
+  eventColor?: string;
+  /** Which layer is on top when the photo covers the page. */
+  layerOrder?: 'calendar-front' | 'photo-front';
+  /** Vertical gap between calendar rows, mm. */
+  rowGapMm?: number;
+  /** Horizontal gap between calendar columns, mm. */
+  columnGapMm?: number;
+  /** Emoji shown next to the month name. */
+  emoji?: string;
+  /** Month badge width multiplier, 0.5..1.8. */
+  badgeScaleX?: number;
+  /** Month badge height multiplier, 0.5..1.8. */
+  badgeScaleY?: number;
+  /** Month badge horizontal shift as a fraction of page width. */
+  badgeOffsetX?: number;
+  /** Month badge vertical shift as a fraction of page height. */
+  badgeOffsetY?: number;
+  /** Month badge shape. */
+  badgeStyle?: 'pill' | 'bar' | 'brush';
+  /** Month badge text color. */
+  badgeTextColor?: string;
+  /** Month badge fill color. */
+  badgeColor?: string;
+  /** Month badge text scale, 0.5..2. */
+  badgeFontScale?: number;
+  /** Month badge font stack; falls back to the calendar font. */
+  badgeFontFamily?: string;
+  /** Month badge bold text. */
+  badgeBold?: boolean;
+  /** Month badge italic text. */
+  badgeItalic?: boolean;
+  showGridLines?: boolean;
+  showAdjacentDays?: boolean;
+  highlightToday?: boolean;
+  numberAlign?: 'left' | 'center';
+}
+
+export const DEFAULT_CALENDAR_LAYOUT: CalendarLayout = {
+  scaleX: 1,
+  scaleY: 1,
+  offsetX: 0,
+  offsetY: 0,
+  fullPage: false,
+  photoUnderCalendar: false,
+  backgroundVisible: true,
+  fontScale: 1,
+  outlineEvents: false,
+  layerOrder: 'calendar-front',
+  rowGapMm: 0,
+  columnGapMm: 0,
+  emoji: '',
+  showAdjacentDays: false,
+  highlightToday: false,
+};

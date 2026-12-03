@@ -16,7 +16,10 @@ const I18nContext = createContext<I18nContextValue | null>(null);
 export function I18nProvider({ children }: { children: ReactNode }) {
   const locale = useUiStore((s) => s.locale);
   const setLocale = useUiStore((s) => s.setLocale);
-  const t = useCallback((key: string, params?: TParams) => translate(locale, key, params), [locale]);
+  const t = useCallback(
+    (key: string, params?: TParams) => translate(locale, key, params),
+    [locale],
+  );
   const value = useMemo<I18nContextValue>(() => ({ locale, setLocale, t }), [locale, setLocale, t]);
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

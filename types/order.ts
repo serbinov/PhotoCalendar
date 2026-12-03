@@ -1,10 +1,5 @@
 export type OrderStatus =
-  | 'draft'
-  | 'pending_payment'
-  | 'paid'
-  | 'fulfilled'
-  | 'cancelled'
-  | 'refunded';
+  'draft' | 'pending_payment' | 'paid' | 'fulfilled' | 'cancelled' | 'refunded';
 
 export interface OrderItem {
   sku: string;

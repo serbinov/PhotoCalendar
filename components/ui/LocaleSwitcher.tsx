@@ -10,14 +10,14 @@ export function LocaleSwitcher() {
   const label = `${t('locale.label')}: ${t(`locale.${locale}`)}`;
   return (
     <button
-      type='button'
-      className='pcs-btn pcs-btn--ghost'
+      type="button"
+      className="pcs-btn pcs-btn--ghost"
       onClick={() => setLocale(next)}
       aria-label={label}
       title={label}
     >
       <Languages size={16} />
-      <span className='hidden sm:inline'>{locale.toUpperCase()}</span>
+      <span className="hidden sm:inline">{locale.toUpperCase()}</span>
     </button>
   );
 }

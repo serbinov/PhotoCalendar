@@ -32,14 +32,14 @@ Adapted from awesome-cursorrules React + Zustand rule.
 - Selectors must be pure and cheap; memoize expensive derivations.
 
 ```tsx
-import { useShallow } from 'zustand/react/shallow'
-import { useEditorStore } from '@/stores/editorStore'
+import { useShallow } from 'zustand/react/shallow';
+import { useEditorStore } from '@/stores/editorStore';
 
 export function LayerPanel() {
   const { layers, selectedId } = useEditorStore(
     useShallow((s) => ({ layers: s.layers, selectedId: s.selectedId })),
-  )
-  return null
+  );
+  return null;
 }
 ```
 
