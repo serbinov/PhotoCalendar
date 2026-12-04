@@ -520,6 +520,7 @@ function PosterEditor({
   const activeSlot = slotState[posterKey];
   const activeMode = activeSlot?.mode ?? 'auto';
   const activeLabel = monthNameCapitalized(Number(posterKey.replace('month-', '')), locale);
+  const posterRatio = profile.pageTrimMm.w / profile.pageTrimMm.h;
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[360px_minmax(0,1fr)] 2xl:grid-cols-[440px_minmax(0,1fr)]">
       <div className="min-w-0">
@@ -603,7 +604,10 @@ function PosterEditor({
       </div>
       <div className="flex flex-col items-center gap-2">
         {pageIndex >= 0 ? (
-          <div className="relative w-full max-w-[600px] touch-manipulation select-none overflow-hidden xl:max-w-[820px] 2xl:max-w-[1000px]">
+          <div
+            className="relative w-full max-w-[600px] touch-manipulation select-none overflow-hidden xl:max-w-[820px] 2xl:max-w-[1000px]"
+            style={{ maxWidth: `min(100%, 1000px, calc((100vh - 160px) * ${posterRatio}))` }}
+          >
             <PageThumb doc={doc} pageIndex={pageIndex} widthPx={1200} />
             <PageRuler widthMm={profile.pageTrimMm.w} heightMm={profile.pageTrimMm.h} />
           </div>
@@ -1511,6 +1515,13 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                 ? 'max-w-[900px] xl:max-w-[1100px] 2xl:max-w-[1300px]'
                                 : 'max-w-[600px] xl:max-w-[760px] 2xl:max-w-[1000px]',
                             )}
+                            style={
+                              rulerSize
+                                ? {
+                                    maxWidth: `min(100%, ${isExpanded ? 1300 : 1000}px, calc((100vh - ${isExpanded ? 100 : 160}px) * ${rulerSize.w / rulerSize.h}))`,
+                                  }
+                                : undefined
+                            }
                             onClick={() => setSelectedElement(null)}
                           >
                             <PageThumb
