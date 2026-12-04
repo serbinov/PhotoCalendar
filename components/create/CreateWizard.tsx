@@ -521,7 +521,7 @@ function PosterEditor({
   const activeMode = activeSlot?.mode ?? 'auto';
   const activeLabel = monthNameCapitalized(Number(posterKey.replace('month-', '')), locale);
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
+    <div className="grid items-start gap-4 lg:grid-cols-[360px_minmax(0,1fr)] 2xl:grid-cols-[440px_minmax(0,1fr)]">
       <div className="min-w-0">
         <div className="mb-2 flex items-baseline justify-between gap-2">
           <span className="pcs-label">{t('create.photosTitle')}</span>
@@ -529,7 +529,7 @@ function PosterEditor({
             {t('create.posterPhotosHint', { count: slotKeys.length })}
           </span>
         </div>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-2 2xl:grid-cols-4">
           {slotKeys.map((key) => {
             const slot = slotState[key];
             const photo = photos.find((item) => item.id === slot?.photoId);
@@ -603,12 +603,12 @@ function PosterEditor({
       </div>
       <div className="flex flex-col items-center gap-2">
         {pageIndex >= 0 ? (
-          <div className="relative w-full max-w-[600px] touch-manipulation select-none overflow-hidden">
-            <PageThumb doc={doc} pageIndex={pageIndex} widthPx={900} />
+          <div className="relative w-full max-w-[600px] touch-manipulation select-none overflow-hidden xl:max-w-[820px] 2xl:max-w-[1000px]">
+            <PageThumb doc={doc} pageIndex={pageIndex} widthPx={1200} />
             <PageRuler widthMm={profile.pageTrimMm.w} heightMm={profile.pageTrimMm.h} />
           </div>
         ) : null}
-        <p className="max-w-[600px] text-center text-[11px] leading-snug text-[var(--muted)]">
+        <p className="max-w-[600px] text-center text-[11px] leading-snug text-[var(--muted)] xl:max-w-[820px] 2xl:max-w-[1000px]">
           {t('create.posterPreviewHint')}
         </p>
       </div>
@@ -1170,7 +1170,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const currentPage = doc?.pages[Math.min(pageIndex, Math.max(0, totalPages - 1))];
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8">
+    <div className="mx-auto w-full px-4 py-8 sm:px-6 lg:px-8 2xl:px-10">
       <header className="mb-6">
         <h1 className="pcs-display text-3xl md:text-4xl">{t('create.title')}</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--muted)]">{t('create.subtitle')}</p>
@@ -1378,7 +1378,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
             </p>
           </div>
 
-          <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_290px]">
+          <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_290px] xl:grid-cols-[minmax(0,1fr)_320px]">
             <div className="min-w-0 space-y-3">
               <div className="pcs-card flex flex-wrap items-center gap-2 p-3">
                 <button
@@ -1507,14 +1507,16 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                           <div
                             className={cn(
                               'relative w-full touch-manipulation select-none overflow-hidden',
-                              isExpanded ? 'max-w-[900px]' : 'max-w-[600px]',
+                              isExpanded
+                                ? 'max-w-[900px] xl:max-w-[1100px] 2xl:max-w-[1300px]'
+                                : 'max-w-[600px] xl:max-w-[760px] 2xl:max-w-[1000px]',
                             )}
                             onClick={() => setSelectedElement(null)}
                           >
                             <PageThumb
                               doc={doc}
                               pageIndex={previewIndex}
-                              widthPx={isExpanded ? 1100 : 800}
+                              widthPx={isExpanded ? 1400 : 1100}
                             />
                             {rulerSize ? (
                               <PageRuler widthMm={rulerSize.w} heightMm={rulerSize.h} />
