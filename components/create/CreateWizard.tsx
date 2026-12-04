@@ -901,15 +901,17 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     const scaleY = calendarLayout.badgeScaleY ?? 1;
     const offsetX = calendarLayout.badgeOffsetX ?? 0;
     const offsetY = calendarLayout.badgeOffsetY ?? 0;
+    const pageW = profile?.pageTrimMm.w ?? 1;
+    const pageH = profile?.pageTrimMm.h ?? 1;
     const baseW = current.w / Math.max(0.01, scaleX);
     const baseH = current.h / Math.max(0.01, scaleY);
-    const baseCenterX = current.x + current.w / 2 - offsetX;
-    const baseCenterY = current.y + current.h / 2 - offsetY;
+    const baseCenterX = current.x + current.w / 2 - offsetX * pageW;
+    const baseCenterY = current.y + current.h / 2 - offsetY * pageH;
     updateCalendarLayout({
       badgeScaleX: clamp(next.w / Math.max(0.01, baseW), 0.5, 1.8),
       badgeScaleY: clamp(next.h / Math.max(0.01, baseH), 0.5, 1.8),
-      badgeOffsetX: clamp(next.x + next.w / 2 - baseCenterX, -0.35, 0.35),
-      badgeOffsetY: clamp(next.y + next.h / 2 - baseCenterY, -0.35, 0.35),
+      badgeOffsetX: clamp(next.x + next.w / 2 - baseCenterX, -0.8, 0.8),
+      badgeOffsetY: clamp(next.y + next.h / 2 - baseCenterY, -0.8, 0.8),
     });
   };
 
@@ -920,10 +922,12 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     const scaleY = calendarLayout.notesScaleY ?? 1;
     const offsetX = calendarLayout.notesOffsetX ?? 0;
     const offsetY = calendarLayout.notesOffsetY ?? 0;
+    const pageW = profile?.pageTrimMm.w ?? 1;
+    const pageH = profile?.pageTrimMm.h ?? 1;
     const baseW = current.w / Math.max(0.01, scaleX);
     const baseH = current.h / Math.max(0.01, scaleY);
-    const baseCenterX = current.x + current.w / 2 - offsetX;
-    const baseCenterY = current.y + current.h / 2 - offsetY;
+    const baseCenterX = current.x + current.w / 2 - offsetX * pageW;
+    const baseCenterY = current.y + current.h / 2 - offsetY * pageH;
     updateCalendarLayout({
       notesScaleX: clamp(next.w / Math.max(0.01, baseW), 0.3, 2.5),
       notesScaleY: clamp(next.h / Math.max(0.01, baseH), 0.3, 2.5),
@@ -954,10 +958,12 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     const scaleY = calendarLayout.photoScaleY ?? 1;
     const offsetX = calendarLayout.photoOffsetX ?? 0;
     const offsetY = calendarLayout.photoOffsetY ?? 0;
+    const pageW = profile?.pageTrimMm.w ?? 1;
+    const pageH = profile?.pageTrimMm.h ?? 1;
     const baseW = current.w / Math.max(0.01, scaleX);
     const baseH = current.h / Math.max(0.01, scaleY);
-    const baseCenterX = current.x + current.w / 2 - offsetX;
-    const baseCenterY = current.y + current.h / 2 - offsetY;
+    const baseCenterX = current.x + current.w / 2 - offsetX * pageW;
+    const baseCenterY = current.y + current.h / 2 - offsetY * pageH;
     updateCalendarLayout({
       photoScaleX: clamp(next.w / Math.max(0.01, baseW), 0.3, 2.5),
       photoScaleY: clamp(next.h / Math.max(0.01, baseH), 0.3, 2.5),
