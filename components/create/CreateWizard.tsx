@@ -751,33 +751,39 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     return result;
   }, [photos, year, locale, calendarLayout]);
 
-  const sizePreviewTypeId = typeId ?? TYPES[0]?.id ?? 'flip';
-  const sizePreviews = useMemo(() => {
+  const sizePreviewsByType = useMemo(() => {
     const previewSlots = photos.length
       ? {
           cover: photos[0],
           months: MONTH_KEYS.map((_, month) => photos[(month + 1) % photos.length]),
         }
       : undefined;
-    return profilesFor(sizePreviewTypeId).map((item) => {
-      const built = createDraftProject({
-        profile: item,
-        year,
-        firstMonth: 0,
-        weekStartsOn: 1,
-        locale,
-        auto: false,
-        photos,
-        slotPhotos: previewSlots,
-        styleId: PREVIEW_STYLE,
-        calendarLayout,
+    const result = {} as Record<
+      TypeId,
+      Array<{ profile: PrintProfile; doc: ProjectDoc; pageIndex: number }>
+    >;
+    for (const type of TYPES) {
+      result[type.id] = profilesFor(type.id).map((item) => {
+        const built = createDraftProject({
+          profile: item,
+          year,
+          firstMonth: 0,
+          weekStartsOn: 1,
+          locale,
+          auto: false,
+          photos,
+          slotPhotos: previewSlots,
+          styleId: PREVIEW_STYLE,
+          calendarLayout,
+        });
+        const index = built.pages.findIndex(
+          (page) => page.role === 'month' || page.role === 'cover' || page.role === 'poster',
+        );
+        return { profile: item, doc: built, pageIndex: index < 0 ? 0 : index };
       });
-      const index = built.pages.findIndex(
-        (page) => page.role === 'month' || page.role === 'cover' || page.role === 'poster',
-      );
-      return { profile: item, doc: built, pageIndex: index < 0 ? 0 : index };
-    });
-  }, [sizePreviewTypeId, photos, year, locale, calendarLayout]);
+    }
+    return result;
+  }, [photos, year, locale, calendarLayout]);
 
   useEffect(() => {
     if (photoSource === 'own' || demoImportStarted.current) return;
@@ -823,7 +829,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   };
 
   const chooseProfile = (next: PrintProfile) => {
+    const parent = TYPES.find((type) => type.profileIds.includes(next.id));
+    if (parent && typeId !== parent.id) chooseType(parent.id);
     setProfileId(next.id);
+    setBanner(null);
   };
 
   const chooseStyle = (next: StyleDef) => {
@@ -1079,10 +1088,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
 
           <h3 className="pcs-label mt-7">{t('create.typeTitle')}</h3>
           <div className="mt-3 grid items-start gap-4 sm:grid-cols-3">
-            {TYPES.map((type, index) => {
+            {TYPES.map((type) => {
               const preview = productPreviews[type.id];
               const active = typeId === type.id;
-              const showSizes = active || (!typeId && index === 0);
               return (
                 <div
                   key={type.id}
@@ -1114,34 +1122,27 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     </span>
                   </button>
 
-                  {showSizes ? (
-                    <div
-                      role="group"
-                      aria-label={t('create.sizeTitle')}
-                      aria-disabled={!typeId}
-                      className={cn(
-                        'flex flex-col gap-2 border-t border-[var(--border)] bg-[var(--surface-2)]/60 p-3',
-                        !typeId && 'opacity-45',
-                      )}
-                    >
-                      {sizePreviews.map(({ profile: item, doc: sizeDoc, pageIndex }) => {
-                        const selected = Boolean(typeId) && profileId === item.id;
+                  <div
+                    role="group"
+                    aria-label={t('create.sizeTitle')}
+                    className="flex flex-col gap-2 border-t border-[var(--border)] bg-[var(--surface-2)]/60 p-3"
+                  >
+                    {sizePreviewsByType[type.id].map(
+                      ({ profile: item, doc: sizeDoc, pageIndex }) => {
+                        const selected = typeId === type.id && profileId === item.id;
                         return (
                           <button
                             key={item.id}
                             type="button"
                             onClick={() => chooseProfile(item)}
-                            disabled={!typeId}
                             aria-pressed={selected}
                             className={cn(
                               'flex w-full items-center gap-3 rounded-lg border p-2 text-left transition-colors',
                               selected
                                 ? 'border-[var(--primary)] bg-[var(--primary)]/10'
                                 : 'border-[var(--border)] bg-[var(--surface)]',
-                              typeId &&
-                                !selected &&
+                              !selected &&
                                 'hover:border-[var(--primary)]/50 hover:bg-[var(--surface-2)]',
-                              !typeId && 'cursor-default',
                             )}
                           >
                             <div className="w-12 shrink-0 overflow-hidden rounded border border-[var(--border)] bg-[var(--surface-2)]">
@@ -1163,9 +1164,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                             ) : null}
                           </button>
                         );
-                      })}
-                    </div>
-                  ) : null}
+                      },
+                    )}
+                  </div>
                 </div>
               );
             })}
