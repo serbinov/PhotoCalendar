@@ -73,6 +73,61 @@ describe('styled calendar templates', () => {
     }
   });
 
+  it('moves and scales the notes and photo blocks', () => {
+    const events = [
+      {
+        id: 'e1',
+        kind: 'birthday' as const,
+        person: 'Мама',
+        date: { month: 0, day: 8 },
+        repeatYearly: true,
+        display: 'label' as const,
+      },
+    ];
+    const base = buildStyledPages({
+      profile: flip,
+      styleId: 'warm',
+      year: 2027,
+      firstMonth: 0,
+      weekStartsOn: 1,
+      locale: 'ru',
+      photos: [photo('p0')],
+      events,
+      calendarLayout: styleCalendarLayout('warm'),
+    });
+    const moved = buildStyledPages({
+      profile: flip,
+      styleId: 'warm',
+      year: 2027,
+      firstMonth: 0,
+      weekStartsOn: 1,
+      locale: 'ru',
+      photos: [photo('p0')],
+      events,
+      calendarLayout: {
+        ...styleCalendarLayout('warm'),
+        notesOffsetX: 0.1,
+        notesScaleX: 1.2,
+        notesScaleY: 1.1,
+        photoOffsetX: 0.2,
+        photoScaleX: 1.2,
+        photoScaleY: 1.1,
+      },
+    });
+    const note = (pages: typeof base) => {
+      const page = pages.find((item) => item.role === 'month' && item.month === 0)!;
+      return page.objects.find((object) => object.name === 'month-note')!;
+    };
+    const photoBlock = (pages: typeof base) => {
+      const page = pages.find((item) => item.role === 'month' && item.month === 0)!;
+      return page.objects.find((object) => object.name === 'month-photo')!;
+    };
+    expect(note(moved).transform.x).toBeGreaterThan(note(base).transform.x);
+    expect(note(moved).transform.w).toBeGreaterThan(note(base).transform.w);
+    expect(photoBlock(moved).transform.x).toBeGreaterThan(photoBlock(base).transform.x);
+    expect(photoBlock(moved).transform.w).toBeGreaterThan(photoBlock(base).transform.w);
+  });
+
   it('applies the page background color and can turn it off', () => {
     const colored = buildStyledPages({
       profile: poster,

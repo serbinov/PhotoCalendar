@@ -118,6 +118,22 @@ export interface CalendarLayout {
   badgeBold?: boolean;
   /** Month badge italic text. */
   badgeItalic?: boolean;
+  /** Notes/birthdays block horizontal shift as a fraction of page width. */
+  notesOffsetX?: number;
+  /** Notes/birthdays block vertical shift as a fraction of page height. */
+  notesOffsetY?: number;
+  /** Notes/birthdays block width multiplier. */
+  notesScaleX?: number;
+  /** Notes/birthdays block height multiplier. */
+  notesScaleY?: number;
+  /** Photo block horizontal shift as a fraction of page width. */
+  photoOffsetX?: number;
+  /** Photo block vertical shift as a fraction of page height. */
+  photoOffsetY?: number;
+  /** Photo block width multiplier. */
+  photoScaleX?: number;
+  /** Photo block height multiplier. */
+  photoScaleY?: number;
   showGridLines?: boolean;
   showAdjacentDays?: boolean;
   highlightToday?: boolean;

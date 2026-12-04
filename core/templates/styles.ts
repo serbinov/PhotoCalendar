@@ -526,6 +526,7 @@ function addMonthNotes(
   const lineH = frame.h / notes.length;
   objects.push(
     createDecorNode({
+      name: 'month-note',
       shape: 'line',
       fill: style.palette.line,
       stroke: style.palette.line,
@@ -536,6 +537,7 @@ function addMonthNotes(
   notes.forEach((text, index) => {
     objects.push(
       createTextNode({
+        name: 'month-note',
         text,
         fontFamily: STYLE_FONT,
         fontSizePt: fontPt,
@@ -605,6 +607,7 @@ function addPhoto(
 ): PhotoNode | undefined {
   if (photo) {
     const node = createPhotoNode({
+      name: 'month-photo',
       photoId: photo.id,
       crop: 'cover',
       transform: box(frame.x, frame.y, frame.w, frame.h),
@@ -1545,11 +1548,15 @@ export function buildStyledPages(ctx: StyledContext): Page[] {
       const page = buildStyledRibbonPage(ctx, style, (ctx.firstMonth + i) % 12);
       pages.push(custom ? withCalendarAppearance(page, ribbonSize, ctx.calendarLayout) : page);
     }
-    return withPageBackground(pages, ctx.calendarLayout);
+    return withPageBackground(pages, ctx.calendarLayout, ctx.profile.pageTrimMm);
   }
 
   if (kinds.has('poster')) {
-    return withPageBackground([buildStyledPosterPage(ctx, style)], ctx.calendarLayout);
+    return withPageBackground(
+      [buildStyledPosterPage(ctx, style)],
+      ctx.calendarLayout,
+      ctx.profile.pageTrimMm,
+    );
   }
 
   const pages: Page[] = [];
@@ -1564,18 +1571,88 @@ export function buildStyledPages(ctx: StyledContext): Page[] {
     );
   }
   if (ctx.profile.block.hasFinal) pages.push(buildStyledFinalPage(ctx, style));
-  return withPageBackground(pages, ctx.calendarLayout);
+  return withPageBackground(pages, ctx.calendarLayout, ctx.profile.pageTrimMm);
 }
 
-function withPageBackground(pages: Page[], layout?: CalendarLayout): Page[] {
-  if (!layout) return pages;
+function withPageBackground(
+  pages: Page[],
+  layout: CalendarLayout | undefined,
+  pageSize: { w: number; h: number },
+): Page[] {
+  const transformed = pages.map((page) => applyGroupTransform(page, layout, pageSize));
+  if (!layout) return transformed;
   if (layout.backgroundVisible === false) {
-    return pages.map((page) => ({ ...page, background: '#ffffff' }));
+    return transformed.map((page) => ({ ...page, background: '#ffffff' }));
   }
   if (layout.backgroundColor) {
-    return pages.map((page) => ({ ...page, background: layout.backgroundColor! }));
+    return transformed.map((page) => ({ ...page, background: layout.backgroundColor! }));
   }
-  return pages;
+  return transformed;
+}
+
+function applyGroupTransform(
+  page: Page,
+  layout: CalendarLayout | undefined,
+  pageSize: { w: number; h: number },
+): Page {
+  if (!layout) return page;
+  let result = transformGroup(
+    page,
+    'month-note',
+    (layout.notesOffsetX ?? 0) * pageSize.w,
+    (layout.notesOffsetY ?? 0) * pageSize.h,
+    clamp(layout.notesScaleX ?? 1, 0.3, 2.5),
+    clamp(layout.notesScaleY ?? 1, 0.3, 2.5),
+    true,
+  );
+  if (page.role === 'month' || page.role === 'ribbon') {
+    result = transformGroup(
+      result,
+      'month-photo',
+      (layout.photoOffsetX ?? 0) * pageSize.w,
+      (layout.photoOffsetY ?? 0) * pageSize.h,
+      clamp(layout.photoScaleX ?? 1, 0.3, 2.5),
+      clamp(layout.photoScaleY ?? 1, 0.3, 2.5),
+      false,
+    );
+  }
+  return result;
+}
+
+function transformGroup(
+  page: Page,
+  name: string,
+  offsetX: number,
+  offsetY: number,
+  scaleX: number,
+  scaleY: number,
+  scaleText: boolean,
+): Page {
+  const nodes = page.objects.filter((object) => object.name === name);
+  if (!nodes.length) return page;
+  if (offsetX === 0 && offsetY === 0 && scaleX === 1 && scaleY === 1) return page;
+  const minX = Math.min(...nodes.map((node) => node.transform.x));
+  const minY = Math.min(...nodes.map((node) => node.transform.y));
+  const maxX = Math.max(...nodes.map((node) => node.transform.x + node.transform.w));
+  const maxY = Math.max(...nodes.map((node) => node.transform.y + node.transform.h));
+  const centerX = (minX + maxX) / 2;
+  const centerY = (minY + maxY) / 2;
+  return {
+    ...page,
+    objects: page.objects.map((object) => {
+      if (object.name !== name) return object;
+      const transform = {
+        ...object.transform,
+        x: centerX + (object.transform.x - centerX) * scaleX + offsetX,
+        y: centerY + (object.transform.y - centerY) * scaleY + offsetY,
+        w: object.transform.w * scaleX,
+        h: object.transform.h * scaleY,
+      };
+      return scaleText && object.kind === 'text'
+        ? { ...object, transform, fontSizePt: object.fontSizePt * scaleY }
+        : { ...object, transform };
+    }),
+  };
 }
 
 /** Number of photo placements a style uses for a profile (cover + 12 or poster cells). */

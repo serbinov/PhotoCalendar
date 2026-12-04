@@ -1,4 +1,4 @@
-﻿/* eslint-disable @next/next/no-img-element */
+/* eslint-disable @next/next/no-img-element */
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -11,6 +11,7 @@ import {
   Loader2,
   Maximize2,
   Minimize2,
+  Move,
   MoveHorizontal,
   Plus,
   Shrink,
@@ -47,7 +48,7 @@ import { ScaleMockup } from './ScaleMockup';
 import { PageThumb } from './PageThumb';
 import { CalendarDragOverlay } from './CalendarDragOverlay';
 import { PageRuler } from './PageRuler';
-import { BadgeDragOverlay } from './BadgeDragOverlay';
+import { BoxDragOverlay } from './BoxDragOverlay';
 
 const DRAFT_KEY = 'pcs.activeProject';
 
@@ -644,7 +645,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const [pageIndex, setPageIndex] = useState(0);
   const [expandedSlot, setExpandedSlot] = useState<string | null>(null);
   const [posterFocusKey, setPosterFocusKey] = useState('month-0');
-  const [selectedElement, setSelectedElement] = useState<'calendar' | 'badge' | null>(null);
+  const [selectedElement, setSelectedElement] = useState<
+    'calendar' | 'badge' | 'notes' | 'photo' | null
+  >(null);
   const [demoLoaded, setDemoLoaded] = useState(false);
   const [focusById, setFocusById] = useState<Record<string, FocusPoint>>({});
   const [year, setYear] = useState(initialProject?.calendar.year ?? 2027);
@@ -874,6 +877,95 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
 
   const previewCalendarLayout = useMemo(() => styleCalendarLayout(PREVIEW_STYLE), []);
 
+  const notesRectForSlot = (key: string) => {
+    const page = pageForSlot(key);
+    if (!page || !profile) return null;
+    const nodes = page.objects.filter((object) => object.name === 'month-note');
+    if (!nodes.length) return null;
+    const size = profile.pageTrimMm;
+    const minX = Math.min(...nodes.map((node) => node.transform.x));
+    const minY = Math.min(...nodes.map((node) => node.transform.y));
+    const maxX = Math.max(...nodes.map((node) => node.transform.x + node.transform.w));
+    const maxY = Math.max(...nodes.map((node) => node.transform.y + node.transform.h));
+    const left = clamp(minX / size.w, 0, 1);
+    const top = clamp(minY / size.h, 0, 1);
+    const right = clamp(maxX / size.w, 0, 1);
+    const bottom = clamp(maxY / size.h, 0, 1);
+    return { x: left, y: top, w: Math.max(0, right - left), h: Math.max(0, bottom - top) };
+  };
+
+  const updateBadgeBox = (key: string, next: { x: number; y: number; w: number; h: number }) => {
+    const current = badgeRectForSlot(key);
+    if (!current) return;
+    const scaleX = calendarLayout.badgeScaleX ?? 1;
+    const scaleY = calendarLayout.badgeScaleY ?? 1;
+    const offsetX = calendarLayout.badgeOffsetX ?? 0;
+    const offsetY = calendarLayout.badgeOffsetY ?? 0;
+    const baseW = current.w / Math.max(0.01, scaleX);
+    const baseH = current.h / Math.max(0.01, scaleY);
+    const baseCenterX = current.x + current.w / 2 - offsetX;
+    const baseCenterY = current.y + current.h / 2 - offsetY;
+    updateCalendarLayout({
+      badgeScaleX: clamp(next.w / Math.max(0.01, baseW), 0.5, 1.8),
+      badgeScaleY: clamp(next.h / Math.max(0.01, baseH), 0.5, 1.8),
+      badgeOffsetX: clamp(next.x + next.w / 2 - baseCenterX, -0.35, 0.35),
+      badgeOffsetY: clamp(next.y + next.h / 2 - baseCenterY, -0.35, 0.35),
+    });
+  };
+
+  const updateNotesBox = (key: string, next: { x: number; y: number; w: number; h: number }) => {
+    const current = notesRectForSlot(key);
+    if (!current) return;
+    const scaleX = calendarLayout.notesScaleX ?? 1;
+    const scaleY = calendarLayout.notesScaleY ?? 1;
+    const offsetX = calendarLayout.notesOffsetX ?? 0;
+    const offsetY = calendarLayout.notesOffsetY ?? 0;
+    const baseW = current.w / Math.max(0.01, scaleX);
+    const baseH = current.h / Math.max(0.01, scaleY);
+    const baseCenterX = current.x + current.w / 2 - offsetX;
+    const baseCenterY = current.y + current.h / 2 - offsetY;
+    updateCalendarLayout({
+      notesScaleX: clamp(next.w / Math.max(0.01, baseW), 0.3, 2.5),
+      notesScaleY: clamp(next.h / Math.max(0.01, baseH), 0.3, 2.5),
+      notesOffsetX: clamp(next.x + next.w / 2 - baseCenterX, -0.5, 0.5),
+      notesOffsetY: clamp(next.y + next.h / 2 - baseCenterY, -0.5, 0.5),
+    });
+  };
+
+  const photoRectForSlot = (key: string) => {
+    const page = pageForSlot(key);
+    if (!page || !profile || (page.role !== 'month' && page.role !== 'ribbon')) return null;
+    const node = page.objects.find(
+      (object) => object.kind === 'photo' && object.name === 'month-photo',
+    );
+    if (!node || node.kind !== 'photo' || !node.visible) return null;
+    const size = profile.pageTrimMm;
+    const left = clamp(node.transform.x / size.w, 0, 1);
+    const top = clamp(node.transform.y / size.h, 0, 1);
+    const right = clamp((node.transform.x + node.transform.w) / size.w, 0, 1);
+    const bottom = clamp((node.transform.y + node.transform.h) / size.h, 0, 1);
+    return { x: left, y: top, w: Math.max(0, right - left), h: Math.max(0, bottom - top) };
+  };
+
+  const updatePhotoBox = (key: string, next: { x: number; y: number; w: number; h: number }) => {
+    const current = photoRectForSlot(key);
+    if (!current) return;
+    const scaleX = calendarLayout.photoScaleX ?? 1;
+    const scaleY = calendarLayout.photoScaleY ?? 1;
+    const offsetX = calendarLayout.photoOffsetX ?? 0;
+    const offsetY = calendarLayout.photoOffsetY ?? 0;
+    const baseW = current.w / Math.max(0.01, scaleX);
+    const baseH = current.h / Math.max(0.01, scaleY);
+    const baseCenterX = current.x + current.w / 2 - offsetX;
+    const baseCenterY = current.y + current.h / 2 - offsetY;
+    updateCalendarLayout({
+      photoScaleX: clamp(next.w / Math.max(0.01, baseW), 0.3, 2.5),
+      photoScaleY: clamp(next.h / Math.max(0.01, baseH), 0.3, 2.5),
+      photoOffsetX: clamp(next.x + next.w / 2 - baseCenterX, -0.5, 0.5),
+      photoOffsetY: clamp(next.y + next.h / 2 - baseCenterY, -0.5, 0.5),
+    });
+  };
+
   const productPreviews = useMemo(() => {
     const result: Partial<Record<TypeId, { doc: ProjectDoc; pageIndex: number }>> = {};
     const previewSlots = photos.length
@@ -1069,7 +1161,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setCalendarLayout((current) => ({ ...current, ...patch }));
   };
 
-  const selectElement = (element: 'calendar' | 'badge') => {
+  const selectElement = (element: 'calendar' | 'badge' | 'notes' | 'photo') => {
     setSelectedElement(element);
     if (!appearanceRef.current) return;
     appearanceRef.current.open = true;
@@ -1474,6 +1566,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   const photoBox = slotPhotoBox(key);
                   const calendarRect = calendarRectForSlot(key);
                   const badgeRect = badgeRectForSlot(key);
+                  const notesRect = notesRectForSlot(key);
+                  const photoRect = photoRectForSlot(key);
                   const rulerSize = pageRulerSizeForSlot(key);
                   const node = photoNodeForSlot(key);
                   const hitPhoto = node
@@ -1563,13 +1657,36 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                               />
                             ) : null}
                             {badgeRect ? (
-                              <BadgeDragOverlay
+                              <BoxDragOverlay
                                 rect={badgeRect}
-                                layout={calendarLayout}
-                                onChange={setCalendarLayout}
-                                onSelect={() => selectElement('badge')}
                                 active={selectedElement === 'badge'}
+                                zIndex={30}
                                 label={t('create.calendarMoveBadge')}
+                                resizeLabel={t('create.calendarResize')}
+                                onSelect={() => selectElement('badge')}
+                                onChange={(box) => updateBadgeBox(key, box)}
+                              />
+                            ) : null}
+                            {notesRect ? (
+                              <BoxDragOverlay
+                                rect={notesRect}
+                                active={selectedElement === 'notes'}
+                                zIndex={20}
+                                label={t('create.notesMove')}
+                                resizeLabel={t('create.notesResize')}
+                                onSelect={() => selectElement('notes')}
+                                onChange={(box) => updateNotesBox(key, box)}
+                              />
+                            ) : null}
+                            {photoRect && selectedElement === 'photo' ? (
+                              <BoxDragOverlay
+                                rect={photoRect}
+                                active
+                                zIndex={15}
+                                label={t('create.photoMove')}
+                                resizeLabel={t('create.photoResize')}
+                                onSelect={() => selectElement('photo')}
+                                onChange={(box) => updatePhotoBox(key, box)}
                               />
                             ) : null}
                             {photoBox && hitPhoto ? (
@@ -1623,6 +1740,13 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                               {modeIcon(option)}
                             </IconButton>
                           ))}
+                          <IconButton
+                            label={t('create.photoMove')}
+                            active={selectedElement === 'photo'}
+                            onClick={() => selectElement('photo')}
+                          >
+                            <Move size={15} />
+                          </IconButton>
                           <span className="mx-1 h-5 w-px bg-[var(--border)]" />
                           <IconButton
                             label={t('create.removePhoto')}
@@ -1656,7 +1780,11 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                       <p className="rounded-md bg-[var(--surface-2)] px-2 py-1 text-[11px] font-bold text-[var(--primary)]">
                         {selectedElement === 'calendar'
                           ? t('create.calendarProperties')
-                          : t('create.badgeProperties')}
+                          : selectedElement === 'badge'
+                            ? t('create.badgeProperties')
+                            : selectedElement === 'notes'
+                              ? t('create.notesProperties')
+                              : t('create.photoProperties')}
                       </p>
                     ) : null}
                     <label className="flex items-center gap-2 text-sm">
