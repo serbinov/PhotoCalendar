@@ -198,7 +198,7 @@ function drawMonthCalendar(
   }
 
   ctx.font = `${minimal ? 700 : 600} ${Math.max(1.6, weekdayPx * (minimal ? 0.5 : 0.55))}px ${node.fontFamily}`;
-  ctx.textAlign = 'center';
+  ctx.textAlign = numberAlign;
   const headers = Array.from({ length: 7 }, (_, i) =>
     weekdayShort((i + node.weekStartsOn) % 7, locale),
   );
@@ -206,7 +206,8 @@ function drawMonthCalendar(
     const dow = (i + node.weekStartsOn) % 7;
     const weekendHeader = dow === 0 || dow === 6;
     ctx.fillStyle = minimal ? (weekendHeader ? node.weekendColor : node.color) : node.mutedColor;
-    ctx.fillText(label, columnX(i) + cellW / 2, gridTop + weekdayPx / 2);
+    const headerX = numberAlign === 'center' ? columnX(i) + cellW / 2 : columnX(i) + 0.4 * pxPerMm;
+    ctx.fillText(label, headerX, gridTop + weekdayPx / 2);
   });
 
   if (node.headerRule) {

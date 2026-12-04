@@ -1202,7 +1202,7 @@ export function buildStyledMonthPage(
     placeBadge(
       {
         x: -size.w * 0.02,
-        y: Math.max(pad, photoBottom - size.h * 0.052),
+        y: Math.max(pad, photoBottom - size.h * 0.11),
         w: size.w * 0.52,
         h: size.h * 0.08,
       },
