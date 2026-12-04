@@ -131,7 +131,7 @@ export const DEFAULT_CALENDAR_LAYOUT: CalendarLayout = {
   offsetY: 0,
   fullPage: false,
   photoUnderCalendar: false,
-  backgroundVisible: true,
+  backgroundVisible: false,
   fontScale: 1,
   outlineEvents: false,
   layerOrder: 'calendar-front',

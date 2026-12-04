@@ -30,7 +30,6 @@ import {
 } from '@/core/templates/styles';
 import { PRINT_PROFILES, getProfile } from '@/core/print/printProfiles';
 import { formatLabel } from '@/core/print/formats';
-import { componentSize } from '@/core/print/printGeometry';
 import { createDraftProject } from './draftProject';
 import { exportDocumentPdf } from '@/core/export/exportDocument';
 import { renderPageToBlob } from '@/core/export/renderPages';
@@ -818,11 +817,15 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     }).rect;
   };
 
+  const pageSize = (page: Page) =>
+    profile?.components.find((component) => component.kind === page.components.kind)?.trimMm ??
+    profile?.pageTrimMm ?? { w: 1, h: 1 };
+
   const slotPhotoBox = (key: string) => {
     const page = pageForSlot(key);
     const node = photoNodeForSlot(key);
     if (!page || !node || !node.visible || !profile) return null;
-    const size = page.role === 'ribbon' ? componentSize(profile, 'ribbon') : profile.pageTrimMm;
+    const size = pageSize(page);
     return {
       left: (node.transform.x / size.w) * 100,
       top: (node.transform.y / size.h) * 100,
@@ -842,7 +845,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
           ? page.objects.find((object) => object.kind === 'calendar')
           : undefined;
     if (!node || node.kind !== 'calendar' || !node.visible) return null;
-    const size = page.role === 'ribbon' ? componentSize(profile, 'ribbon') : profile.pageTrimMm;
+    const size = pageSize(page);
     const left = clamp(node.transform.x / size.w, 0, 1);
     const top = clamp(node.transform.y / size.h, 0, 1);
     const right = clamp((node.transform.x + node.transform.w) / size.w, 0, 1);
@@ -852,8 +855,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
 
   const pageRulerSizeForSlot = (key: string) => {
     const page = pageForSlot(key);
-    if (!profile) return null;
-    return page?.role === 'ribbon' ? componentSize(profile, 'ribbon') : profile.pageTrimMm;
+    if (!profile || !page) return null;
+    return pageSize(page);
   };
 
   const badgeRectForSlot = (key: string) => {
@@ -863,13 +866,15 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       (object) => object.kind === 'decor' && object.name === 'month-badge-fill',
     );
     if (!node || node.kind !== 'decor' || !node.visible) return null;
-    const size = profile.pageTrimMm;
+    const size = pageSize(page);
     const left = clamp(node.transform.x / size.w, 0, 1);
     const top = clamp(node.transform.y / size.h, 0, 1);
     const right = clamp((node.transform.x + node.transform.w) / size.w, 0, 1);
     const bottom = clamp((node.transform.y + node.transform.h) / size.h, 0, 1);
     return { x: left, y: top, w: Math.max(0, right - left), h: Math.max(0, bottom - top) };
   };
+
+  const previewCalendarLayout = useMemo(() => styleCalendarLayout(PREVIEW_STYLE), []);
 
   const productPreviews = useMemo(() => {
     const result: Partial<Record<TypeId, { doc: ProjectDoc; pageIndex: number }>> = {};
@@ -890,7 +895,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         photos,
         slotPhotos: previewSlots,
         styleId: PREVIEW_STYLE,
-        calendarLayout,
+        calendarLayout: previewCalendarLayout,
       });
       const index = built.pages.findIndex(
         (page) => page.role === 'cover' || page.role === 'poster',
@@ -898,7 +903,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       result[type.id] = { doc: built, pageIndex: index < 0 ? 0 : index };
     }
     return result;
-  }, [photos, year, locale, calendarLayout]);
+  }, [photos, year, locale, previewCalendarLayout]);
 
   const sizePreviewsByType = useMemo(() => {
     const previewSlots = photos.length
@@ -923,7 +928,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
           photos,
           slotPhotos: previewSlots,
           styleId: PREVIEW_STYLE,
-          calendarLayout,
+          calendarLayout: previewCalendarLayout,
         });
         const index = built.pages.findIndex(
           (page) => page.role === 'month' || page.role === 'cover' || page.role === 'poster',
@@ -932,7 +937,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       });
     }
     return result;
-  }, [photos, year, locale, calendarLayout]);
+  }, [photos, year, locale, previewCalendarLayout]);
 
   useEffect(() => {
     if (photoSource === 'own' || demoImportStarted.current) return;
@@ -1670,7 +1675,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     <label className="flex items-center gap-2 text-sm">
                       <input
                         type="checkbox"
-                        checked={calendarLayout.backgroundVisible ?? true}
+                        checked={calendarLayout.backgroundVisible ?? false}
                         onChange={(event) =>
                           updateCalendarLayout({
                             backgroundVisible: event.target.checked,

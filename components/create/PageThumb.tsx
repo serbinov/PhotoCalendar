@@ -43,10 +43,32 @@ export function PageThumb({
   const pageSize = component?.trimMm ?? profile.pageTrimMm;
   const key = `${doc.id}:${page?.id ?? pageIndex}:${widthPx}`;
   const [entry, setEntry] = useState<{ key: string; url: string } | null>(null);
+  const [visible, setVisible] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
   const urlRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!page) return;
+    const element = rootRef.current;
+    if (!element) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      const frame = requestAnimationFrame(() => setVisible(true));
+      return () => cancelAnimationFrame(frame);
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((item) => item.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '240px' },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!page || !visible) return;
     let cancelled = false;
 
     const run = async () => {
@@ -75,7 +97,7 @@ export function PageThumb({
     return () => {
       cancelled = true;
     };
-  }, [doc, page, pageIndex, profile, pageSize, widthPx, key]);
+  }, [doc, page, pageIndex, profile, pageSize, widthPx, key, visible]);
 
   useEffect(
     () => () => {
@@ -91,6 +113,7 @@ export function PageThumb({
 
   return (
     <div
+      ref={rootRef}
       className={cn(
         'relative touch-manipulation select-none overflow-hidden rounded-none bg-[var(--surface-2)]',
         className,

@@ -345,7 +345,7 @@ export function styleCalendarLayout(styleId?: string | null): CalendarLayout {
     gridLineColor: style.palette.line,
     eventColor: style.palette.accent2,
     backgroundColor: style.palette.bg,
-    backgroundVisible: true,
+    backgroundVisible: false,
     badgeColor: style.palette.accent,
     badgeTextColor: style.palette.onAccent,
     ...preset,

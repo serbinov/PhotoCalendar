@@ -82,7 +82,11 @@ describe('styled calendar templates', () => {
       weekStartsOn: 1,
       locale: 'ru',
       photos: [photo('poster')],
-      calendarLayout: { ...styleCalendarLayout('warm'), backgroundColor: '#123456' },
+      calendarLayout: {
+        ...styleCalendarLayout('warm'),
+        backgroundColor: '#123456',
+        backgroundVisible: true,
+      },
     });
     expect(colored[0]!.background).toBe('#123456');
 
