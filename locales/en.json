@@ -494,6 +494,8 @@
     "styleTitle": "Choose a style",
     "styleSubtitle": "A ready-made design: colors, decoration and emoji. Your photos replace the samples without changing the layout.",
     "photosTitle": "Your photos",
+    "posterPhotosHint": "{count} photos on the poster",
+    "posterPreviewHint": "One sheet: all photos and mini calendars. Pick a photo on the left to adjust its crop.",
     "photosSubtitle": "Replace the demo photos with your own — the design and element placement stay the same.",
     "demo": "Demo photos",
     "own": "Your photos",

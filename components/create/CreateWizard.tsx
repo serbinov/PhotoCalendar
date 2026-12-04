@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
@@ -40,6 +40,7 @@ import { DEMO_SOURCES } from '@/lib/photoLibrary';
 import { analyzeDimensions, type FocusPoint } from '@/core/photo-analysis/photoAnalyzer';
 import { computeCrop } from '@/core/layout/cropEngine';
 import { monthNameCapitalized } from '@/lib/dateFormat';
+import type { Locale } from '@/lib/locales';
 import { loadPhotoImage } from '@/lib/photoImages';
 import { flags } from '@/lib/flags';
 import { cn, clamp, uid } from '@/lib/utils';
@@ -339,9 +340,6 @@ function focusFromEvent(
   };
 }
 
-const SLOT_PREVIEW_W = 140;
-const SLOT_PREVIEW_H = 180;
-
 function SlotPhoto({
   photo,
   mode,
@@ -349,6 +347,7 @@ function SlotPhoto({
   cropRect,
   onFocus,
   emptyLabel,
+  compact = false,
 }: {
   photo?: PhotoRef;
   mode: SlotMode;
@@ -356,9 +355,12 @@ function SlotPhoto({
   cropRect?: { x: number; y: number; w: number; h: number };
   onFocus: (focus: FocusPoint) => void;
   emptyLabel: string;
+  compact?: boolean;
 }) {
   const [url, setUrl] = useState<string | null>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const previewW = compact ? 96 : 140;
+  const previewH = compact ? 120 : 180;
 
   useEffect(() => {
     if (!photo) return;
@@ -372,11 +374,11 @@ function SlotPhoto({
   }, [photo]);
 
   const aspect = photo && photo.width && photo.height ? photo.width / photo.height : 1;
-  const containerAspect = SLOT_PREVIEW_W / SLOT_PREVIEW_H;
-  const drawnW = aspect > containerAspect ? SLOT_PREVIEW_W : SLOT_PREVIEW_H * aspect;
-  const drawnH = aspect > containerAspect ? SLOT_PREVIEW_W / aspect : SLOT_PREVIEW_H;
-  const offsetX = (SLOT_PREVIEW_W - drawnW) / 2;
-  const offsetY = (SLOT_PREVIEW_H - drawnH) / 2;
+  const containerAspect = previewW / previewH;
+  const drawnW = aspect > containerAspect ? previewW : previewH * aspect;
+  const drawnH = aspect > containerAspect ? previewW / aspect : previewH;
+  const offsetX = (previewW - drawnW) / 2;
+  const offsetY = (previewH - drawnH) / 2;
   const focusLeft = focus ? offsetX + focus.x * drawnW : 0;
   const focusTop = focus ? offsetY + focus.y * drawnH : 0;
   const frame =
@@ -396,7 +398,7 @@ function SlotPhoto({
         if (photo) onFocus(focusFromEvent(event, photo, 'fit'));
       }}
       className="relative shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-2)]"
-      style={{ width: SLOT_PREVIEW_W, height: SLOT_PREVIEW_H }}
+      style={{ width: previewW, height: previewH }}
       aria-label={emptyLabel}
     >
       {photo && url ? (
@@ -473,6 +475,147 @@ export interface CreateWizardProps {
   initialProject?: ProjectDoc | null;
 }
 
+interface PosterEditorProps {
+  doc: ProjectDoc;
+  profile: PrintProfile;
+  pageIndex: number;
+  slotKeys: string[];
+  slotState: SlotStateMap;
+  photos: PhotoRef[];
+  locale: Locale;
+  focusById: Record<string, FocusPoint>;
+  posterKey: string;
+  busy: boolean;
+  modeLabel: (mode: SlotMode) => string;
+  modeIcon: (mode: SlotMode) => ReactNode;
+  cropRectFor: (key: string) => { x: number; y: number; w: number; h: number } | undefined;
+  onFocus: (photoId: string, focus: FocusPoint) => void;
+  onSelectPoster: (key: string) => void;
+  onUpload: (key: string) => void;
+  onMode: (key: string, mode: SlotMode) => void;
+  onRemove: (key: string) => void;
+}
+
+function PosterEditor({
+  doc,
+  profile,
+  pageIndex,
+  slotKeys,
+  slotState,
+  photos,
+  locale,
+  focusById,
+  posterKey,
+  busy,
+  modeLabel,
+  modeIcon,
+  cropRectFor,
+  onFocus,
+  onSelectPoster,
+  onUpload,
+  onMode,
+  onRemove,
+}: PosterEditorProps) {
+  const { t } = useT();
+  const activeSlot = slotState[posterKey];
+  const activeMode = activeSlot?.mode ?? 'auto';
+  const activeLabel = monthNameCapitalized(Number(posterKey.replace('month-', '')), locale);
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
+      <div className="min-w-0">
+        <div className="mb-2 flex items-baseline justify-between gap-2">
+          <span className="pcs-label">{t('create.photosTitle')}</span>
+          <span className="text-[11px] text-[var(--muted)]">
+            {t('create.posterPhotosHint', { count: slotKeys.length })}
+          </span>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {slotKeys.map((key) => {
+            const slot = slotState[key];
+            const photo = photos.find((item) => item.id === slot?.photoId);
+            const selected = key === posterKey;
+            const label = monthNameCapitalized(Number(key.replace('month-', '')), locale);
+            return (
+              <div
+                key={key}
+                role="button"
+                tabIndex={0}
+                aria-pressed={selected}
+                onClick={() => onSelectPoster(key)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    onSelectPoster(key);
+                  }
+                }}
+                className={cn(
+                  'pcs-card cursor-pointer p-1.5 transition',
+                  selected
+                    ? 'ring-2 ring-[var(--primary)]'
+                    : 'hover:ring-1 hover:ring-[var(--primary)]/40',
+                )}
+              >
+                <SlotPhoto
+                  compact
+                  photo={photo}
+                  mode={slot?.mode ?? 'auto'}
+                  focus={photo ? focusById[photo.id] : undefined}
+                  cropRect={cropRectFor(key)}
+                  onFocus={(focus) => {
+                    if (photo) onFocus(photo.id, focus);
+                  }}
+                  emptyLabel={t('create.noPhoto')}
+                />
+                <div className="mt-1 flex min-w-0 items-center justify-between gap-1">
+                  <span className="truncate text-[11px] font-bold">{label}</span>
+                  <span className="shrink-0 text-[9px] text-[var(--muted)]">
+                    {modeLabel(slot?.mode ?? 'auto')}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="pcs-card mt-2 flex flex-wrap items-center gap-1.5 p-2">
+          <span className="mr-auto text-xs font-bold">{activeLabel}</span>
+          <IconButton
+            label={t('create.uploadSlot')}
+            onClick={() => onUpload(posterKey)}
+            disabled={busy}
+          >
+            <Upload size={14} />
+          </IconButton>
+          {(['fit', 'stretch', 'auto'] as const).map((option) => (
+            <IconButton
+              key={option}
+              label={modeLabel(option)}
+              active={activeMode === option}
+              onClick={() => onMode(posterKey, option)}
+            >
+              {modeIcon(option)}
+            </IconButton>
+          ))}
+          <span className="mx-1 h-5 w-px bg-[var(--border)]" />
+          <IconButton label={t('create.removePhoto')} danger onClick={() => onRemove(posterKey)}>
+            <Trash2 size={14} />
+          </IconButton>
+        </div>
+      </div>
+      <div className="flex flex-col items-center gap-2">
+        {pageIndex >= 0 ? (
+          <div className="relative w-full max-w-[600px] touch-manipulation select-none overflow-hidden">
+            <PageThumb doc={doc} pageIndex={pageIndex} widthPx={900} />
+            <PageRuler widthMm={profile.pageTrimMm.w} heightMm={profile.pageTrimMm.h} />
+          </div>
+        ) : null}
+        <p className="max-w-[600px] text-center text-[11px] leading-snug text-[var(--muted)]">
+          {t('create.posterPreviewHint')}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const { t, locale } = useT();
   const searchParams = useSearchParams();
@@ -497,6 +640,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const [banner, setBanner] = useState<string | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [expandedSlot, setExpandedSlot] = useState<string | null>(null);
+  const [posterFocusKey, setPosterFocusKey] = useState('month-0');
   const [selectedElement, setSelectedElement] = useState<'calendar' | 'badge' | null>(null);
   const [demoLoaded, setDemoLoaded] = useState(false);
   const [focusById, setFocusById] = useState<Record<string, FocusPoint>>({});
@@ -522,6 +666,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
 
   const profile = profileId ? getProfile(profileId) : null;
   const style = styleId ? findStyle(styleId) : null;
+  const isPoster = profile?.components.some((component) => component.kind === 'poster') ?? false;
   const slotKeys = useMemo(() => slotKeysFor(profile), [profile]);
   const slots = slotKeys.length;
   const slotHint =
@@ -1273,168 +1418,205 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                 />
               </div>
 
-              <div className="hidden gap-3 px-1 text-xs font-bold text-[var(--muted)] lg:grid lg:grid-cols-[200px_minmax(0,1fr)]">
-                <span>{t('create.photosTitle')}</span>
-                <span>{t('create.previewLabel')}</span>
-              </div>
+              {!isPoster ? (
+                <div className="hidden gap-3 px-1 text-xs font-bold text-[var(--muted)] lg:grid lg:grid-cols-[200px_minmax(0,1fr)]">
+                  <span>{t('create.photosTitle')}</span>
+                  <span>{t('create.previewLabel')}</span>
+                </div>
+              ) : null}
 
-              {slotKeys.map((key) => {
-                const slot = slotState[key];
-                const photo = photos.find((item) => item.id === slot?.photoId);
-                const label =
-                  key === 'cover'
-                    ? t('create.cover')
-                    : monthNameCapitalized(Number(key.replace('month-', '')), locale);
-                const previewIndex = pageIndexForSlot(key);
-                const cropRect = slotCropRect(key);
-                const photoBox = slotPhotoBox(key);
-                const calendarRect = calendarRectForSlot(key);
-                const badgeRect = badgeRectForSlot(key);
-                const rulerSize = pageRulerSizeForSlot(key);
-                const node = photoNodeForSlot(key);
-                const hitPhoto = node ? photos.find((item) => item.id === node.photoId) : undefined;
-                const mode = slot?.mode ?? 'auto';
-                const isExpanded = expandedSlot === key;
-                return (
-                  <div
-                    key={key}
-                    className={cn(
-                      'grid items-start gap-3',
-                      isExpanded ? 'grid-cols-1' : 'lg:grid-cols-[200px_minmax(0,1fr)]',
-                    )}
-                  >
-                    {!isExpanded ? (
-                      <div className="pcs-card flex flex-col items-center justify-start gap-2 p-3">
-                        <SlotPhoto
-                          photo={photo}
-                          mode={mode}
-                          focus={photo ? focusById[photo.id] : undefined}
-                          cropRect={cropRect}
-                          onFocus={(focus) => {
-                            if (photo)
-                              setFocusById((current) => ({ ...current, [photo.id]: focus }));
-                          }}
-                          emptyLabel={t('create.noPhoto')}
-                        />
-                        <span className="text-sm font-bold">{label}</span>
-                        <span className="text-[11px] text-[var(--muted)]">{modeLabel(mode)}</span>
-                      </div>
-                    ) : null}
-
-                    <div className={cn('flex flex-col items-center gap-3', isExpanded && 'w-full')}>
-                      {doc && previewIndex >= 0 ? (
-                        <div
-                          className={cn(
-                            'relative w-full touch-manipulation select-none overflow-hidden',
-                            isExpanded ? 'max-w-[900px]' : 'max-w-[600px]',
-                          )}
-                          onClick={() => setSelectedElement(null)}
-                        >
-                          <PageThumb
-                            doc={doc}
-                            pageIndex={previewIndex}
-                            widthPx={isExpanded ? 1100 : 800}
-                          />
-                          {rulerSize ? (
-                            <PageRuler widthMm={rulerSize.w} heightMm={rulerSize.h} />
-                          ) : null}
-                          {previewIndex >= 0 ? (
-                            <button
-                              type="button"
-                              aria-label={isExpanded ? t('common.zoomOut') : t('common.zoomIn')}
-                              onClick={() =>
-                                setExpandedSlot((current) => (current === key ? null : key))
-                              }
-                              className="absolute right-1 top-1 z-30 inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--surface)]/90 text-[var(--text)] shadow-sm ring-1 ring-[var(--border)] transition hover:bg-[var(--surface)]"
-                            >
-                              {isExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-                            </button>
-                          ) : null}
-                          {calendarRect && !calendarLayout.fullPage ? (
-                            <CalendarDragOverlay
-                              rect={calendarRect}
-                              layout={calendarLayout}
-                              onChange={setCalendarLayout}
-                              onSelect={() => selectElement('calendar')}
-                              active={selectedElement === 'calendar'}
-                              moveLabel={t('create.calendarMove')}
-                              resizeLabel={t('create.calendarResize')}
-                            />
-                          ) : null}
-                          {badgeRect ? (
-                            <BadgeDragOverlay
-                              rect={badgeRect}
-                              layout={calendarLayout}
-                              onChange={setCalendarLayout}
-                              onSelect={() => selectElement('badge')}
-                              active={selectedElement === 'badge'}
-                              label={t('create.calendarMoveBadge')}
-                            />
-                          ) : null}
-                          {photoBox && hitPhoto ? (
-                            <button
-                              type="button"
-                              aria-label={t('create.slotCropHint')}
-                              className="absolute touch-manipulation cursor-crosshair rounded-sm border border-transparent transition-colors hover:border-[var(--primary)] hover:bg-[var(--primary)]/5"
-                              style={photoBox}
-                              onClick={(event) => {
-                                const rect = event.currentTarget.getBoundingClientRect();
-                                const u = Math.max(
-                                  0,
-                                  Math.min(1, (event.clientX - rect.left) / rect.width),
-                                );
-                                const v = Math.max(
-                                  0,
-                                  Math.min(1, (event.clientY - rect.top) / rect.height),
-                                );
-                                const crop =
-                                  mode === 'auto' ? cropRect : { x: 0, y: 0, w: 1, h: 1 };
-                                if (!crop) return;
-                                setFocusById((current) => ({
-                                  ...current,
-                                  [hitPhoto.id]: {
-                                    x: crop.x + u * crop.w,
-                                    y: crop.y + v * crop.h,
-                                  },
-                                }));
-                              }}
-                            />
-                          ) : null}
-                        </div>
-                      ) : (
-                        <span className="text-xs text-[var(--muted)]">{t('create.noPhoto')}</span>
+              {isPoster ? (
+                doc && profile ? (
+                  <PosterEditor
+                    doc={doc}
+                    profile={profile}
+                    pageIndex={pageIndexForSlot('month-0')}
+                    slotKeys={slotKeys}
+                    slotState={slotState}
+                    photos={photos}
+                    locale={locale}
+                    focusById={focusById}
+                    posterKey={
+                      slotKeys.includes(posterFocusKey)
+                        ? posterFocusKey
+                        : (slotKeys[0] ?? 'month-0')
+                    }
+                    busy={busy}
+                    modeLabel={modeLabel}
+                    modeIcon={modeIcon}
+                    cropRectFor={slotCropRect}
+                    onFocus={(photoId, focus) =>
+                      setFocusById((current) => ({ ...current, [photoId]: focus }))
+                    }
+                    onSelectPoster={setPosterFocusKey}
+                    onUpload={(key) => openUpload(key)}
+                    onMode={setSlotMode}
+                    onRemove={clearSlot}
+                  />
+                ) : null
+              ) : (
+                slotKeys.map((key) => {
+                  const slot = slotState[key];
+                  const photo = photos.find((item) => item.id === slot?.photoId);
+                  const label =
+                    key === 'cover'
+                      ? t('create.cover')
+                      : monthNameCapitalized(Number(key.replace('month-', '')), locale);
+                  const previewIndex = pageIndexForSlot(key);
+                  const cropRect = slotCropRect(key);
+                  const photoBox = slotPhotoBox(key);
+                  const calendarRect = calendarRectForSlot(key);
+                  const badgeRect = badgeRectForSlot(key);
+                  const rulerSize = pageRulerSizeForSlot(key);
+                  const node = photoNodeForSlot(key);
+                  const hitPhoto = node
+                    ? photos.find((item) => item.id === node.photoId)
+                    : undefined;
+                  const mode = slot?.mode ?? 'auto';
+                  const isExpanded = expandedSlot === key;
+                  return (
+                    <div
+                      key={key}
+                      className={cn(
+                        'grid items-start gap-3',
+                        isExpanded ? 'grid-cols-1' : 'lg:grid-cols-[200px_minmax(0,1fr)]',
                       )}
-                      <div className="flex flex-wrap items-center justify-center gap-1.5">
-                        <IconButton
-                          label={t('create.uploadSlot')}
-                          onClick={() => openUpload(key)}
-                          disabled={busy}
-                        >
-                          <Upload size={15} />
-                        </IconButton>
-                        {(['fit', 'stretch', 'auto'] as const).map((option) => (
-                          <IconButton
-                            key={option}
-                            label={modeLabel(option)}
-                            active={mode === option}
-                            onClick={() => setSlotMode(key, option)}
+                    >
+                      {!isExpanded ? (
+                        <div className="pcs-card flex flex-col items-center justify-start gap-2 p-3">
+                          <SlotPhoto
+                            photo={photo}
+                            mode={mode}
+                            focus={photo ? focusById[photo.id] : undefined}
+                            cropRect={cropRect}
+                            onFocus={(focus) => {
+                              if (photo)
+                                setFocusById((current) => ({ ...current, [photo.id]: focus }));
+                            }}
+                            emptyLabel={t('create.noPhoto')}
+                          />
+                          <span className="text-sm font-bold">{label}</span>
+                          <span className="text-[11px] text-[var(--muted)]">{modeLabel(mode)}</span>
+                        </div>
+                      ) : null}
+
+                      <div
+                        className={cn('flex flex-col items-center gap-3', isExpanded && 'w-full')}
+                      >
+                        {doc && previewIndex >= 0 ? (
+                          <div
+                            className={cn(
+                              'relative w-full touch-manipulation select-none overflow-hidden',
+                              isExpanded ? 'max-w-[900px]' : 'max-w-[600px]',
+                            )}
+                            onClick={() => setSelectedElement(null)}
                           >
-                            {modeIcon(option)}
+                            <PageThumb
+                              doc={doc}
+                              pageIndex={previewIndex}
+                              widthPx={isExpanded ? 1100 : 800}
+                            />
+                            {rulerSize ? (
+                              <PageRuler widthMm={rulerSize.w} heightMm={rulerSize.h} />
+                            ) : null}
+                            {previewIndex >= 0 ? (
+                              <button
+                                type="button"
+                                aria-label={isExpanded ? t('common.zoomOut') : t('common.zoomIn')}
+                                onClick={() =>
+                                  setExpandedSlot((current) => (current === key ? null : key))
+                                }
+                                className="absolute right-1 top-1 z-30 inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--surface)]/90 text-[var(--text)] shadow-sm ring-1 ring-[var(--border)] transition hover:bg-[var(--surface)]"
+                              >
+                                {isExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+                              </button>
+                            ) : null}
+                            {calendarRect && !calendarLayout.fullPage ? (
+                              <CalendarDragOverlay
+                                rect={calendarRect}
+                                layout={calendarLayout}
+                                onChange={setCalendarLayout}
+                                onSelect={() => selectElement('calendar')}
+                                active={selectedElement === 'calendar'}
+                                moveLabel={t('create.calendarMove')}
+                                resizeLabel={t('create.calendarResize')}
+                              />
+                            ) : null}
+                            {badgeRect ? (
+                              <BadgeDragOverlay
+                                rect={badgeRect}
+                                layout={calendarLayout}
+                                onChange={setCalendarLayout}
+                                onSelect={() => selectElement('badge')}
+                                active={selectedElement === 'badge'}
+                                label={t('create.calendarMoveBadge')}
+                              />
+                            ) : null}
+                            {photoBox && hitPhoto ? (
+                              <button
+                                type="button"
+                                aria-label={t('create.slotCropHint')}
+                                className="absolute touch-manipulation cursor-crosshair rounded-sm border border-transparent transition-colors hover:border-[var(--primary)] hover:bg-[var(--primary)]/5"
+                                style={photoBox}
+                                onClick={(event) => {
+                                  const rect = event.currentTarget.getBoundingClientRect();
+                                  const u = Math.max(
+                                    0,
+                                    Math.min(1, (event.clientX - rect.left) / rect.width),
+                                  );
+                                  const v = Math.max(
+                                    0,
+                                    Math.min(1, (event.clientY - rect.top) / rect.height),
+                                  );
+                                  const crop =
+                                    mode === 'auto' ? cropRect : { x: 0, y: 0, w: 1, h: 1 };
+                                  if (!crop) return;
+                                  setFocusById((current) => ({
+                                    ...current,
+                                    [hitPhoto.id]: {
+                                      x: crop.x + u * crop.w,
+                                      y: crop.y + v * crop.h,
+                                    },
+                                  }));
+                                }}
+                              />
+                            ) : null}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-[var(--muted)]">{t('create.noPhoto')}</span>
+                        )}
+                        <div className="flex flex-wrap items-center justify-center gap-1.5">
+                          <IconButton
+                            label={t('create.uploadSlot')}
+                            onClick={() => openUpload(key)}
+                            disabled={busy}
+                          >
+                            <Upload size={15} />
                           </IconButton>
-                        ))}
-                        <span className="mx-1 h-5 w-px bg-[var(--border)]" />
-                        <IconButton
-                          label={t('create.removePhoto')}
-                          danger
-                          onClick={() => clearSlot(key)}
-                        >
-                          <Trash2 size={15} />
-                        </IconButton>
+                          {(['fit', 'stretch', 'auto'] as const).map((option) => (
+                            <IconButton
+                              key={option}
+                              label={modeLabel(option)}
+                              active={mode === option}
+                              onClick={() => setSlotMode(key, option)}
+                            >
+                              {modeIcon(option)}
+                            </IconButton>
+                          ))}
+                          <span className="mx-1 h-5 w-px bg-[var(--border)]" />
+                          <IconButton
+                            label={t('create.removePhoto')}
+                            danger
+                            onClick={() => clearSlot(key)}
+                          >
+                            <Trash2 size={15} />
+                          </IconButton>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
             <aside className="h-fit space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
               <div className="pcs-card space-y-4 p-3">
@@ -1676,7 +1858,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                         className="pcs-input mt-1"
                         value={calendarLayout.emoji ?? ''}
                         maxLength={4}
-                        placeholder="🎂"
+                        placeholder="рџЋ‚"
                         onChange={(event) => updateCalendarLayout({ emoji: event.target.value })}
                       />
                     </label>
@@ -2094,7 +2276,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               {profile ? (
                 <div className="pcs-card p-3">
                   <p className="text-xs font-semibold text-[var(--muted)]">
-                    {formatLabel(profile.pageTrimMm)} {t('common.mm')} · {t('create.mug')}
+                    {formatLabel(profile.pageTrimMm)} {t('common.mm')} В· {t('create.mug')}
                   </p>
                   <div className="mt-2 h-36 text-[var(--text)]">
                     <ScaleMockup page={profile.pageTrimMm} family={profile.family} />
@@ -2120,9 +2302,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
           </div>
 
           <p className="mt-3 text-xs text-[var(--muted)]">
-            {typeId ? t(`typeName.${typeId}`) : ''} ·{' '}
-            {profile ? formatLabel(profile.pageTrimMm) : ''} {t('common.mm')} ·{' '}
-            {style ? t(style.nameKey) : ''} · {year}
+            {typeId ? t(`typeName.${typeId}`) : ''} В·{' '}
+            {profile ? formatLabel(profile.pageTrimMm) : ''} {t('common.mm')} В·{' '}
+            {style ? t(style.nameKey) : ''} В· {year}
           </p>
           <button
             type="button"
