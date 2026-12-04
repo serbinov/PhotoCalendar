@@ -1482,8 +1482,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     <div
                       key={key}
                       className={cn(
-                        'grid items-start gap-3',
-                        isExpanded ? 'grid-cols-1' : 'lg:grid-cols-[200px_minmax(0,1fr)]',
+                        'grid gap-3',
+                        isExpanded
+                          ? 'grid-cols-1 items-start'
+                          : 'items-start lg:grid-cols-[200px_minmax(0,1fr)] lg:items-center',
                       )}
                     >
                       {!isExpanded ? (
@@ -1518,7 +1520,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                             style={
                               rulerSize
                                 ? {
-                                    maxWidth: `min(100%, ${isExpanded ? 1300 : 1000}px, calc((100vh - ${isExpanded ? 100 : 160}px) * ${rulerSize.w / rulerSize.h}))`,
+                                    maxWidth: isExpanded
+                                      ? 'min(100%, 1300px)'
+                                      : `min(100%, 1000px, calc((100vh - 100px) * ${rulerSize.w / rulerSize.h}))`,
                                   }
                                 : undefined
                             }
