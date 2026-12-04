@@ -1,4 +1,4 @@
-/* eslint-disable @next/next/no-img-element */
+﻿/* eslint-disable @next/next/no-img-element */
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -817,15 +817,13 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     }).rect;
   };
 
-  const pageSize = (page: Page) =>
-    profile?.components.find((component) => component.kind === page.components.kind)?.trimMm ??
-    profile?.pageTrimMm ?? { w: 1, h: 1 };
+  const pageSize = () => profile?.pageTrimMm ?? { w: 1, h: 1 };
 
   const slotPhotoBox = (key: string) => {
     const page = pageForSlot(key);
     const node = photoNodeForSlot(key);
     if (!page || !node || !node.visible || !profile) return null;
-    const size = pageSize(page);
+    const size = pageSize();
     return {
       left: (node.transform.x / size.w) * 100,
       top: (node.transform.y / size.h) * 100,
@@ -845,7 +843,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
           ? page.objects.find((object) => object.kind === 'calendar')
           : undefined;
     if (!node || node.kind !== 'calendar' || !node.visible) return null;
-    const size = pageSize(page);
+    const size = pageSize();
     const left = clamp(node.transform.x / size.w, 0, 1);
     const top = clamp(node.transform.y / size.h, 0, 1);
     const right = clamp((node.transform.x + node.transform.w) / size.w, 0, 1);
@@ -856,7 +854,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const pageRulerSizeForSlot = (key: string) => {
     const page = pageForSlot(key);
     if (!profile || !page) return null;
-    return pageSize(page);
+    return pageSize();
   };
 
   const badgeRectForSlot = (key: string) => {
@@ -866,7 +864,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       (object) => object.kind === 'decor' && object.name === 'month-badge-fill',
     );
     if (!node || node.kind !== 'decor' || !node.visible) return null;
-    const size = pageSize(page);
+    const size = pageSize();
     const left = clamp(node.transform.x / size.w, 0, 1);
     const top = clamp(node.transform.y / size.h, 0, 1);
     const right = clamp((node.transform.x + node.transform.w) / size.w, 0, 1);
@@ -1880,7 +1878,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                         className="pcs-input mt-1"
                         value={calendarLayout.emoji ?? ''}
                         maxLength={4}
-                        placeholder="рџЋ‚"
+                        placeholder="СЂСџР‹вЂљ"
                         onChange={(event) => updateCalendarLayout({ emoji: event.target.value })}
                       />
                     </label>
@@ -2298,7 +2296,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               {profile ? (
                 <div className="pcs-card p-3">
                   <p className="text-xs font-semibold text-[var(--muted)]">
-                    {formatLabel(profile.pageTrimMm)} {t('common.mm')} В· {t('create.mug')}
+                    {formatLabel(profile.pageTrimMm)} {t('common.mm')} Р’В· {t('create.mug')}
                   </p>
                   <div className="mt-2 h-36 text-[var(--text)]">
                     <ScaleMockup page={profile.pageTrimMm} family={profile.family} />
@@ -2324,9 +2322,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
           </div>
 
           <p className="mt-3 text-xs text-[var(--muted)]">
-            {typeId ? t(`typeName.${typeId}`) : ''} В·{' '}
-            {profile ? formatLabel(profile.pageTrimMm) : ''} {t('common.mm')} В·{' '}
-            {style ? t(style.nameKey) : ''} В· {year}
+            {typeId ? t(`typeName.${typeId}`) : ''} Р’В·{' '}
+            {profile ? formatLabel(profile.pageTrimMm) : ''} {t('common.mm')} Р’В·{' '}
+            {style ? t(style.nameKey) : ''} Р’В· {year}
           </p>
           <button
             type="button"

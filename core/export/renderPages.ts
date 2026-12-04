@@ -1,5 +1,5 @@
 import type { ObjNode, Page } from '@/types';
-import type { PrintProfile } from '@/types/print';
+import type { PrintProfile, SizeMm } from '@/types/print';
 import type { Locale } from '@/lib/locales';
 import { generateCalendar } from '@/core/calendar/calendarEngine';
 import { buildYearGrid, monthTitle } from '@/core/calendar/calendarLayout';
@@ -14,6 +14,10 @@ export interface RenderOptions {
   loadImage: (photoId: string) => Promise<CanvasImageSource | undefined>;
   /** Hard cap on the raster area in megapixels (default 60). */
   maxMegapixels?: number;
+  /** Render a page component with its own trim size instead of the profile page size. */
+  trimMm?: SizeMm;
+  /** Override the bleed width; previews use 0. */
+  bleedMm?: number;
 }
 
 export interface RenderedPage {
@@ -422,9 +426,11 @@ function effectiveDpi(
   profile: PrintProfile,
   requested: number,
   maxMegapixels: number,
+  trim: SizeMm = profile.pageTrimMm,
+  bleed: number = profile.bleedMm,
 ): { dpi: number; clamped: boolean } {
-  const mediaW = profile.pageTrimMm.w + profile.bleedMm * 2;
-  const mediaH = profile.pageTrimMm.h + profile.bleedMm * 2;
+  const mediaW = trim.w + bleed * 2;
+  const mediaH = trim.h + bleed * 2;
   let dpi = requested;
   let pxPerMm = dpi / 25.4;
   let mp = (mediaW * pxPerMm * mediaH * pxPerMm) / 1_000_000;
@@ -446,10 +452,18 @@ export async function renderPageToBlob(
   if (typeof document === 'undefined')
     throw new Error('renderPageToBlob requires a DOM environment');
   const requested = options.dpi ?? 300;
-  const { dpi, clamped } = effectiveDpi(profile, requested, options.maxMegapixels ?? 60);
+  const trim = options.trimMm ?? profile.pageTrimMm;
+  const bleed = options.bleedMm ?? profile.bleedMm;
+  const { dpi, clamped } = effectiveDpi(
+    profile,
+    requested,
+    options.maxMegapixels ?? 60,
+    trim,
+    bleed,
+  );
   const pxPerMm = dpi / 25.4;
-  const mediaW = profile.pageTrimMm.w + profile.bleedMm * 2;
-  const mediaH = profile.pageTrimMm.h + profile.bleedMm * 2;
+  const mediaW = trim.w + bleed * 2;
+  const mediaH = trim.h + bleed * 2;
   const widthPx = Math.round(mediaW * pxPerMm);
   const heightPx = Math.round(mediaH * pxPerMm);
 
@@ -472,7 +486,7 @@ export async function renderPageToBlob(
 
   // Shift into the bleed area so the trim art is positioned correctly.
   ctx.save();
-  ctx.translate(profile.bleedMm * pxPerMm, profile.bleedMm * pxPerMm);
+  ctx.translate(bleed * pxPerMm, bleed * pxPerMm);
   const ordered = [...page.objects].sort((a, b) => a.z - b.z);
   for (const node of ordered) {
     if (!node.visible) continue;

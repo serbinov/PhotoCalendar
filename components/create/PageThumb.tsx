@@ -37,10 +37,7 @@ export function PageThumb({
 }: PageThumbProps) {
   const profile = getProfile(doc.printProfileId);
   const page = doc.pages[pageIndex];
-  const component = page
-    ? profile.components.find((item) => item.kind === page.components.kind)
-    : undefined;
-  const pageSize = component?.trimMm ?? profile.pageTrimMm;
+  const pageSize = profile.pageTrimMm;
   const key = `${doc.id}:${page?.id ?? pageIndex}:${widthPx}`;
   const [entry, setEntry] = useState<{ key: string; url: string } | null>(null);
   const [visible, setVisible] = useState(false);
@@ -79,6 +76,8 @@ export function PageThumb({
             renderPageToBlob(page, profile, doc.calendar.year, doc.meta.locale as Locale, {
               dpi,
               loadImage: loadPhotoImage,
+              trimMm: pageSize,
+              bleedMm: 0,
             }),
           );
           if (cancelled) return;
