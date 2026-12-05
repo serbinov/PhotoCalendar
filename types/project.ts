@@ -61,6 +61,8 @@ export interface ProjectDoc {
     locale: string;
     author?: string;
     studio?: string;
+    /** Design preset id used by the creation wizard (see CALENDAR_STYLES). */
+    styleId?: string;
   };
   calendar: {
     year: number;

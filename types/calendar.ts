@@ -54,13 +54,13 @@ export interface CalendarSpec {
 
 /** Shared placement and appearance of the calendar block. */
 export interface CalendarLayout {
-  /** Relative width of the calendar block, 0.4..1.6. */
+  /** Relative width of the calendar block, 0.4..3. */
   scaleX: number;
-  /** Relative height of the calendar block, 0.4..1.6. */
+  /** Relative height of the calendar block, 0.4..3. */
   scaleY: number;
-  /** Horizontal shift as a fraction of the page width, -0.35..0.35. */
+  /** Horizontal shift as a fraction of the page width, -1..1. */
   offsetX: number;
-  /** Vertical shift as a fraction of the page height, -0.35..0.35. */
+  /** Vertical shift as a fraction of the page height, -1..1. */
   offsetY: number;
   /** Let the calendar fill the available page area; photos give way. */
   fullPage: boolean;
@@ -96,16 +96,18 @@ export interface CalendarLayout {
   columnGapMm?: number;
   /** Emoji shown next to the month name. */
   emoji?: string;
-  /** Month badge width multiplier, 0.5..1.8. */
+  /** Month badge width multiplier, 0.5..2.4. */
   badgeScaleX?: number;
-  /** Month badge height multiplier, 0.5..1.8. */
+  /** Month badge height multiplier, 0.5..2.4. */
   badgeScaleY?: number;
   /** Month badge horizontal shift as a fraction of page width. */
   badgeOffsetX?: number;
   /** Month badge vertical shift as a fraction of page height. */
   badgeOffsetY?: number;
   /** Month badge shape. */
-  badgeStyle?: 'pill' | 'bar' | 'brush';
+  badgeStyle?: BadgeStyle;
+  /** Hide the month badge completely. */
+  badgeHidden?: boolean;
   /** Month badge text color. */
   badgeTextColor?: string;
   /** Month badge fill color. */
@@ -134,11 +136,42 @@ export interface CalendarLayout {
   photoScaleX?: number;
   /** Photo block height multiplier. */
   photoScaleY?: number;
+  /** Notes/birthdays font stack; falls back to the style font. */
+  notesFontFamily?: string;
+  /** Notes font scale relative to the block, 0.5..2.5. */
+  notesFontScale?: number;
+  /** Notes text color; birthdays fall back to the accent, captions to the ink color. */
+  notesColor?: string;
+  notesBold?: boolean;
+  notesItalic?: boolean;
+  notesUnderline?: boolean;
   showGridLines?: boolean;
   showAdjacentDays?: boolean;
   highlightToday?: boolean;
   numberAlign?: 'left' | 'center';
+  /** Weekday label scale relative to day numbers, 0.3..2 (1 = same size). */
+  weekdayScale?: number;
+  /** Draw a border around every visible block on month pages. */
+  blockOutline?: boolean;
+  blockOutlineColor?: string;
+  blockOutlineWidthMm?: number;
+  /** Free placement for the wizard: offsets win over the outline bounds, with a safety overlap. */
+  offsetLimited?: boolean;
 }
+
+export type BadgeStyle =
+  | 'pill'
+  | 'bar'
+  | 'brush'
+  | 'rounded'
+  | 'outline'
+  | 'underline'
+  | 'tag'
+  | 'shadow'
+  | 'double'
+  | 'flag'
+  | 'oval'
+  | 'split';
 
 export const DEFAULT_CALENDAR_LAYOUT: CalendarLayout = {
   scaleX: 1,

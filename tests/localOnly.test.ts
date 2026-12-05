@@ -107,8 +107,18 @@ describe('local-only runtime', () => {
   });
 
   it('bundles fonts locally through next/font/local', () => {
-    const fonts = readdirSync(path.join(ROOT, 'app', 'fonts'));
-    expect(fonts).toEqual(['nunito-var.ttf']);
+    const fonts = readdirSync(path.join(ROOT, 'app', 'fonts'))
+      .filter((file) => /\.(ttf|otf|woff2?)$/i.test(file))
+      .sort();
+    expect(fonts).toEqual([
+      'caveat.ttf',
+      'lora.ttf',
+      'montserrat.ttf',
+      'noto-emoji.ttf',
+      'nunito-var.ttf',
+      'playfair-display.ttf',
+      'rubik.ttf',
+    ]);
     const layout = readFileSync(path.join(ROOT, 'app', 'layout.tsx'), 'utf8');
     expect(layout).toContain("from 'next/font/local'");
     for (const font of fonts) expect(layout).toContain(`./fonts/${font}`);

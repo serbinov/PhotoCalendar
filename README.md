@@ -9,6 +9,7 @@
 - **Next.js 16** (App Router) + **React 19** + **TypeScript** (strict) — статический экспорт для GitHub Pages.
 - **Tailwind CSS v4** + CSS-переменные для светлой/тёмной темы без FOUC.
 - **zustand** — состояние конструктора; демо-фото в `public/photos` — WebP (2,5 МБ вместо 6,7 МБ JPEG).
+- Шрифты: Nunito, Noto Emoji, Lora, Montserrat, Playfair Display, Rubik и Caveat (все OFL 1.1) в `app/fonts/` через `next/font/local`; эмодзи на Canvas (плашки, декор, заглушки) всегда берутся из `PCS Emoji`, поэтому PDF не зависит от системы.
 - **exifr** — метаданные, **pdf-lib** — PDF, **qrcode** — реальные QR; IndexedDB и форматирование дат — нативные API браузера.
 - **Vitest** (unit) + **Playwright** (e2e).
 
@@ -64,7 +65,7 @@ config/         eslint, vitest, playwright
 
 - **Календарь всегда 42 ячейки** (6×7); `dayOfWeek` — реальный день недели, `isWeekend` выводится из него; пустые ячейки несут реальную дату соседнего месяца.
 - **Все числа печати — из `PrintProfile`** (вылет, safe, корешок, +30 мм заднего листа). Медиабокс = trim + 2×bleed; никаких литералов `424×301`.
-- **Local-first**: фото в IndexedDB, проекты автосохраняются локально в браузере.
+- **Local-first**: фото в IndexedDB, проекты автосохраняются локально в браузере (в том числе выбранный стиль `meta.styleId`, дни рождения и надписи).
 - **Статический экспорт и zero-egress**: нет API routes/middleware, нет сетевых запросов и внешних ресурсов (шрифты/CDN/трекеры).
 
 ## Шаблон «КРАСОЧНО»

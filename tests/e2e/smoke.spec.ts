@@ -1,6 +1,57 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { deflateSync } from 'node:zlib';
+import { expect, test, type Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
+
+/** Minimal valid 4x3 PNG so upload tests do not depend on fixtures. */
+function tinyPng(): Buffer {
+  const width = 4;
+  const height = 3;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, 0x4a)]);
+  const raw = Buffer.concat(Array.from({ length: height }, () => row));
+  const chunk = (type: string, data: Buffer) => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2;
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+function crc32(buffer: Buffer): number {
+  let crc = 0xffffffff;
+  for (const byte of buffer) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+async function openPhotosStep(page: Page): Promise<void> {
+  await page.goto('/gallery/');
+  await page
+    .getByRole('button', { name: /Перекидной/ })
+    .first()
+    .click();
+  await page
+    .getByRole('button', { name: /A4, вертикальный/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Далее' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Ваши фотографии' })).toBeVisible();
+}
 
 test('landing renders hero and navigation', async ({ page }) => {
   await page.goto('/');
@@ -37,8 +88,8 @@ test('wizard goes through type, size, photos and preview', async ({ page }) => {
     .getByRole('button', { name: /Тёплый дом/ })
     .first()
     .click();
+  await page.getByRole('button', { name: 'Дни рождения и надписи' }).click();
   const birthdays = page.locator('details', { hasText: 'Дни рождения' });
-  await birthdays.locator('summary').click();
   await birthdays.getByRole('button', { name: 'Добавить' }).click();
   await birthdays.getByLabel('Имя').fill('Мама');
   await birthdays.getByLabel('Месяц').selectOption('2');
@@ -82,6 +133,131 @@ test('wizard exports a valid multi-page PDF with trim boxes', async ({ page }) =
   const trim = pdf.getPage(1).getTrimBox();
   expect(Math.round(trim.width)).toBe(Math.round((210 * 72) / 25.4));
   expect(Math.round(trim.height)).toBe(Math.round((297 * 72) / 25.4));
+});
+
+test('own photos replace the demo set', async ({ page }) => {
+  await openPhotosStep(page);
+  await expect(page.getByText('Фото: 13')).toBeVisible({ timeout: 30_000 });
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByTestId('upload-all').click(),
+  ]);
+  await chooser.setFiles([
+    { name: 'one.png', mimeType: 'image/png', buffer: tinyPng() },
+    { name: 'two.png', mimeType: 'image/png', buffer: tinyPng() },
+  ]);
+  await expect(page.getByText('Фото: 2')).toBeVisible({ timeout: 30_000 });
+});
+
+test('undo restores the demo photo set after uploading own photos', async ({ page }) => {
+  await openPhotosStep(page);
+  await expect(page.getByText('Фото: 13')).toBeVisible({ timeout: 30_000 });
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByTestId('upload-all').click(),
+  ]);
+  await chooser.setFiles([
+    { name: 'one.png', mimeType: 'image/png', buffer: tinyPng() },
+    { name: 'two.png', mimeType: 'image/png', buffer: tinyPng() },
+  ]);
+  await expect(page.getByText('Фото: 2')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Шаг назад' }).first()).toBeEnabled();
+  await page.keyboard.press('Control+z');
+  await expect(page.getByText('Фото: 13')).toBeVisible({ timeout: 30_000 });
+});
+
+test('photo block keeps its size when dragged repeatedly', async ({ page }) => {
+  await openPhotosStep(page);
+  const row = page.locator('[data-slot-row="month-0"]');
+  await row.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(1200);
+  const pageImage = row.locator('img.object-contain').first();
+  const pageBox = await pageImage.boundingBox();
+  const overlay = row.locator('div[role="button"][aria-label="Переместить фото"]').first();
+  const start = await overlay.boundingBox();
+  expect(start).toBeTruthy();
+  await page.mouse.click(start!.x + 40, start!.y + 25);
+  await page.waitForTimeout(300);
+
+  for (let step = 0; step < 2; step += 1) {
+    const box = await overlay.boundingBox();
+    expect(box).toBeTruthy();
+    const x = box!.x + 40;
+    const y = box!.y + 25;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 70, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+  }
+
+  const after = await overlay.boundingBox();
+  const container = await pageImage.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return { y: rect.y, height: rect.height };
+  });
+  expect(after).toBeTruthy();
+  expect(after!.width).toBeGreaterThan(start!.width * 0.9);
+  expect(after!.height).toBeGreaterThan(start!.height * 0.9);
+  expect(after!.y).toBeGreaterThan(start!.y);
+  expect(after!.y + after!.height).toBeLessThanOrEqual(container.y + container.height + 2);
+  expect(pageBox).toBeTruthy();
+});
+
+test('crop tool changes the visible part of the photo', async ({ page }) => {
+  await openPhotosStep(page);
+  const row = page.locator('[data-slot-row="month-0"]');
+  await row.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(1200);
+  const image = row.locator('img.object-contain').first();
+  const before = await image.getAttribute('src');
+  await row.getByRole('button', { name: 'Кадрировать' }).click();
+  const handle = row.locator('[aria-label="crop-handle"][data-corner="se"]');
+  const box = await handle.boundingBox();
+  expect(box).toBeTruthy();
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + box!.width / 2 - 18, box!.y + box!.height / 2 - 18, {
+    steps: 6,
+  });
+  await page.mouse.up();
+  await expect.poll(async () => image.getAttribute('src'), { timeout: 15_000 }).not.toBe(before);
+});
+
+test('preview shows no mojibake separators', async ({ page }) => {
+  await page.goto('/gallery/');
+  await page
+    .getByRole('button', { name: /Перекидной/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Далее' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Ваши фотографии' })).toBeVisible();
+  await page.getByRole('button', { name: 'Далее' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Проверьте результат' })).toBeVisible();
+  const text = await page.locator('main').innerText();
+  expect(text).not.toContain('Р’');
+  expect(text).toContain('·');
+});
+
+test('reopened project keeps its design style', async ({ page }) => {
+  await openPhotosStep(page);
+  await page.getByRole('button', { name: /Пастель/ }).click();
+  await page.getByRole('button', { name: 'Далее' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Проверьте результат' })).toBeVisible();
+  await page.goto('/projects/');
+  await page.getByRole('button', { name: 'Открыть' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Ваши фотографии' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Пастель/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});
+
+test('account page is reachable from the header', async ({ page, viewport }) => {
+  test.skip(!viewport || viewport.width < 1024, 'desktop header only');
+  await page.goto('/');
+  await page.locator('nav[aria-label="Primary"]').getByRole('link', { name: 'Аккаунт' }).click();
+  await expect(page.getByRole('heading', { name: 'Аккаунт' })).toBeVisible();
 });
 
 test('projects page lists saved drafts', async ({ page }) => {

@@ -108,6 +108,7 @@ export function createDraftProject(input: DraftInput): ProjectDoc {
       locale: input.locale,
       author: input.author,
       studio: input.studio,
+      ...(input.styleId ? { styleId: input.styleId } : {}),
     },
     calendar: {
       year: input.year,

@@ -1,6 +1,7 @@
 'use client';
 
 import { generateCalendar, weekdayOrder } from '@/core/calendar/calendarEngine';
+import { useT } from '@/components/ui/I18nProvider';
 import { monthNameCapitalized, weekdayShort } from '@/lib/dateFormat';
 import type { Locale } from '@/lib/locales';
 import type { LibraryPhoto } from '@/lib/photoLibrary';
@@ -27,11 +28,13 @@ export function PhotoCalendarMockup({
   photo,
   month = 0,
   year = 2027,
-  locale = 'ru',
+  locale: localeProp,
   variant = 'portrait',
   className,
   eager = false,
 }: PhotoCalendarMockupProps) {
+  const { locale: uiLocale } = useT();
+  const locale: Locale = localeProp ?? uiLocale;
   const calendar = generateCalendar(year, month, 1);
   const headers = weekdayOrder(1).map((day) => weekdayShort(day, locale));
   const title = monthNameCapitalized(month, locale);

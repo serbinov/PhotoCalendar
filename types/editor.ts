@@ -33,6 +33,12 @@ export interface PhotoNode extends ObjectBase {
   panY: number;
   /** Zoom inside the frame, 1 = fit per crop mode. */
   zoom: number;
+  /** Explicit crop window inside the source image, normalized 0..1. */
+  cropRect?: { x: number; y: number; w: number; h: number };
+  /** True when cropRect was produced by the automatic content-aware crop. */
+  cropAuto?: boolean;
+  /** Horizon/content rotation in degrees applied to the image inside its frame. */
+  contentRotation?: number;
   /** Filter presets applied at render time. */
   filters?: PhotoFilters;
   border?: { widthMm: number; color: string; radiusMm: number };
@@ -57,6 +63,7 @@ export interface TextNode extends ObjectBase {
   align: 'left' | 'center' | 'right';
   bold: boolean;
   italic: boolean;
+  underline?: boolean;
   lineHeight: number;
   letterSpacing: number;
   /** Vertical alignment inside the text box. */
@@ -80,6 +87,8 @@ export interface CalendarNode extends ObjectBase {
   headerColor: string;
   headerSizePt: number;
   daySizePt: number;
+  /** Weekday header size in points; falls back to a size derived from the frame. */
+  weekdaySizePt?: number;
   cellPaddingMm: number;
   gridLineColor: string;
   showGridLines: boolean;

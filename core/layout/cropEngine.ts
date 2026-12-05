@@ -93,6 +93,58 @@ export function computeCrop(request: CropRequest): CropResult {
   };
 }
 
+export interface ContentCropRequest {
+  imageWidth: number;
+  imageHeight: number;
+  /** Normalised region of the source that is safe to crop inside. */
+  content: { x: number; y: number; w: number; h: number };
+  /** Frame aspect ratio (width / height) in millimetres. */
+  frameAspect: number;
+  focus?: FocusPoint;
+}
+
+/**
+ * Builds the largest frame-aspect crop window that stays inside `content`
+ * (the part of the photo detected as usable), centred on the focus point.
+ */
+export function cropInsideContent(request: ContentCropRequest): {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+} {
+  const { imageWidth, imageHeight, frameAspect } = request;
+  const content = {
+    x: clamp(request.content.x, 0, 1),
+    y: clamp(request.content.y, 0, 1),
+    w: clamp(request.content.w, 0.05, 1),
+    h: clamp(request.content.h, 0.05, 1),
+  };
+  content.w = Math.min(content.w, 1 - content.x);
+  content.h = Math.min(content.h, 1 - content.y);
+
+  const contentPxW = content.w * Math.max(1, imageWidth);
+  const contentPxH = content.h * Math.max(1, imageHeight);
+  const aspect = Math.max(0.01, frameAspect);
+  let cropWpx = Math.min(contentPxW, contentPxH * aspect);
+  let cropHpx = cropWpx / aspect;
+  if (cropHpx > contentPxH) {
+    cropHpx = contentPxH;
+    cropWpx = cropHpx * aspect;
+  }
+  const w = cropWpx / Math.max(1, imageWidth);
+  const h = cropHpx / Math.max(1, imageHeight);
+
+  const focusX = request.focus?.x ?? content.x + content.w / 2;
+  const focusY = request.focus?.y ?? content.y + content.h / 2;
+  return {
+    x: clamp(focusX - w / 2, content.x, content.x + content.w - w),
+    y: clamp(focusY - h / 2, content.y, content.y + content.h - h),
+    w,
+    h,
+  };
+}
+
 /** Resolution adequacy for print, 1 at ≥ targetPpi. */
 export function resolutionScore(effectivePpi: number, targetPpi = 150): number {
   if (effectivePpi <= 0) return 0;

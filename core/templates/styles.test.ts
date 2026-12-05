@@ -372,7 +372,7 @@ describe('styled calendar templates', () => {
     );
   });
 
-  it('applies one calendar layout to all months and stops the photo at the calendar edge', () => {
+  it('applies one calendar layout to all months and keeps the photo independent', () => {
     const months = Array.from({ length: 12 }, (_, index) => photo(`layout-${index}`));
     const layout: CalendarLayout = {
       scaleX: 1.35,
@@ -399,15 +399,16 @@ describe('styled calendar templates', () => {
     expect(calendars[0]!.transform.w).toBeGreaterThan(baseCalendar.transform.w);
     expect(calendars[0]!.transform.x).not.toBe(baseCalendar.transform.x);
 
-    for (const page of monthPages) {
-      const calendar = page.objects.find((object) => object.kind === 'calendar')!;
-      const photoNode = page.objects.find((object) => object.kind === 'photo');
-      if (!photoNode || photoNode.kind !== 'photo') throw new Error('photo node is missing');
-      expect(photoNode.visible).toBe(true);
-      expect(photoNode.transform.y + photoNode.transform.h).toBeLessThanOrEqual(
-        calendar.transform.y,
-      );
-    }
+    const photos = monthPages.map((page) => {
+      const node = page.objects.find((object) => object.kind === 'photo');
+      if (!node || node.kind !== 'photo') throw new Error('photo node is missing');
+      expect(node.visible).toBe(true);
+      return node.transform;
+    });
+    expect(new Set(photos.map((item) => `${item.x}:${item.y}:${item.w}:${item.h}`)).size).toBe(1);
+    const defaultPhoto = basePage.objects.find((object) => object.kind === 'photo');
+    if (!defaultPhoto || defaultPhoto.kind !== 'photo') throw new Error('photo node is missing');
+    expect(photos[0]).toEqual(defaultPhoto.transform);
   });
 
   it('places the photo behind the calendar when requested', () => {
@@ -578,6 +579,23 @@ describe('styled calendar templates', () => {
     expect(calendar?.z).toBe(1);
   });
 
+  it('scales weekday labels together with the day numbers', () => {
+    const weekdaySize = (fontScale: number) => {
+      const pages = build(flip, 'warm', [photo('weekday')], {
+        ...styleCalendarLayout('warm'),
+        fontScale,
+      });
+      const page = pages.find((item) => item.role === 'month')!;
+      const calendar = page.objects.find((object) => object.kind === 'calendar');
+      if (!calendar || calendar.kind !== 'calendar') throw new Error('calendar node is missing');
+      return calendar.weekdaySizePt ?? 0;
+    };
+    const small = weekdaySize(1);
+    const large = weekdaySize(2);
+    expect(small).toBeGreaterThan(0);
+    expect(large).toBeGreaterThan(small);
+  });
+
   it('moves and restyles the month badge', () => {
     const pages = build(flip, 'warm', [photo('p0')], {
       scaleX: 1,
@@ -620,5 +638,70 @@ describe('styled calendar templates', () => {
       });
       expect(pages.some((page) => page.role === 'cover')).toBe(true);
     }
+  });
+});
+
+describe('badge and block outline options', () => {
+  it('renders every badge variant without an emoji', () => {
+    const variants = [
+      'pill',
+      'bar',
+      'brush',
+      'rounded',
+      'outline',
+      'underline',
+      'tag',
+      'shadow',
+      'double',
+      'flag',
+      'oval',
+      'split',
+    ] as const;
+    for (const badgeStyle of variants) {
+      const pages = build(flip, 'warm', [], { ...styleCalendarLayout('warm'), badgeStyle });
+      const month = pages.find((page) => page.role === 'month');
+      expect(month, badgeStyle).toBeTruthy();
+      const badge = month!.objects.filter((object) => object.name === 'month-badge-fill');
+      expect(badge.length, badgeStyle).toBeGreaterThan(0);
+      const text = month!.objects.find((object) => object.name === 'month-badge-text');
+      expect(text, badgeStyle).toBeTruthy();
+      if (text?.kind === 'text') expect(text.text).toBe('Январь');
+    }
+  });
+
+  it('hides every badge object when the badge is switched off', () => {
+    const pages = build(flip, 'warm', [], { ...styleCalendarLayout('warm'), badgeHidden: true });
+    const badges = pages.flatMap((page) =>
+      page.objects.filter((object) => object.name?.startsWith('month-badge-')),
+    );
+    expect(badges.length).toBeGreaterThan(0);
+    expect(badges.every((object) => object.visible === false)).toBe(true);
+  });
+
+  it('outlines all blocks and borders the photo when block outline is on', () => {
+    const pages = build(flip, 'warm', [photo('a')], {
+      ...styleCalendarLayout('warm'),
+      blockOutline: true,
+      blockOutlineColor: '#e00000',
+      blockOutlineWidthMm: 1,
+    });
+    const month = pages.find((page) => page.role === 'month');
+    const outlines = month!.objects.filter((object) => object.name === 'block-outline');
+    expect(outlines.length).toBeGreaterThanOrEqual(2);
+    const photoNode = month!.objects.find((object) => object.kind === 'photo');
+    expect(photoNode?.kind === 'photo' ? photoNode.border : undefined).toMatchObject({
+      color: '#e00000',
+      widthMm: 1,
+    });
+  });
+
+  it('makes weekday labels the same size as the numbers by default', () => {
+    const pages = build(flip, 'warm');
+    const calendar = pages
+      .find((page) => page.role === 'month')!
+      .objects.find((object) => object.kind === 'calendar');
+    expect(calendar?.kind === 'calendar' ? calendar.weekdaySizePt : undefined).toBe(
+      calendar?.kind === 'calendar' ? calendar.daySizePt : undefined,
+    );
   });
 });

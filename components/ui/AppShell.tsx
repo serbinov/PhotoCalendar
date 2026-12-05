@@ -14,6 +14,7 @@ const NAV = [
   { href: '/', key: 'nav.home' },
   { href: '/gallery', key: 'nav.gallery' },
   { href: '/projects', key: 'nav.projects' },
+  { href: '/account', key: 'nav.account' },
 ] as const;
 
 function isActive(pathname: string | null, href: string): boolean {
@@ -34,7 +35,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link prefetch={false} href="/" className="flex items-center gap-2.5">
               <span className="text-base font-extrabold tracking-tight">{t('app.name')}</span>
             </Link>
-            <nav className="ml-3 hidden items-center gap-1 md:flex" aria-label="Primary">
+            <nav className="ml-3 hidden items-center gap-1 lg:flex" aria-label="Primary">
               {NAV.map((item) => (
                 <Link
                   key={item.href}
@@ -53,7 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="ml-auto flex items-center gap-1">
               <LocaleSwitcher />
               <ThemeToggle />
-              <div className="md:hidden">
+              <div className="lg:hidden">
                 <button
                   type="button"
                   className="pcs-btn pcs-btn--ghost pcs-btn--icon"
@@ -71,7 +72,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {menuOpen ? (
           <div
             id="pcs-mobile-nav"
-            className="border-b border-[var(--border)] bg-[var(--surface)] shadow-lg md:hidden"
+            className="border-b border-[var(--border)] bg-[var(--surface)] shadow-lg lg:hidden"
           >
             <nav
               className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-4 py-3"
