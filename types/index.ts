@@ -35,6 +35,8 @@ export type {
   TransformableObject,
 } from './editor';
 export type {
+  CoverPhotoSpec,
+  CoverTextSpec,
   EventDate,
   EventDisplay,
   EventItem,

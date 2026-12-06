@@ -28,9 +28,18 @@ import {
   Shrink,
   Sparkles,
   Trash2,
+  Type,
   Upload,
 } from 'lucide-react';
-import type { ObjNode, Page, PhotoNode, PhotoRef, ProjectDoc } from '@/types';
+import type {
+  CoverPhotoSpec,
+  CoverTextSpec,
+  ObjNode,
+  Page,
+  PhotoNode,
+  PhotoRef,
+  ProjectDoc,
+} from '@/types';
 import type { CalendarLayout } from '@/types/calendar';
 import type { PrintFamily, PrintProfile } from '@/types/print';
 import { useT } from '@/components/ui/I18nProvider';
@@ -41,9 +50,10 @@ import {
   type StyleDef,
 } from '@/core/templates/styles';
 import { daysInMonth } from '@/core/calendar/calendarEngine';
-import { PRINT_PROFILES, getProfile } from '@/core/print/printProfiles';
+import { PRINT_PROFILES, getProfile, mediaSize } from '@/core/print/printProfiles';
 import { formatLabel } from '@/core/print/formats';
 import { createDraftProject } from './draftProject';
+import { applyCoverEdits, coverTextId, coverTextsFromPage } from './coverEdits';
 import { exportDocumentPdf } from '@/core/export/exportDocument';
 import { renderPageToBlob } from '@/core/export/renderPages';
 import { photoManager } from '@/core/photos/photoManager';
@@ -1116,6 +1126,15 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     initialProject?.printProfileId ?? (initialHasStyle ? DEFAULT_PROFILE : null),
   );
   const [styleId, setStyleId] = useState<string>(initialProjectStyle);
+  const [printMargins, setPrintMargins] = useState<'bleed' | 'none'>(
+    initialProject?.meta.printMargins === 'none' ? 'none' : 'bleed',
+  );
+  const [coverTexts, setCoverTexts] = useState<CoverTextSpec[] | undefined>(
+    initialProject?.meta.coverTexts,
+  );
+  const [coverPhoto, setCoverPhoto] = useState<CoverPhotoSpec | undefined>(
+    initialProject?.meta.coverPhoto,
+  );
   const [photos, setPhotos] = useState<PhotoRef[]>(initialProject ? initialProject.photos : []);
   const [photoSource, setPhotoSource] = useState<'demo' | 'own'>(initialProject ? 'own' : 'demo');
   const [title, setTitle] = useState(initialProject?.meta.title ?? '');
@@ -1161,8 +1180,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const [cropKey, setCropKey] = useState<string | null>(null);
   const [posterFocusKey, setPosterFocusKey] = useState('month-0');
   const [selectedElement, setSelectedElement] = useState<
-    'calendar' | 'badge' | 'notes' | 'photo' | null
+    'calendar' | 'badge' | 'notes' | 'photo' | 'text' | null
   >(null);
+  const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
   const [demoLoaded, setDemoLoaded] = useState(initialProject !== null);
   const [focusById, setFocusById] = useState<Record<string, FocusPoint>>({});
@@ -1194,6 +1214,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   }, [profileId]);
 
   const profile = profileId ? getProfile(profileId) : null;
+  const safeMm = profile?.safeMm ?? 0;
+  const bindingEdgeMm = profile?.bindingEdgeMm ?? 0;
+  const bindingSafeMm = profile?.bindingSafeMm ?? safeMm;
   const style = styleId ? findStyle(styleId) : null;
   const stylePreset = useMemo(() => styleCalendarLayout(styleId), [styleId]);
   const isPoster = profile?.components.some((component) => component.kind === 'poster') ?? false;
@@ -1272,11 +1295,19 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       slotPhotos,
       title: title.trim() || undefined,
       styleId,
+      printMargins,
+      coverTexts,
+      coverPhoto,
       events: draftEvents,
       captions: draftCaptions,
       calendarLayout,
     });
-    return applySlotCrops({ ...base, id: draftId }, slotState, photos, focusById, contentRects);
+    return applyCoverEdits(
+      applySlotCrops({ ...base, id: draftId }, slotState, photos, focusById, contentRects),
+      coverTexts,
+      coverPhoto,
+      { year, title: title.trim() },
+    );
   }, [
     profileId,
     styleId,
@@ -1292,6 +1323,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     focusById,
     contentRects,
     calendarLayout,
+    printMargins,
+    coverTexts,
+    coverPhoto,
   ]);
 
   const doc = loadedDoc ?? generatedDoc;
@@ -1491,6 +1525,101 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       photoOffsetY: clamp(next.y + next.h / 2 - baseCenterY, -1, 1),
     });
   };
+
+  const coverPage = () => doc?.pages.find((item) => item.role === 'cover') ?? null;
+
+  const currentCoverTexts = (): CoverTextSpec[] => {
+    if (coverTexts) return coverTexts;
+    const page = coverPage();
+    return page && profile ? coverTextsFromPage(page, profile.pageTrimMm) : [];
+  };
+
+  const updateCoverText = (id: string, patch: Partial<CoverTextSpec>) => {
+    setCoverTexts(
+      currentCoverTexts().map((item) =>
+        item.id === id
+          ? { ...item, ...patch, ...(patch.text !== undefined ? { textEdited: true } : {}) }
+          : item,
+      ),
+    );
+  };
+
+  const addCoverText = () => {
+    const id = uid('text');
+    const spec: CoverTextSpec = {
+      id,
+      text: t('create.coverTextDefault'),
+      x: 0.15,
+      y: 0.42,
+      w: 0.7,
+      h: 0.08,
+      fontFamily: calendarLayout.fontFamily ?? CALENDAR_FONTS[0].value,
+      fontSizePt: 18,
+      color: style?.palette.ink ?? '#1f2430',
+      bold: false,
+      italic: false,
+      underline: false,
+      textEdited: true,
+      align: 'center',
+    };
+    setCoverTexts([...currentCoverTexts(), spec]);
+    setSelectedElement('text');
+    setSelectedTextId(id);
+  };
+
+  const removeCoverText = (id: string) => {
+    setCoverTexts(currentCoverTexts().filter((item) => item.id !== id));
+    setSelectedElement(null);
+    setSelectedTextId(null);
+  };
+
+  const coverTextRects = () => {
+    const page = coverPage();
+    if (!page || !profile) return [];
+    const size = profile.pageTrimMm;
+    return page.objects
+      .filter((object) => object.kind === 'text' && coverTextId(object.name) !== null)
+      .map((object) => ({
+        id: coverTextId(object.name) ?? 'text',
+        rect: {
+          x: clamp(object.transform.x / size.w, 0, 1),
+          y: clamp(object.transform.y / size.h, 0, 1),
+          w: clamp(object.transform.w / size.w, 0, 1),
+          h: clamp(object.transform.h / size.h, 0, 1),
+        },
+      }));
+  };
+
+  const coverPhotoRect = () => {
+    const page = coverPage();
+    if (!page || !profile) return null;
+    const node = page.objects.find((object) => object.kind === 'photo' && object.visible);
+    if (!node || node.kind !== 'photo') return null;
+    const size = profile.pageTrimMm;
+    return {
+      x: clamp(node.transform.x / size.w, 0, 1),
+      y: clamp(node.transform.y / size.h, 0, 1),
+      w: clamp(node.transform.w / size.w, 0, 1),
+      h: clamp(node.transform.h / size.h, 0, 1),
+    };
+  };
+
+  const selectedCoverText =
+    selectedTextId !== null
+      ? (currentCoverTexts().find((item) => item.id === selectedTextId) ?? null)
+      : null;
+  const selectedCoverTextValue = (() => {
+    if (!selectedTextId) return '';
+    const page = coverPage();
+    const name =
+      selectedTextId === 'year'
+        ? 'cover-year'
+        : selectedTextId === 'caption'
+          ? 'cover-caption'
+          : 'cover-text:' + selectedTextId;
+    const node = page?.objects.find((object) => object.kind === 'text' && object.name === name);
+    return node?.kind === 'text' ? node.text : (selectedCoverText?.text ?? '');
+  })();
 
   const updateCalendarBox = (key: string, next: SlotRect) => {
     const current = calendarRectForSlot(key);
@@ -1903,6 +2032,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setFuture([]);
     setSelectedElement(null);
     setSelectedSlot(null);
+    setPrintMargins('bleed');
+    setCoverTexts(undefined);
+    setCoverPhoto(undefined);
+    setSelectedTextId(null);
     snapshotRef.current = null;
     historyGuard.current = true;
   };
@@ -1915,7 +2048,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       const dpi = flags.paymentsEnabled ? 300 : 96;
       const result = await exportDocumentPdf(doc, {
         dpi,
-        withCropMarks: true,
+        withCropMarks: false,
+        marginless: printMargins === 'none',
+        bleedOnly: printMargins === 'bleed',
         loadImage: loadPhotoImage,
       });
       downloadFile(`photo-calendar-${year}.pdf`, result.bytes, 'application/pdf');
@@ -2163,6 +2298,19 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                               <span className="mt-0.5 block text-xs text-[var(--muted)]">
                                 {formatLabel(item.pageTrimMm)} {t('common.mm')}
                               </span>
+                              <span className="mt-0.5 block text-[11px] leading-snug text-[var(--muted)]">
+                                {t('create.printMarginsShort', {
+                                  bleed: item.bleedMm,
+                                  safe: item.safeMm,
+                                })}
+                                {item.bindingEdgeMm
+                                  ? ' · ' + t('create.printSpine') + ' ' + item.bindingEdgeMm
+                                  : ''}
+                              </span>
+                              <span className="block text-[11px] text-[var(--muted)]">
+                                {t('create.printPdf')}: {formatLabel(mediaSize(item))}{' '}
+                                {t('common.mm')}
+                              </span>
                             </span>
                             {selected ? (
                               <Check size={16} className="ml-auto shrink-0 text-[var(--primary)]" />
@@ -2172,6 +2320,43 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                       },
                     )}
                   </div>
+                  {typeId === type.id && profile ? (
+                    <div className="mx-3 mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[11px]">
+                      <div className="flex flex-wrap gap-x-4 gap-y-1">
+                        <label className="flex items-center gap-2 text-xs font-semibold">
+                          <input
+                            type="radio"
+                            name={'print-margins-' + type.id}
+                            checked={printMargins === 'bleed'}
+                            onChange={() => setPrintMargins('bleed')}
+                            className="accent-[var(--primary)]"
+                          />
+                          {t('create.printMarginsBleed', { bleed: profile.bleedMm })}
+                        </label>
+                        <label className="flex items-center gap-2 text-xs font-semibold">
+                          <input
+                            type="radio"
+                            name={'print-margins-' + type.id}
+                            checked={printMargins === 'none'}
+                            onChange={() => setPrintMargins('none')}
+                            className="accent-[var(--primary)]"
+                          />
+                          {t('create.printMarginsNone')}
+                        </label>
+                      </div>
+                      <p className="mt-1 leading-snug text-[var(--muted)]">
+                        {printMargins === 'none'
+                          ? t('create.printMarginsNoneHint', {
+                              size: formatLabel(profile.pageTrimMm),
+                            })
+                          : t('create.printMarginsBleedHint', {
+                              sheet: formatLabel(mediaSize(profile)),
+                              trim: formatLabel(profile.pageTrimMm),
+                              bleed: profile.bleedMm,
+                            })}
+                      </p>
+                    </div>
+                  ) : null}
                   <div className="mt-auto border-t border-[var(--border)] p-3">
                     <button
                       type="button"
@@ -2236,6 +2421,63 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               {t('create.styleSubtitle')}
             </p>
           </div>
+
+          {profile ? (
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-xs">
+              <span className="font-bold">{t('create.printTitle')}</span>
+              <span>
+                {t('create.printTrim')}:{' '}
+                <b>
+                  {formatLabel(profile.pageTrimMm)} {t('common.mm')}
+                </b>
+              </span>
+              <span>
+                {printMargins === 'bleed'
+                  ? t('create.printMarginsShort', {
+                      bleed: profile.bleedMm,
+                      safe: profile.safeMm,
+                    }) +
+                    (profile.bindingEdgeMm
+                      ? ' · ' + t('create.printSpine') + ' ' + profile.bindingEdgeMm
+                      : '')
+                  : t('create.printMarginsNoneShort')}
+              </span>
+              <span>
+                {t('create.printPdf')}:{' '}
+                <b>
+                  {printMargins === 'none'
+                    ? formatLabel(profile.pageTrimMm)
+                    : formatLabel(mediaSize(profile))}{' '}
+                  {t('common.mm')}
+                </b>
+              </span>
+              <div className="ml-auto flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-2 font-semibold">
+                  <input
+                    type="radio"
+                    name="print-margins-step2"
+                    checked={printMargins === 'bleed'}
+                    onChange={() => setPrintMargins('bleed')}
+                    className="accent-[var(--primary)]"
+                  />
+                  {t('create.printMarginsBleed', { bleed: profile.bleedMm })}
+                </label>
+                <label className="flex items-center gap-2 font-semibold">
+                  <input
+                    type="radio"
+                    name="print-margins-step2"
+                    checked={printMargins === 'none'}
+                    onChange={() => setPrintMargins('none')}
+                    className="accent-[var(--primary)]"
+                  />
+                  {t('create.printMarginsNone')}
+                </label>
+              </div>
+              {printMargins === 'bleed' ? (
+                <p className="w-full text-[11px] text-[var(--muted)]">{t('create.printGuides')}</p>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_290px] xl:grid-cols-[minmax(0,1fr)_320px]">
             <div className="min-w-0 space-y-3">
@@ -2415,6 +2657,31 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                   pageIndex={previewIndex}
                                   widthPx={isExpanded ? 1400 : 1100}
                                 />
+                                {profile && printMargins === 'bleed' ? (
+                                  <div className="pointer-events-none absolute inset-0 z-[4]">
+                                    {bindingEdgeMm > 0 ? (
+                                      <div
+                                        className="absolute inset-y-0 left-0 bg-[#a855f7]/5"
+                                        style={{
+                                          width: (bindingEdgeMm / profile.pageTrimMm.w) * 100 + '%',
+                                        }}
+                                      />
+                                    ) : null}
+                                    <div
+                                      className="absolute border border-dashed border-[#0ea5e9]/60"
+                                      style={{
+                                        left:
+                                          ((bindingEdgeMm > 0 ? bindingSafeMm : safeMm) /
+                                            profile.pageTrimMm.w) *
+                                            100 +
+                                          '%',
+                                        right: (safeMm / profile.pageTrimMm.w) * 100 + '%',
+                                        top: (safeMm / profile.pageTrimMm.h) * 100 + '%',
+                                        bottom: (safeMm / profile.pageTrimMm.h) * 100 + '%',
+                                      }}
+                                    />
+                                  </div>
+                                ) : null}
                                 {previewIndex >= 0 ? (
                                   <button
                                     type="button"
@@ -2426,6 +2693,66 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                   >
                                     {isExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
                                   </button>
+                                ) : null}
+                                {key === 'cover' && previewIndex >= 0 ? (
+                                  <button
+                                    type="button"
+                                    aria-label={t('create.coverTextAdd')}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      addCoverText();
+                                    }}
+                                    className="absolute left-1 top-1 z-30 inline-flex h-7 items-center gap-1 rounded-full bg-[var(--surface)]/90 px-2 text-[11px] font-semibold text-[var(--text)] shadow-sm ring-1 ring-[var(--border)] transition hover:bg-[var(--surface-2)]"
+                                  >
+                                    <Type size={13} /> {t('create.coverTextAdd')}
+                                  </button>
+                                ) : null}
+                                {key === 'cover'
+                                  ? coverTextRects().map(({ id, rect }) => (
+                                      <BoxDragOverlay
+                                        key={id}
+                                        rect={rect}
+                                        active={selectedElement === 'text' && selectedTextId === id}
+                                        zIndex={40}
+                                        label={t('create.coverTextMove')}
+                                        resizeLabel={t('create.coverTextResize')}
+                                        onSelect={() => {
+                                          setSelectedElement('text');
+                                          setSelectedTextId(id);
+                                        }}
+                                        onChange={(box) =>
+                                          updateCoverText(id, {
+                                            x: box.x,
+                                            y: box.y,
+                                            w: box.w,
+                                            h: box.h,
+                                          })
+                                        }
+                                      />
+                                    ))
+                                  : null}
+                                {key === 'cover' && coverPhotoRect() ? (
+                                  <BoxDragOverlay
+                                    rect={coverPhotoRect()!}
+                                    active={selectedElement === 'photo' && selectedSlot === 'cover'}
+                                    zIndex={6}
+                                    label={t('create.coverPhotoMove')}
+                                    resizeLabel={t('create.coverPhotoResize')}
+                                    onSelect={() => {
+                                      setSelectedElement('photo');
+                                      setSelectedSlot('cover');
+                                    }}
+                                    onChange={(box) =>
+                                      setCoverPhoto({
+                                        x: clamp(box.x, 0, 1),
+                                        y: clamp(box.y, 0, 1),
+                                        w: clamp(box.w, 0.02, 1),
+                                        h: clamp(box.h, 0.02, 1),
+                                      })
+                                    }
+                                    resetLabel={t('create.blockReset')}
+                                    onReset={() => setCoverPhoto(undefined)}
+                                  />
                                 ) : null}
                                 {calendarRect && !calendarLayout.fullPage ? (
                                   <BoxDragOverlay
@@ -2686,15 +3013,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                         </option>
                       ))}
                     </SelectField>
-                    <RangeField
-                      label={t('create.calendarWeekdaySize')}
-                      value={Math.round((calendarLayout.weekdayScale ?? 1) * 100)}
-                      min={30}
-                      max={200}
-                      step={5}
-                      suffix="%"
-                      onChange={(value) => updateCalendarLayout({ weekdayScale: value / 100 })}
-                    />
                     <div className="flex flex-wrap items-center gap-3">
                       <CheckField
                         label={t('create.calendarBold')}
@@ -3095,6 +3413,101 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                       ) : null}
                     </div>
                   </details>
+                </div>
+              ) : selectedElement === 'text' && selectedCoverText ? (
+                <div className="pcs-card space-y-4 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold">{t('create.coverTextTitle')}</h3>
+                    {selectedCoverText.id !== 'year' && selectedCoverText.id !== 'caption' ? (
+                      <button
+                        type="button"
+                        className="pcs-btn pcs-btn--ghost px-2"
+                        aria-label={t('common.delete')}
+                        onClick={() => removeCoverText(selectedCoverText.id)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    ) : null}
+                  </div>
+                  <label className="block">
+                    <span className="pcs-label">{t('create.coverTextContent')}</span>
+                    <textarea
+                      className="pcs-input mt-1 min-h-16"
+                      value={selectedCoverTextValue}
+                      maxLength={120}
+                      onChange={(event) =>
+                        updateCoverText(selectedCoverText.id, { text: event.target.value })
+                      }
+                    />
+                  </label>
+                  <div className="space-y-2 border-t border-[var(--border)] pt-3">
+                    <p className="pcs-label">{t('create.sectionFont')}</p>
+                    <SelectField
+                      label={t('create.calendarFont')}
+                      value={selectedCoverText.fontFamily}
+                      onChange={(value) =>
+                        updateCoverText(selectedCoverText.id, { fontFamily: value })
+                      }
+                    >
+                      {CALENDAR_FONTS.map((font) => (
+                        <option key={font.value} value={font.value}>
+                          {font.label}
+                        </option>
+                      ))}
+                    </SelectField>
+                    <RangeField
+                      label={t('create.calendarFontSize')}
+                      value={Math.round(selectedCoverText.fontSizePt)}
+                      min={6}
+                      max={200}
+                      step={1}
+                      suffix=" pt"
+                      onChange={(value) =>
+                        updateCoverText(selectedCoverText.id, { fontSizePt: value })
+                      }
+                    />
+                    <ColorField
+                      label={t('create.calendarTextColor')}
+                      value={selectedCoverText.color}
+                      onChange={(value) => updateCoverText(selectedCoverText.id, { color: value })}
+                    />
+                    <div className="flex flex-wrap items-center gap-3">
+                      <CheckField
+                        label={t('create.calendarBold')}
+                        checked={selectedCoverText.bold}
+                        onChange={(checked) =>
+                          updateCoverText(selectedCoverText.id, { bold: checked })
+                        }
+                      />
+                      <CheckField
+                        label={t('create.calendarItalic')}
+                        checked={selectedCoverText.italic}
+                        onChange={(checked) =>
+                          updateCoverText(selectedCoverText.id, { italic: checked })
+                        }
+                      />
+                      <CheckField
+                        label={t('create.calendarUnderline')}
+                        checked={selectedCoverText.underline}
+                        onChange={(checked) =>
+                          updateCoverText(selectedCoverText.id, { underline: checked })
+                        }
+                      />
+                    </div>
+                    <SelectField
+                      label={t('create.calendarAlign')}
+                      value={selectedCoverText.align}
+                      onChange={(value) =>
+                        updateCoverText(selectedCoverText.id, {
+                          align: value as CoverTextSpec['align'],
+                        })
+                      }
+                    >
+                      <option value="left">{t('create.calendarAlignLeft')}</option>
+                      <option value="center">{t('create.calendarAlignCenter')}</option>
+                      <option value="right">{t('create.calendarAlignRight')}</option>
+                    </SelectField>
+                  </div>
                 </div>
               ) : (
                 <div className="pcs-card space-y-4 p-3">

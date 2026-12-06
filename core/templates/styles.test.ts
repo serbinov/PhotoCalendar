@@ -705,3 +705,18 @@ describe('badge and block outline options', () => {
     );
   });
 });
+
+describe('single font size for numbers and weekdays', () => {
+  it('keeps weekday labels equal to numbers at large font scales', () => {
+    const pages = build(flip, 'warm', [], {
+      ...styleCalendarLayout('warm'),
+      fontScale: 2.5,
+    });
+    const calendar = pages
+      .find((page) => page.role === 'month')!
+      .objects.find((object) => object.kind === 'calendar');
+    expect(calendar?.kind === 'calendar' ? calendar.weekdaySizePt : undefined).toBe(
+      calendar?.kind === 'calendar' ? calendar.daySizePt : undefined,
+    );
+  });
+});

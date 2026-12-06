@@ -207,6 +207,7 @@ function drawMonthCalendar(
     2,
     Math.min(cellH * (minimal ? 0.9 : 0.78), node.daySizePt * (dpi / 72)),
   );
+  const weekdayDrawFont = Math.min(dayFont, weekdayFontPx);
 
   ctx.save();
   ctx.textBaseline = 'middle';
@@ -217,7 +218,7 @@ function drawMonthCalendar(
     ctx.fillText(title ?? monthTitle(year, month, locale), 0, headerPx / 2);
   }
 
-  ctx.font = `${minimal ? 700 : 600} ${weekdayFontPx}px ${node.fontFamily}`;
+  ctx.font = `${minimal ? 700 : 600} ${weekdayDrawFont}px ${node.fontFamily}`;
   ctx.textAlign = numberAlign;
   const headers = Array.from({ length: 7 }, (_, i) =>
     weekdayShort((i + node.weekStartsOn) % 7, locale),

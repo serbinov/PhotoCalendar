@@ -427,7 +427,6 @@ function effectiveLayout(layout?: CalendarLayout): CalendarLayout {
     showAdjacentDays: layout?.showAdjacentDays,
     highlightToday: layout?.highlightToday,
     numberAlign: layout?.numberAlign,
-    weekdayScale: clamp(layout?.weekdayScale ?? 1, 0.3, 2),
     blockOutline: layout?.blockOutline ?? false,
     blockOutlineColor: layout?.blockOutlineColor,
     blockOutlineWidthMm: clamp(layout?.blockOutlineWidthMm ?? 0.5, 0.1, 5),
@@ -733,6 +732,8 @@ export function buildStyledCoverPage(ctx: StyledContext, style: StyleDef): Page 
     );
     result.objects.push(
       createTextNode({
+        name: 'cover-year',
+        z: 1,
         text: String(ctx.year),
         fontFamily: STYLE_FONT,
         fontSizePt: size.h * 0.16,
@@ -743,6 +744,8 @@ export function buildStyledCoverPage(ctx: StyledContext, style: StyleDef): Page 
         transform: box(pad, size.h * 0.74, size.w - pad * 2, size.h * 0.12),
       }),
       createTextNode({
+        name: 'cover-caption',
+        z: 1,
         text: title,
         fontFamily: STYLE_FONT,
         fontSizePt: Math.max(10, size.h * 0.035),
@@ -769,6 +772,8 @@ export function buildStyledCoverPage(ctx: StyledContext, style: StyleDef): Page 
     const yearY = title ? photoH + size.h * 0.03 : photoH + size.h * 0.09;
     result.objects.push(
       createTextNode({
+        name: 'cover-year',
+        z: 1,
         text: String(ctx.year),
         fontFamily: STYLE_FONT,
         fontSizePt: size.h * (title ? 0.15 : 0.19),
@@ -782,6 +787,8 @@ export function buildStyledCoverPage(ctx: StyledContext, style: StyleDef): Page 
     if (title) {
       result.objects.push(
         createTextNode({
+          name: 'cover-caption',
+          z: 1,
           text: title,
           fontFamily: STYLE_FONT,
           fontSizePt: Math.max(10, size.h * 0.032),
@@ -792,20 +799,6 @@ export function buildStyledCoverPage(ctx: StyledContext, style: StyleDef): Page 
         }),
       );
     }
-    result.objects.push(
-      createDecorNode({
-        shape: 'ellipse',
-        fill: palette.accent2,
-        transform: box(size.w * 0.08, photoH + size.h * 0.21, 5, 5),
-        opacity: 0.85,
-      }),
-    );
-    addEmoji(
-      result.objects,
-      style.emoji,
-      { x: size.w * 0.84, y: photoH + size.h * 0.2, w: 14, h: 14 },
-      size.h * 0.07,
-    );
     return result;
   }
 
@@ -813,6 +806,8 @@ export function buildStyledCoverPage(ctx: StyledContext, style: StyleDef): Page 
   const photoH = size.h * (title ? 0.6 : 0.7);
   result.objects.push(
     createTextNode({
+      name: 'cover-year',
+      z: 1,
       text: String(ctx.year),
       fontFamily: STYLE_FONT,
       fontSizePt: size.h * 0.11,
@@ -833,6 +828,8 @@ export function buildStyledCoverPage(ctx: StyledContext, style: StyleDef): Page 
   if (title) {
     result.objects.push(
       createTextNode({
+        name: 'cover-caption',
+        z: 1,
         text: title,
         fontFamily: STYLE_FONT,
         fontSizePt: Math.max(10, size.h * 0.036),
@@ -1097,7 +1094,7 @@ function monthCalendar(
     gridLineColor: layout.gridLineColor ?? palette.line,
     daySizePt: compact,
     headerSizePt: headerSize,
-    weekdaySizePt: Math.max(5, Math.min(32, compact * (layout.weekdayScale ?? 1))),
+    weekdaySizePt: Math.max(5, Math.min(32, compact)),
     fontFamily: layout.fontFamily ?? STYLE_FONT,
     bold: layout.fontBold,
     italic: layout.fontItalic,

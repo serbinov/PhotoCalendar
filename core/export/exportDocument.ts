@@ -13,6 +13,10 @@ import {
 export interface DocumentExportOptions {
   dpi?: number;
   withCropMarks?: boolean;
+  /** Trim-only PDF: no bleed and no crop marks. */
+  marginless?: boolean;
+  /** Bleed-only PDF: trim + bleed, no crop marks. */
+  bleedOnly?: boolean;
   loadImage: RenderOptions['loadImage'];
   maxMegapixels?: number;
 }
@@ -73,6 +77,8 @@ export async function exportDocumentPdf(
     creator: 'PhotoCalendar Studio',
     producer: 'PhotoCalendar Studio',
     withCropMarks: options.withCropMarks ?? true,
+    marginless: options.marginless ?? false,
+    bleedOnly: options.bleedOnly ?? false,
   });
 
   return { bytes, pages: renderedPages };

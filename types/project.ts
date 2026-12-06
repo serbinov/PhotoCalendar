@@ -51,6 +51,35 @@ export interface TemplateRef {
   page: Omit<import('./editor').Page, 'id'>;
 }
 
+export interface CoverTextSpec {
+  id: string;
+  text: string;
+  /** Position and size as fractions of the page. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  fontFamily: string;
+  fontSizePt: number;
+  color: string;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  letterSpacing?: number;
+  /** When false the year/caption text follows the project year/title. */
+  textEdited?: boolean;
+  hidden?: boolean;
+  align: 'left' | 'center' | 'right';
+}
+
+export interface CoverPhotoSpec {
+  /** Position and size as fractions of the page. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface ProjectDoc {
   schemaVersion: number;
   id: string;
@@ -63,6 +92,12 @@ export interface ProjectDoc {
     studio?: string;
     /** Design preset id used by the creation wizard (see CALENDAR_STYLES). */
     styleId?: string;
+    /** Print sheet mode: with 3 mm bleed, or trim-only. */
+    printMargins?: 'bleed' | 'none';
+    /** Editable cover texts (year, caption and user-added). */
+    coverTexts?: CoverTextSpec[];
+    /** Cover photo frame override. */
+    coverPhoto?: CoverPhotoSpec;
   };
   calendar: {
     year: number;

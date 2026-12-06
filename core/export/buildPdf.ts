@@ -50,6 +50,10 @@ export interface PdfOptions {
   producer?: string;
   /** Draw crop marks outside the bleed. Defaults to true. */
   withCropMarks?: boolean;
+  /** Trim-only sheet: no bleed, no crop marks, media = trim. */
+  marginless?: boolean;
+  /** Bleed sheet without crop marks: media = trim + 2×bleed. */
+  bleedOnly?: boolean;
   /** Draw registration targets on the media edges. Defaults to false. */
   withRegistration?: boolean;
   cropMarks?: CropMarksOptions;
@@ -68,10 +72,18 @@ interface PageGeometry {
 }
 
 function pageGeometry(input: PdfPageInput, options: PdfOptions): PageGeometry {
-  const boxes = prepressBoxes(input.profile, input.component);
-  const withMarks = options.withCropMarks ?? true;
-  const bleedMm = input.profile.bleedMm;
+  const marginless = options.marginless ?? false;
+  const bleedOnly = !marginless && (options.bleedOnly ?? false);
+  const bleedMm = marginless ? 0 : input.profile.bleedMm;
+  const withMarks = marginless || bleedOnly ? false : (options.withCropMarks ?? true);
   const marginMm = withMarks ? markMarginMm(bleedMm, options.cropMarks) : 0;
+  const boxes = marginless
+    ? {
+        media: input.component.trimMm,
+        bleed: input.component.trimMm,
+        trim: input.component.trimMm,
+      }
+    : prepressBoxes(input.profile, input.component);
   const sheet = withMarks ? markSheetMm(boxes.media, bleedMm, options.cropMarks) : boxes.media;
   return { sheet, bleed: boxes.bleed, trim: boxes.trim, marginMm, bleedMm };
 }

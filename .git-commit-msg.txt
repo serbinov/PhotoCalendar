@@ -1,0 +1,7 @@
+feat(create): print margins, single font size and editable cover
+
+- add 3 mm bleed / no-margins print modes, margin guides and trim-only PDF export
+- unify date and weekday sizing under one font-size slider
+- add cover text editing (add, move, style, delete) and cover photo move/resize
+- remove cover decor dot and emoji, keep year/caption in sync with project settings
+- show one safe-area guide and keep cover texts above the photo

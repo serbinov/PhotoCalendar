@@ -149,8 +149,6 @@ export interface CalendarLayout {
   showAdjacentDays?: boolean;
   highlightToday?: boolean;
   numberAlign?: 'left' | 'center';
-  /** Weekday label scale relative to day numbers, 0.3..2 (1 = same size). */
-  weekdayScale?: number;
   /** Draw a border around every visible block on month pages. */
   blockOutline?: boolean;
   blockOutlineColor?: string;

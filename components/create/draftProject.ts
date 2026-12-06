@@ -1,4 +1,12 @@
-import type { EventItem, Page, PhotoRef, ProjectDoc, TemplateRef } from '@/types';
+import type {
+  CoverPhotoSpec,
+  CoverTextSpec,
+  EventItem,
+  Page,
+  PhotoRef,
+  ProjectDoc,
+  TemplateRef,
+} from '@/types';
 import type { CalendarLayout } from '@/types/calendar';
 import type { PrintProfile } from '@/types/print';
 import type { Locale } from '@/lib/locales';
@@ -29,6 +37,9 @@ export interface DraftInput {
   template?: TemplateId;
   /** Design preset from the creation wizard; takes precedence over `auto`. */
   styleId?: string;
+  printMargins?: 'bleed' | 'none';
+  coverTexts?: CoverTextSpec[];
+  coverPhoto?: CoverPhotoSpec;
   calendarLayout?: CalendarLayout;
 }
 
@@ -109,6 +120,9 @@ export function createDraftProject(input: DraftInput): ProjectDoc {
       author: input.author,
       studio: input.studio,
       ...(input.styleId ? { styleId: input.styleId } : {}),
+      ...(input.printMargins ? { printMargins: input.printMargins } : {}),
+      ...(input.coverTexts ? { coverTexts: input.coverTexts } : {}),
+      ...(input.coverPhoto ? { coverPhoto: input.coverPhoto } : {}),
     },
     calendar: {
       year: input.year,

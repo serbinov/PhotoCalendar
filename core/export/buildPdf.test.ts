@@ -23,6 +23,35 @@ async function load(bytes: Uint8Array): Promise<PDFDocument> {
   return PDFDocument.load(bytes);
 }
 
+describe('buildPdf — marginless trim sheet', () => {
+  it('exports exactly the trim size without bleed or marks', async () => {
+    const profile = getProfile('flip-slim-desk-297x102');
+    const component = profile.components[1] as PrintComponent;
+    const bytes = await buildPdf([{ profile, component }], { marginless: true });
+    const doc = await load(bytes);
+    const page = doc.getPage(0);
+    expect(Math.abs(page.getMediaBox().width - mmToPt(297))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(page.getMediaBox().height - mmToPt(102))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(page.getBleedBox().width - mmToPt(297))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(page.getTrimBox().height - mmToPt(102))).toBeLessThanOrEqual(0.5);
+  });
+});
+
+describe('buildPdf — bleed-only sheet', () => {
+  it('keeps trim + bleed but no crop marks', async () => {
+    const profile = getProfile('flip-slim-desk-297x102');
+    const component = profile.components[1] as PrintComponent;
+    const bytes = await buildPdf([{ profile, component }], { bleedOnly: true });
+    const doc = await load(bytes);
+    const page = doc.getPage(0);
+    expect(Math.abs(page.getMediaBox().width - mmToPt(303))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(page.getMediaBox().height - mmToPt(108))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(page.getTrimBox().width - mmToPt(297))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(page.getTrimBox().height - mmToPt(102))).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(page.getBleedBox().width - mmToPt(303))).toBeLessThanOrEqual(0.5);
+  });
+});
+
 describe('buildPdf — valid documents and trim geometry', () => {
   it('produces a loadable PDF with one page per input', async () => {
     const pages = pagesFor('flip-a4-portrait-wall');
