@@ -661,7 +661,7 @@
     "blockOutlineWidth": "Толщина линии",
     "printTitle": "Печать",
     "printTrim": "Готовый размер",
-    "printMarginsShort": "Поля: вылет {bleed} мм · безопасное {safe} мм",
+    "printMarginsShort": "Вылет {bleed} мм · безопасная зона {safe} мм",
     "printSpine": "корешок",
     "printPdf": "PDF",
     "printGuides": "Пунктир — безопасное поле, полоса — корешок",

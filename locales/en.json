@@ -661,7 +661,7 @@
     "blockOutlineWidth": "Line width",
     "printTitle": "Print",
     "printTrim": "Trim size",
-    "printMarginsShort": "Margins: bleed {bleed} mm · safe {safe} mm",
+    "printMarginsShort": "Bleed {bleed} mm · safe zone {safe} mm",
     "printSpine": "spine",
     "printPdf": "PDF",
     "printGuides": "Dashed — safe area, band — spine",
