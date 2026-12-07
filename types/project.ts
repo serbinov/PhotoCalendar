@@ -80,6 +80,13 @@ export interface CoverPhotoSpec {
   h: number;
 }
 
+export interface PosterOffset {
+  dx: number;
+  dy: number;
+}
+
+export type PosterOffsets = Record<string, PosterOffset>;
+
 export interface ProjectDoc {
   schemaVersion: number;
   id: string;
@@ -98,6 +105,8 @@ export interface ProjectDoc {
     coverTexts?: CoverTextSpec[];
     /** Cover photo frame override. */
     coverPhoto?: CoverPhotoSpec;
+    /** Per-element offsets on the year poster (photo-0..11, calendar-0..11). */
+    posterOffsets?: PosterOffsets;
   };
   calendar: {
     year: number;

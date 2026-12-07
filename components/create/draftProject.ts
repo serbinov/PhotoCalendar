@@ -1,6 +1,7 @@
 import type {
   CoverPhotoSpec,
   CoverTextSpec,
+  PosterOffsets,
   EventItem,
   Page,
   PhotoRef,
@@ -40,6 +41,7 @@ export interface DraftInput {
   printMargins?: 'bleed' | 'none';
   coverTexts?: CoverTextSpec[];
   coverPhoto?: CoverPhotoSpec;
+  posterOffsets?: PosterOffsets;
   calendarLayout?: CalendarLayout;
 }
 
@@ -123,6 +125,7 @@ export function createDraftProject(input: DraftInput): ProjectDoc {
       ...(input.printMargins ? { printMargins: input.printMargins } : {}),
       ...(input.coverTexts ? { coverTexts: input.coverTexts } : {}),
       ...(input.coverPhoto ? { coverPhoto: input.coverPhoto } : {}),
+      ...(input.posterOffsets ? { posterOffsets: input.posterOffsets } : {}),
     },
     calendar: {
       year: input.year,

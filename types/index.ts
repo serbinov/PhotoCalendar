@@ -42,6 +42,8 @@ export type {
   EventItem,
   EventKind,
   PhotoRef,
+  PosterOffset,
+  PosterOffsets,
   ProjectDoc,
   TemplateRef,
 } from './project';

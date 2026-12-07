@@ -10,6 +10,7 @@ import {
   styleCalendarLayout,
 } from './styles';
 import { PRINT_PROFILES } from '@/core/print/printProfiles';
+import { applyPosterOffsetsToPage } from './posterEdits';
 
 const flip = PRINT_PROFILES.find(
   (profile) => profile.id === 'flip-a4-portrait-wall',
@@ -718,5 +719,24 @@ describe('single font size for numbers and weekdays', () => {
     expect(calendar?.kind === 'calendar' ? calendar.weekdaySizePt : undefined).toBe(
       calendar?.kind === 'calendar' ? calendar.daySizePt : undefined,
     );
+  });
+});
+
+describe('poster element offsets', () => {
+  it('shifts photos and calendars by stored offsets', () => {
+    const pages = build(poster, 'warm', [photo('a')]);
+    const page = pages.find((item) => item.role === 'poster')!;
+    const beforePhotos = page.objects.filter((object) => object.kind === 'photo');
+    const beforeCalendars = page.objects.filter((object) => object.kind === 'calendar');
+    const shifted = applyPosterOffsetsToPage(page, {
+      'photo-0': { dx: 5, dy: 6 },
+      'calendar-0': { dx: -3, dy: 4 },
+    });
+    const photos = shifted.objects.filter((object) => object.kind === 'photo');
+    const calendars = shifted.objects.filter((object) => object.kind === 'calendar');
+    expect(photos[0]!.transform.x).toBeCloseTo(beforePhotos[0]!.transform.x + 5, 5);
+    expect(photos[0]!.transform.y).toBeCloseTo(beforePhotos[0]!.transform.y + 6, 5);
+    expect(calendars[0]!.transform.x).toBeCloseTo(beforeCalendars[0]!.transform.x - 3, 5);
+    expect(calendars[0]!.transform.y).toBeCloseTo(beforeCalendars[0]!.transform.y + 4, 5);
   });
 });

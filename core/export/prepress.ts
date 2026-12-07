@@ -214,19 +214,19 @@ export function bleedRectMm(profile: PrintProfile, component?: PrintComponent): 
 /**
  * Safe zone inside the trim, in trim coordinates (origin at the trim corner).
  * Honours `safeMm` and, when present, a wider reserved band at the binding
- * edge — the left side by convention (`bindingSafeMm`).
+ * edge — the top side by convention (`bindingSafeMm`).
  */
 export function safeRectMm(profile: PrintProfile, component?: PrintComponent): RectMm {
   const trim = componentTrim(profile, component);
   const safe = Math.min(profile.safeMm, trim.w / 2, trim.h / 2);
-  const leftInset = Math.max(safe, profile.bindingSafeMm ?? 0);
+  const topInset = Math.max(safe, profile.bindingSafeMm ?? 0);
 
-  const w = Math.max(0, trim.w - leftInset - safe);
-  const h = Math.max(0, trim.h - safe * 2);
+  const w = Math.max(0, trim.w - safe * 2);
+  const h = Math.max(0, trim.h - topInset - safe);
 
   return {
-    x: round2(Math.min(leftInset, trim.w)),
-    y: round2(Math.min(safe, trim.h)),
+    x: round2(Math.min(safe, trim.w)),
+    y: round2(Math.min(topInset, trim.h)),
     w: round2(w),
     h: round2(h),
   };
@@ -283,17 +283,17 @@ export function validateForPrint(profile: PrintProfile, component: PrintComponen
     });
   }
 
-  if (profile.bindingEdgeMm !== undefined && profile.bindingEdgeMm >= trim.w) {
+  if (profile.bindingEdgeMm !== undefined && profile.bindingEdgeMm >= trim.h) {
     warnings.push({
       code: 'binding-beyond-trim',
-      params: { bindingEdgeMm: profile.bindingEdgeMm, trimW: trim.w },
+      params: { bindingEdgeMm: profile.bindingEdgeMm, trimH: trim.h },
     });
   }
 
-  if (profile.bindingSafeMm !== undefined && profile.bindingSafeMm * 2 >= trim.w) {
+  if (profile.bindingSafeMm !== undefined && profile.bindingSafeMm * 2 >= trim.h) {
     warnings.push({
       code: 'binding-safe-too-large',
-      params: { bindingSafeMm: profile.bindingSafeMm, trimW: trim.w },
+      params: { bindingSafeMm: profile.bindingSafeMm, trimH: trim.h },
     });
   }
 

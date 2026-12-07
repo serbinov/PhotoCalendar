@@ -37,6 +37,8 @@ export interface BoxDragOverlayProps {
   resetLabel?: string;
   /** Called once per drag when the block could not follow the pointer because it reached the sheet edge. */
   onBoundary?: () => void;
+  /** Only allow moving; resize handles are hidden. */
+  moveOnly?: boolean;
 }
 
 const MIN_SIZE = 0.01;
@@ -83,6 +85,7 @@ export function BoxDragOverlay({
   onReset,
   resetLabel,
   onBoundary,
+  moveOnly = false,
 }: BoxDragOverlayProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const movedRef = useRef(false);
@@ -97,6 +100,7 @@ export function BoxDragOverlay({
   });
 
   const begin = (event: ReactPointerEvent<HTMLElement>, handle: Handle) => {
+    if (moveOnly && handle !== 'move') return;
     if (!active) {
       onSelect?.();
       return;
@@ -218,7 +222,7 @@ export function BoxDragOverlay({
           height: `${box.h * 100}%`,
         }}
       >
-        {active
+        {active && !moveOnly
           ? HANDLES.map((item) => (
               <span
                 key={item.handle}

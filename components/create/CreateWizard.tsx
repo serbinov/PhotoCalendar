@@ -20,6 +20,7 @@ import {
   Loader2,
   Maximize2,
   Minimize2,
+  Minus,
   Move,
   Redo2,
   Undo2,
@@ -38,6 +39,7 @@ import type {
   Page,
   PhotoNode,
   PhotoRef,
+  PosterOffsets,
   ProjectDoc,
 } from '@/types';
 import type { CalendarLayout } from '@/types/calendar';
@@ -54,6 +56,7 @@ import { PRINT_PROFILES, getProfile, mediaSize } from '@/core/print/printProfile
 import { formatLabel } from '@/core/print/formats';
 import { createDraftProject } from './draftProject';
 import { applyCoverEdits, coverTextId, coverTextsFromPage } from './coverEdits';
+import { applyPosterOffsets } from '@/core/templates/posterEdits';
 import { exportDocumentPdf } from '@/core/export/exportDocument';
 import { renderPageToBlob } from '@/core/export/renderPages';
 import { photoManager } from '@/core/photos/photoManager';
@@ -103,7 +106,7 @@ const TYPES: TypeDef[] = [
   {
     id: 'poster',
     family: 'poster',
-    profileIds: ['poster-a3-year', 'poster-a2-year'],
+    profileIds: ['poster-a3-year', 'poster-a2-year', 'poster-a0-year'],
   },
 ];
 
@@ -965,6 +968,8 @@ interface PosterEditorProps {
   onUpload: (key: string) => void;
   onMode: (key: string, mode: SlotMode) => void;
   onRemove: (key: string) => void;
+  onMoveOffset: (key: string, dx: number, dy: number) => void;
+  onResetOffset: (key: string) => void;
 }
 
 function PosterEditor({
@@ -986,12 +991,55 @@ function PosterEditor({
   onUpload,
   onMode,
   onRemove,
+  onMoveOffset,
+  onResetOffset,
 }: PosterEditorProps) {
   const { t } = useT();
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const changeZoom = (next: number) => {
+    setZoom(next);
+    requestAnimationFrame(() => {
+      const element = scrollRef.current;
+      if (!element) return;
+      element.scrollLeft = Math.max(0, (element.scrollWidth - element.clientWidth) / 2);
+      element.scrollTop = Math.max(0, (element.scrollHeight - element.clientHeight) / 2);
+    });
+  };
   const activeSlot = slotState[posterKey];
   const activeMode = activeSlot?.mode ?? 'auto';
   const activeLabel = monthNameCapitalized(Number(posterKey.replace('month-', '')), locale);
-  const posterRatio = profile.pageTrimMm.w / profile.pageTrimMm.h;
+  const posterPage = doc.pages[pageIndex];
+  const posterSize = profile.pageTrimMm;
+  const posterElements = posterPage
+    ? [
+        ...posterPage.objects
+          .filter((object) => object.kind === 'photo')
+          .map((object, index) => ({
+            key: 'photo-' + index,
+            kind: 'photo' as const,
+            rect: {
+              x: Math.max(0, Math.min(1, object.transform.x / posterSize.w)),
+              y: Math.max(0, Math.min(1, object.transform.y / posterSize.h)),
+              w: Math.max(0.01, Math.min(1, object.transform.w / posterSize.w)),
+              h: Math.max(0.01, Math.min(1, object.transform.h / posterSize.h)),
+            },
+          })),
+        ...posterPage.objects
+          .filter((object) => object.kind === 'calendar')
+          .map((object, index) => ({
+            key: 'calendar-' + index,
+            kind: 'calendar' as const,
+            rect: {
+              x: Math.max(0, Math.min(1, object.transform.x / posterSize.w)),
+              y: Math.max(0, Math.min(1, object.transform.y / posterSize.h)),
+              w: Math.max(0.01, Math.min(1, object.transform.w / posterSize.w)),
+              h: Math.max(0.01, Math.min(1, object.transform.h / posterSize.h)),
+            },
+          })),
+      ]
+    : [];
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[360px_minmax(0,1fr)] 2xl:grid-cols-[440px_minmax(0,1fr)]">
       <div className="min-w-0">
@@ -1073,28 +1121,79 @@ function PosterEditor({
           </IconButton>
         </div>
       </div>
-      <div className="flex flex-col items-center gap-2">
+      <div className="flex w-full min-w-0 flex-col items-center gap-2">
         {pageIndex >= 0 ? (
-          <div
-            className="relative w-full max-w-[600px] touch-manipulation select-none xl:max-w-[820px] 2xl:max-w-[1000px]"
-            style={{ maxWidth: `min(100%, 1000px, calc((100vh - 160px) * ${posterRatio}))` }}
-          >
-            <div className="relative ml-6 mt-5">
-              <div className="relative overflow-hidden">
-                <PageThumb doc={doc} pageIndex={pageIndex} widthPx={1200} />
-              </div>
-              <span className="pointer-events-none absolute -top-5 left-0 right-0 text-center text-[11px] font-semibold text-[var(--muted)]">
-                {Math.round(profile.pageTrimMm.w)} мм
-              </span>
-              <span className="pointer-events-none absolute -left-6 top-0 bottom-0 flex w-6 items-center justify-center">
-                <span className="-rotate-90 whitespace-nowrap text-[11px] font-semibold text-[var(--muted)]">
-                  {Math.round(profile.pageTrimMm.h)} мм
+          <div className="relative w-full min-w-0">
+            <div
+              ref={scrollRef}
+              className="max-h-[calc(100vh-220px)] w-full overflow-auto rounded-lg border border-[var(--border)] bg-[var(--surface-2)]/40"
+            >
+              <div
+                className="relative ml-6 mt-5 touch-manipulation select-none"
+                style={{ width: `calc(${zoom * 100}% - 1.75rem)` }}
+              >
+                <div className="relative overflow-hidden">
+                  <PageThumb
+                    doc={doc}
+                    pageIndex={pageIndex}
+                    widthPx={Math.min(2400, 1200 * zoom)}
+                  />
+                  {posterElements.map((element) => (
+                    <BoxDragOverlay
+                      key={element.key}
+                      rect={element.rect}
+                      active={selectedKey === element.key}
+                      moveOnly
+                      zIndex={element.kind === 'photo' ? 30 : 31}
+                      label={
+                        element.kind === 'photo' ? t('create.photoMove') : t('create.calendarMove')
+                      }
+                      resizeLabel={t('create.calendarResize')}
+                      onSelect={() => setSelectedKey(element.key)}
+                      onChange={(next) =>
+                        onMoveOffset(element.key, next.x - element.rect.x, next.y - element.rect.y)
+                      }
+                      onReset={() => onResetOffset(element.key)}
+                      resetLabel={t('create.blockReset')}
+                    />
+                  ))}
+                </div>
+                <span className="pointer-events-none absolute -top-5 left-0 right-0 text-center text-[11px] font-semibold text-[var(--muted)]">
+                  {Math.round(profile.pageTrimMm.w)} {t('common.mm')}
                 </span>
+                <span className="pointer-events-none absolute -left-6 top-0 bottom-0 flex w-6 items-center justify-center">
+                  <span className="-rotate-90 whitespace-nowrap text-[11px] font-semibold text-[var(--muted)]">
+                    {Math.round(profile.pageTrimMm.h)} {t('common.mm')}
+                  </span>
+                </span>
+              </div>
+            </div>
+            <div className="absolute right-2 top-2 z-50 flex flex-col items-center gap-1">
+              <button
+                type="button"
+                aria-label={t('create.posterZoomIn')}
+                onClick={() => changeZoom(Math.min(4, zoom + 1))}
+                disabled={zoom >= 4}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--surface)]/90 text-[var(--text)] shadow-sm ring-1 ring-[var(--border)] transition hover:bg-[var(--surface-2)] disabled:opacity-40"
+              >
+                <Plus size={14} />
+              </button>
+              <button
+                type="button"
+                aria-label={t('create.posterZoomOut')}
+                onClick={() => changeZoom(Math.max(1, zoom - 1))}
+                disabled={zoom <= 1}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--surface)]/90 text-[var(--text)] shadow-sm ring-1 ring-[var(--border)] transition hover:bg-[var(--surface-2)] disabled:opacity-40"
+              >
+                <Minus size={14} />
+              </button>
+              <span className="rounded-full bg-[var(--surface)]/90 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--muted)] ring-1 ring-[var(--border)]">
+                {zoom * 100}%
               </span>
             </div>
           </div>
         ) : null}
-        <p className="max-w-[600px] text-center text-[11px] leading-snug text-[var(--muted)] xl:max-w-[820px] 2xl:max-w-[1000px]">
+        <p className="max-w-[720px] text-center text-[11px] leading-snug text-[var(--muted)]">
           {t('create.posterPreviewHint')}
         </p>
       </div>
@@ -1134,6 +1233,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   );
   const [coverPhoto, setCoverPhoto] = useState<CoverPhotoSpec | undefined>(
     initialProject?.meta.coverPhoto,
+  );
+  const [posterOffsets, setPosterOffsets] = useState<PosterOffsets | undefined>(
+    initialProject?.meta.posterOffsets,
   );
   const [photos, setPhotos] = useState<PhotoRef[]>(initialProject ? initialProject.photos : []);
   const [photoSource, setPhotoSource] = useState<'demo' | 'own'>(initialProject ? 'own' : 'demo');
@@ -1298,15 +1400,19 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       printMargins,
       coverTexts,
       coverPhoto,
+      posterOffsets,
       events: draftEvents,
       captions: draftCaptions,
       calendarLayout,
     });
-    return applyCoverEdits(
-      applySlotCrops({ ...base, id: draftId }, slotState, photos, focusById, contentRects),
-      coverTexts,
-      coverPhoto,
-      { year, title: title.trim() },
+    return applyPosterOffsets(
+      applyCoverEdits(
+        applySlotCrops({ ...base, id: draftId }, slotState, photos, focusById, contentRects),
+        coverTexts,
+        coverPhoto,
+        { year, title: title.trim() },
+      ),
+      posterOffsets,
     );
   }, [
     profileId,
@@ -1326,6 +1432,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     printMargins,
     coverTexts,
     coverPhoto,
+    posterOffsets,
   ]);
 
   const doc = loadedDoc ?? generatedDoc;
@@ -1571,6 +1678,27 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setCoverTexts(currentCoverTexts().filter((item) => item.id !== id));
     setSelectedElement(null);
     setSelectedTextId(null);
+  };
+
+  const movePosterOffset = (key: string, dx: number, dy: number) => {
+    if (!profile) return;
+    const size = profile.pageTrimMm;
+    setPosterOffsets((current) => {
+      const previous = current?.[key] ?? { dx: 0, dy: 0 };
+      return {
+        ...(current ?? {}),
+        [key]: { dx: previous.dx + dx * size.w, dy: previous.dy + dy * size.h },
+      };
+    });
+  };
+
+  const resetPosterOffset = (key: string) => {
+    setPosterOffsets((current) => {
+      if (!current) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
   };
 
   const coverTextRects = () => {
@@ -2035,6 +2163,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setPrintMargins('bleed');
     setCoverTexts(undefined);
     setCoverPhoto(undefined);
+    setPosterOffsets(undefined);
     setSelectedTextId(null);
     snapshotRef.current = null;
     historyGuard.current = true;
@@ -2161,9 +2290,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         disabled={!canRedo}
         title={`${t('create.redo')} (Ctrl+Shift+Z)`}
         aria-label={t('create.redo')}
-        className={cn('pcs-btn pcs-btn--icon', !canRedo && 'cursor-not-allowed opacity-45')}
+        className={cn('pcs-btn text-sm', !canRedo && 'cursor-not-allowed opacity-45')}
       >
         <Redo2 size={15} />
+        {t('create.redo')}
       </button>
     </div>
   );
@@ -2557,6 +2687,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     onUpload={(key) => openUpload(key)}
                     onMode={setSlotMode}
                     onRemove={clearSlot}
+                    onMoveOffset={movePosterOffset}
+                    onResetOffset={resetPosterOffset}
                   />
                 ) : null
               ) : (
@@ -2657,31 +2789,31 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                   pageIndex={previewIndex}
                                   widthPx={isExpanded ? 1400 : 1100}
                                 />
-                                {profile && printMargins === 'bleed' ? (
-                                  <div className="pointer-events-none absolute inset-0 z-[4]">
-                                    {bindingEdgeMm > 0 ? (
-                                      <div
-                                        className="absolute inset-y-0 left-0 bg-[#a855f7]/5"
-                                        style={{
-                                          width: (bindingEdgeMm / profile.pageTrimMm.w) * 100 + '%',
-                                        }}
-                                      />
-                                    ) : null}
-                                    <div
-                                      className="absolute border border-dashed border-[#0ea5e9]/60"
-                                      style={{
-                                        left:
-                                          ((bindingEdgeMm > 0 ? bindingSafeMm : safeMm) /
-                                            profile.pageTrimMm.w) *
-                                            100 +
-                                          '%',
-                                        right: (safeMm / profile.pageTrimMm.w) * 100 + '%',
-                                        top: (safeMm / profile.pageTrimMm.h) * 100 + '%',
-                                        bottom: (safeMm / profile.pageTrimMm.h) * 100 + '%',
-                                      }}
-                                    />
-                                  </div>
-                                ) : null}
+                                 {profile && printMargins === 'bleed' ? (
+                                   <div className="pointer-events-none absolute inset-0 z-[4]">
+                                     {bindingEdgeMm > 0 ? (
+                                       <div
+                                         className="absolute inset-x-0 top-0 bg-[#a855f7]/5"
+                                         style={{
+                                           height: (bindingEdgeMm / profile.pageTrimMm.h) * 100 + '%',
+                                         }}
+                                       />
+                                     ) : null}
+                                     <div
+                                       className="absolute border border-dashed border-[#0ea5e9]/60"
+                                       style={{
+                                         left: (safeMm / profile.pageTrimMm.w) * 100 + '%',
+                                         right: (safeMm / profile.pageTrimMm.w) * 100 + '%',
+                                         top:
+                                           ((bindingEdgeMm > 0 ? bindingSafeMm : safeMm) /
+                                             profile.pageTrimMm.h) *
+                                             100 +
+                                           '%',
+                                         bottom: (safeMm / profile.pageTrimMm.h) * 100 + '%',
+                                       }}
+                                     />
+                                   </div>
+                                 ) : null}
                                 {previewIndex >= 0 ? (
                                   <button
                                     type="button"
@@ -2814,11 +2946,11 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                               {rulerSize ? (
                                 <>
                                   <span className="pointer-events-none absolute -top-5 left-0 right-0 text-center text-[11px] font-semibold text-[var(--muted)]">
-                                    {Math.round(rulerSize.w)} мм
+                                    {Math.round(rulerSize.w)} {t('common.mm')}
                                   </span>
                                   <span className="pointer-events-none absolute -left-6 top-0 bottom-0 flex w-6 items-center justify-center">
                                     <span className="-rotate-90 whitespace-nowrap text-[11px] font-semibold text-[var(--muted)]">
-                                      {Math.round(rulerSize.h)} мм
+                                      {Math.round(rulerSize.h)} {t('common.mm')}
                                     </span>
                                   </span>
                                 </>

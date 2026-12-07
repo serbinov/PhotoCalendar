@@ -154,13 +154,13 @@ describe('safeRectMm — inside trim, wider at the binding edge', () => {
     }
   });
 
-  it('reserves the binding band on the left when bindingSafeMm is present', () => {
+  it('reserves the binding band on the top when bindingSafeMm is present', () => {
     const profile = getProfile('flip-a3-portrait-wall');
     const component = profile.components[1] as PrintComponent;
     const rect = safeRectMm(profile, component);
     const expectedInset = Math.max(profile.safeMm, profile.bindingSafeMm ?? 0);
-    expect(rect.x).toBe(expectedInset);
-    expect(rect.w).toBe(round2(component.trimMm.w - expectedInset - profile.safeMm));
+    expect(rect.y).toBe(expectedInset);
+    expect(rect.h).toBe(round2(component.trimMm.h - expectedInset - profile.safeMm));
     expect(profile.bindingSafeMm).toBeGreaterThan(profile.safeMm);
   });
 

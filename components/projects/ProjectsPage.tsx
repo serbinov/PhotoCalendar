@@ -55,8 +55,8 @@ export function ProjectsPage() {
 
   const onOpen = (id: string) => router.push(`/gallery/?project=${id}`);
 
-  const onDelete = (id: string) => {
-    if (!window.confirm(t('projects.confirmDelete', { title: id }))) return;
+  const onDelete = (id: string, title: string) => {
+    if (!window.confirm(t('projects.confirmDelete', { title }))) return;
     localStorage.removeItem(`${PREFIX}${id}`);
     refresh();
   };
@@ -134,7 +134,7 @@ export function ProjectsPage() {
                 <button
                   type="button"
                   className="pcs-btn pcs-btn--ghost pcs-btn--icon pcs-btn--danger"
-                  onClick={() => onDelete(draft.id)}
+                  onClick={() => onDelete(draft.id, draft.title)}
                   aria-label={t('projects.delete')}
                   title={t('projects.delete')}
                 >

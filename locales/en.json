@@ -60,7 +60,7 @@
     "printText": "Bleed, safe zones, crop marks and TrimBox are derived from the print profile, not magic constants.",
     "ctaTitle": "Ready to start?",
     "ctaText": "Editing and preview are free. Only the high-resolution print PDF is paid.",
-    "stepsTitle": "Five steps, one path",
+    "stepsTitle": "Three steps, one path",
     "step1Title": "Type and size",
     "step1Text": "Three popular formats: flip wall, desk and a year poster.",
     "step2Title": "Style",
@@ -385,7 +385,8 @@
       "poster-a3-year": "Year poster A3",
       "poster-a2-year": "Year poster A2",
       "flip-a6-portrait-wall": "Flip A6, portrait, wall",
-      "flip-a5-portrait-wall": "Flip A5, portrait, wall"
+      "flip-a5-portrait-wall": "Flip A5, portrait, wall",
+      "poster-a0-year": "Year poster A0"
     },
     "component": {
       "cover": "Cover",
@@ -495,7 +496,7 @@
     "styleSubtitle": "A ready-made design: colors, decoration and emoji. Your photos replace the samples without changing the layout.",
     "photosTitle": "Your photos",
     "posterPhotosHint": "{count} photos on the poster",
-    "posterPreviewHint": "One sheet: all photos and mini calendars. Pick a photo on the left to adjust its crop.",
+    "posterPreviewHint": "One sheet with all photos and mini calendars. Drag photos and calendars on the sheet; pick a photo on the left to adjust its crop.",
     "photosSubtitle": "Replace the demo photos with your own — the design and element placement stay the same.",
     "demo": "Demo photos",
     "own": "Your photos",
@@ -672,7 +673,9 @@
     "coverTextResize": "Resize text",
     "coverPhotoMove": "Move cover photo",
     "coverPhotoResize": "Resize photo",
-    "calendarAlignRight": "Right"
+    "calendarAlignRight": "Right",
+    "posterZoomIn": "Zoom in",
+    "posterZoomOut": "Zoom out"
   },
   "typeName": {
     "flip": "Flip wall",
