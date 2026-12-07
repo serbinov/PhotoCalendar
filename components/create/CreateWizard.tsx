@@ -2487,19 +2487,20 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                       </p>
                     </div>
                   ) : null}
-                  <div className="mt-auto border-t border-[var(--border)] p-3">
-                    <button
-                      type="button"
-                      className="pcs-btn pcs-btn--primary w-full"
-                      onClick={() => goTo(2)}
-                      disabled={!(typeId === type.id && Boolean(profileId))}
-                    >
-                      {t('create.next')} <ArrowRight size={15} />
-                    </button>
-                  </div>
                 </div>
               );
             })}
+          </div>
+
+          <div className="mt-8 flex justify-end border-t border-[var(--border)] pt-5">
+            <button
+              type="button"
+              className="pcs-btn pcs-btn--primary px-6"
+              onClick={() => goTo(2)}
+              disabled={!typeId || !profileId}
+            >
+              {t('create.next')} <ArrowRight size={15} />
+            </button>
           </div>
         </section>
       ) : null}
