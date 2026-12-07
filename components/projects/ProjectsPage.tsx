@@ -67,7 +67,7 @@ export function ProjectsPage() {
       const copy: ProjectDoc = {
         ...doc,
         id: `${doc.id}_copy_${Date.now().toString(36)}`,
-        meta: { ...doc.meta, title: `${doc.meta.title} (copy)` },
+        meta: { ...doc.meta, title: `${doc.meta.title}${t('projects.copySuffix')}` },
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };

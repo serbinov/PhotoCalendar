@@ -14,7 +14,7 @@ export function AccountPage() {
       <p className="mt-2 text-sm text-[var(--muted)]">{t('account.onlyForOrders')}</p>
 
       <section className="pcs-card mt-6 p-5">
-        <h2 className="text-base font-semibold">{t('account.email')}</h2>
+        <h2 className="text-base font-semibold">{t('account.signInSection')}</h2>
         <p className="mt-1 text-sm text-[var(--muted)]">
           {flags.paymentsEnabled ? t('account.signIn') : t('payment.disabled')}
         </p>

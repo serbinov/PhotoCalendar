@@ -12,7 +12,9 @@
     "projects": "Мои проекты",
     "account": "Аккаунт",
     "openMenu": "Открыть меню",
-    "closeMenu": "Закрыть меню"
+    "closeMenu": "Закрыть меню",
+    "mainMenu": "Основная навигация",
+    "mobileMenu": "Мобильная навигация"
   },
   "common": {
     "save": "Сохранить",
@@ -43,7 +45,7 @@
     "none": "Нет",
     "optional": "опционально",
     "mm": "мм",
-    "px": "пр",
+    "px": "px",
     "dpi": "dpi"
   },
   "landing": {
@@ -248,7 +250,7 @@
     "processing": "Обработка {done} из {total}",
     "rejected": "Файл {name} пропущен: {reason}",
     "reasonUnsupported": "неподдерживаемый формат",
-    "reasonTooLarge": " слишком большой файл"
+    "reasonTooLarge": "слишком большой файл"
   },
   "projects": {
     "title": "Мои проекты",
@@ -258,6 +260,7 @@
     "rename": "Переименовать",
     "delete": "Удалить проект",
     "duplicate": "Создать копию",
+    "copySuffix": " (копия)",
     "empty": "Сохранённых проектов нет",
     "updatedAt": "Изменён {date}",
     "pagesCount": "Страниц: {count}",
@@ -458,6 +461,7 @@
   "account": {
     "title": "Аккаунт",
     "signIn": "Войти",
+    "signInSection": "Вход",
     "signOut": "Выйти",
     "email": "Электронная почта",
     "orderHistory": "Заказы",
@@ -483,6 +487,7 @@
     "title": "Создание календаря",
     "subtitle": "Один путь: тип, размер, стиль и фотографии — на выходе печатный PDF.",
     "stepType": "Тип",
+    "stepsNav": "Этапы создания",
     "stepTypeSize": "Тип и размер",
     "stepStyle": "Стиль",
     "stepPhotos": "Фото",
@@ -656,7 +661,7 @@
     "blockOutlineWidth": "Толщина линии",
     "printTitle": "Печать",
     "printTrim": "Готовый размер",
-    "printMarginsShort": "Поля: вылет {bleed} · безопасное {safe}",
+    "printMarginsShort": "Поля: вылет {bleed} мм · безопасное {safe} мм",
     "printSpine": "корешок",
     "printPdf": "PDF",
     "printGuides": "Пунктир — безопасное поле, полоса — корешок",

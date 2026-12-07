@@ -432,12 +432,33 @@ function downloadFile(name: string, bytes: Uint8Array, mime: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function sanitizeFilePart(value: string): string {
+  return value
+    .replace(/[^\p{L}\p{N}\s-]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** `Перекидной A4 вертикальный - Ивановы - 2027.pdf` */
+function pdfFileName(typeLabel: string, caption: string, year: number): string {
+  const yearLabel = String(year);
+  const captionPart = sanitizeFilePart(caption);
+  const parts = [
+    sanitizeFilePart(typeLabel),
+    captionPart === yearLabel ? '' : captionPart,
+    yearLabel,
+  ];
+  const name = parts.filter(Boolean).join(' - ').slice(0, 120).trim();
+  return `${name || `calendar-${year}`}.pdf`;
+}
+
 function pageLabel(page: Page, locale: 'ru' | 'en', t: (key: string) => string): string {
   if (page.role === 'month') return monthNameCapitalized(page.month ?? 0, locale);
   if (page.role === 'cover') return t('create.cover');
   if (page.role === 'final') return t('create.final');
   if (page.role === 'poster') return t('create.poster');
   if (page.role === 'base') return t('create.base');
+  if (page.role === 'backing') return t('create.backing');
   if (page.role === 'ribbon') return monthNameCapitalized(page.month ?? 0, locale);
   return t('create.page');
 }
@@ -2182,7 +2203,13 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         bleedOnly: printMargins === 'bleed',
         loadImage: loadPhotoImage,
       });
-      downloadFile(`photo-calendar-${year}.pdf`, result.bytes, 'application/pdf');
+      const exportProfile = getProfile(doc.printProfileId);
+      const caption = (doc.meta.title || doc.meta.author || doc.meta.studio || '').trim();
+      downloadFile(
+        pdfFileName(t(exportProfile.nameKey), caption, doc.calendar.year),
+        result.bytes,
+        'application/pdf',
+      );
       setBanner(t('create.exported'));
     } catch {
       setBanner(t('create.failed'));
@@ -2306,7 +2333,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       </header>
 
       <nav
-        aria-label={t('create.title')}
+        aria-label={t('create.stepsNav')}
         className="mb-7 flex flex-wrap items-center justify-between gap-3"
       >
         <ol className="flex flex-wrap gap-2">
@@ -2434,7 +2461,12 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                   safe: item.safeMm,
                                 })}
                                 {item.bindingEdgeMm
-                                  ? ' · ' + t('create.printSpine') + ' ' + item.bindingEdgeMm
+                                  ? ' · ' +
+                                    t('create.printSpine') +
+                                    ' ' +
+                                    item.bindingEdgeMm +
+                                    ' ' +
+                                    t('common.mm')
                                   : ''}
                               </span>
                               <span className="block text-[11px] text-[var(--muted)]">
@@ -2516,20 +2548,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                 {t('create.photosSubtitle')}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" className="pcs-btn" onClick={() => setStep(1)} disabled={busy}>
-                <ArrowLeft size={15} /> {t('create.back')}
-              </button>
-              <button
-                type="button"
-                className="pcs-btn pcs-btn--primary"
-                onClick={nextFromPhotos}
-                disabled={busy}
-              >
-                {busy ? <Loader2 size={15} className="animate-spin" /> : null}
-                {t('create.next')} <ArrowRight size={15} />
-              </button>
-            </div>
           </div>
 
           <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
@@ -2569,7 +2587,12 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                       safe: profile.safeMm,
                     }) +
                     (profile.bindingEdgeMm
-                      ? ' · ' + t('create.printSpine') + ' ' + profile.bindingEdgeMm
+                      ? ' · ' +
+                        t('create.printSpine') +
+                        ' ' +
+                        profile.bindingEdgeMm +
+                        ' ' +
+                        t('common.mm')
                       : '')
                   : t('create.printMarginsNoneShort')}
               </span>
@@ -2794,14 +2817,14 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                    <div className="pointer-events-none absolute inset-0 z-[4]">
                                      {bindingEdgeMm > 0 ? (
                                        <div
-                                         className="absolute inset-x-0 top-0 bg-[#a855f7]/5"
+                                         className="absolute inset-x-0 top-0 bg-[var(--muted)]/10"
                                          style={{
                                            height: (bindingEdgeMm / profile.pageTrimMm.h) * 100 + '%',
                                          }}
                                        />
                                      ) : null}
                                      <div
-                                       className="absolute border border-dashed border-[#0ea5e9]/60"
+                                       className="absolute border border-dashed border-[var(--muted)]/50"
                                        style={{
                                          left: (safeMm / profile.pageTrimMm.w) * 100 + '%',
                                          right: (safeMm / profile.pageTrimMm.w) * 100 + '%',
@@ -3678,6 +3701,21 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                 </div>
               )}
             </aside>
+          </div>
+
+          <div className="sticky bottom-0 z-10 -mx-4 mt-5 flex items-center gap-2 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
+            <button type="button" className="pcs-btn" onClick={() => setStep(1)} disabled={busy}>
+              <ArrowLeft size={15} /> {t('create.back')}
+            </button>
+            <button
+              type="button"
+              className="pcs-btn pcs-btn--primary ml-auto"
+              onClick={nextFromPhotos}
+              disabled={busy}
+            >
+              {busy ? <Loader2 size={15} className="animate-spin" /> : null}
+              {t('create.next')} <ArrowRight size={15} />
+            </button>
           </div>
         </section>
       ) : null}

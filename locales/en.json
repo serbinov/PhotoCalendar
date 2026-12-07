@@ -12,7 +12,9 @@
     "projects": "My projects",
     "account": "Account",
     "openMenu": "Open menu",
-    "closeMenu": "Close menu"
+    "closeMenu": "Close menu",
+    "mainMenu": "Main navigation",
+    "mobileMenu": "Mobile navigation"
   },
   "common": {
     "save": "Save",
@@ -258,6 +260,7 @@
     "rename": "Rename",
     "delete": "Delete project",
     "duplicate": "Duplicate project",
+    "copySuffix": " (copy)",
     "empty": "No saved projects",
     "updatedAt": "Updated {date}",
     "pagesCount": "Pages: {count}",
@@ -458,6 +461,7 @@
   "account": {
     "title": "Account",
     "signIn": "Sign in",
+    "signInSection": "Sign in",
     "signOut": "Sign out",
     "email": "Email",
     "orderHistory": "Orders",
@@ -483,6 +487,7 @@
     "title": "Create a calendar",
     "subtitle": "One path: type, size, style and photos — ending with a print-ready PDF.",
     "stepType": "Type",
+    "stepsNav": "Creation steps",
     "stepTypeSize": "Type and size",
     "stepStyle": "Style",
     "stepPhotos": "Photos",
@@ -656,7 +661,7 @@
     "blockOutlineWidth": "Line width",
     "printTitle": "Print",
     "printTrim": "Trim size",
-    "printMarginsShort": "Margins: bleed {bleed} · safe {safe}",
+    "printMarginsShort": "Margins: bleed {bleed} mm · safe {safe} mm",
     "printSpine": "spine",
     "printPdf": "PDF",
     "printGuides": "Dashed — safe area, band — spine",

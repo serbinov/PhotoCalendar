@@ -35,7 +35,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link prefetch={false} href="/" className="flex items-center gap-2.5">
               <span className="text-base font-extrabold tracking-tight">{t('app.name')}</span>
             </Link>
-            <nav className="ml-3 hidden items-center gap-1 lg:flex" aria-label="Primary">
+            <nav className="ml-3 hidden items-center gap-1 lg:flex" aria-label={t('nav.mainMenu')}>
               {NAV.map((item) => (
                 <Link
                   key={item.href}
@@ -76,7 +76,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <nav
               className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-4 py-3"
-              aria-label="Mobile"
+              aria-label={t('nav.mobileMenu')}
             >
               {NAV.map((item) => (
                 <Link
