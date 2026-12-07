@@ -72,7 +72,6 @@ import type { Locale } from '@/lib/locales';
 import { loadPhotoImage } from '@/lib/photoImages';
 import { flags } from '@/lib/flags';
 import { cn, clamp, uid } from '@/lib/utils';
-import { ScaleMockup } from './ScaleMockup';
 import { PageThumb } from './PageThumb';
 import { BoxDragOverlay } from './BoxDragOverlay';
 
@@ -3754,16 +3753,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   ))}
                 </ul>
               </div>
-              {profile ? (
-                <div className="pcs-card p-3">
-                  <p className="text-xs font-semibold text-[var(--muted)]">
-                    {formatLabel(profile.pageTrimMm)} {t('common.mm')} · {t('create.mug')}
-                  </p>
-                  <div className="mt-2 h-36 text-[var(--text)]">
-                    <ScaleMockup page={profile.pageTrimMm} family={profile.family} />
-                  </div>
-                </div>
-              ) : null}
             </div>
           </div>
 
