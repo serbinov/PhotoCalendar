@@ -46,7 +46,7 @@ export function LandingPage() {
               <dt className="text-xl font-extrabold tabular-nums tracking-tight">
                 {t('landing.statLocal')}
               </dt>
-              <dd className="mt-0.5 text-xs text-[var(--muted)]">{t('landing.localFirst')}</dd>
+              <dd className="mt-0.5 text-xs text-[var(--muted)]">{t('landing.privacyNote')}</dd>
             </div>
           </dl>
         </div>
