@@ -55,6 +55,14 @@ export function demoPhotoUrl(id: string): string | undefined {
   return assetPath(`/photos/${name}.webp`);
 }
 
+/** Lightweight 600 px variant for thumbnails and step-1 previews. */
+export function demoPhotoThumbUrl(id: string): string | undefined {
+  if (!isDemoPhotoId(id)) return undefined;
+  const name = id.slice(DEMO_ID_PREFIX.length);
+  if (!DEMO_META[name]) return undefined;
+  return assetPath(`/photos/thumbs/${name}.webp`);
+}
+
 /**
  * Builds metadata-only `PhotoRef`s for bundled demo photos.
  * Synchronous so the first render already has photos and thumbnails don't

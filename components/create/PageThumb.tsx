@@ -7,7 +7,7 @@ import type { Locale } from '@/lib/locales';
 import type { ProjectDoc } from '@/types';
 import { getProfile } from '@/core/print/printProfiles';
 import { renderPageToBlob } from '@/core/export/renderPages';
-import { loadPhotoImage } from '@/lib/photoImages';
+import { loadPhotoImage, loadThumbPhotoImage } from '@/lib/photoImages';
 import { cn } from '@/lib/utils';
 
 export interface PageThumbProps {
@@ -82,12 +82,14 @@ export function PageThumb({
 
     const run = async () => {
       const dpi = Math.max(16, Math.min(180, widthPx / (pageSize.w / 25.4)));
+      const useThumbAssets = widthPx <= 480;
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
           const rendered = await enqueue(() =>
             renderPageToBlob(page, profile, doc.calendar.year, doc.meta.locale as Locale, {
               dpi,
-              loadImage: loadPhotoImage,
+              loadImage: useThumbAssets ? loadThumbPhotoImage : loadPhotoImage,
+              skipEmoji: useThumbAssets,
               trimMm: pageSize,
               bleedMm: 0,
             }),

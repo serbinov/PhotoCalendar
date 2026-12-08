@@ -18,6 +18,8 @@ export interface RenderOptions {
   trimMm?: SizeMm;
   /** Override the bleed width; previews use 0. */
   bleedMm?: number;
+  /** Omit emoji-only decorations (small thumbnails skip the 466 KB emoji font). */
+  skipEmoji?: boolean;
 }
 
 export interface RenderedPage {
@@ -526,7 +528,7 @@ const DEDICATED_EMOJI = /(?:^|,)\s*['"]?PCS Emoji/i;
  * Loads only the bundled web fonts that the page actually uses. Loading every
  * family (and the 466 KB emoji font) on each thumbnail made first paint slow.
  */
-function neededFontFamilies(page: Page): string[] {
+function neededFontFamilies(page: Page, skipEmoji = false): string[] {
   const families = new Set<string>();
   let hasEmoji = false;
 
@@ -542,7 +544,7 @@ function neededFontFamilies(page: Page): string[] {
       for (const rule of WEBFONT_RULES) {
         if (rule.re.test(fontFamily)) families.add(rule.family);
       }
-      if (DEDICATED_EMOJI.test(fontFamily)) families.add('PCS Emoji');
+      if (!skipEmoji && DEDICATED_EMOJI.test(fontFamily)) families.add('PCS Emoji');
     }
     const text = node['text'];
     if (typeof text === 'string' && EMOJI_TEXT.test(text)) hasEmoji = true;
@@ -552,10 +554,10 @@ function neededFontFamilies(page: Page): string[] {
   };
 
   visit(page.objects, 0);
-  if (hasEmoji) families.add('PCS Emoji');
+  if (hasEmoji && !skipEmoji) families.add('PCS Emoji');
   if (!families.size) {
     families.add('Nunito');
-    families.add('PCS Emoji');
+    if (!skipEmoji) families.add('PCS Emoji');
   }
   return [...families];
 }
@@ -580,7 +582,7 @@ export async function renderPageToBlob(
     throw new Error('renderPageToBlob requires a DOM environment');
   const fonts = document.fonts;
   if (fonts && typeof fonts.load === 'function') {
-    const families = neededFontFamilies(page);
+    const families = neededFontFamilies(page, options.skipEmoji);
     await Promise.all(
       fontLoadDescriptors(families).map((font) => fonts.load(font).catch(() => undefined)),
     );
@@ -625,6 +627,9 @@ export async function renderPageToBlob(
   for (const node of ordered) {
     if (!node.visible) continue;
     if (node.kind === 'background') continue;
+    if (options.skipEmoji && node.kind === 'text' && DEDICATED_EMOJI.test(node.fontFamily)) {
+      continue;
+    }
     drawObject(ctx, node, year, locale, pxPerMm, dpi, images);
   }
   ctx.restore();

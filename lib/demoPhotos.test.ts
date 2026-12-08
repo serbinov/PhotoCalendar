@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { demoPhotoUrl, importDemoPhotos, isDemoPhotoId } from './demoPhotos';
+import { demoPhotoThumbUrl, demoPhotoUrl, importDemoPhotos, isDemoPhotoId } from './demoPhotos';
 
 describe('demo photo refs', () => {
   it('builds metadata-only refs with stable demo ids', async () => {
@@ -31,7 +31,9 @@ describe('demo photo refs', () => {
     expect(isDemoPhotoId('demo:family')).toBe(true);
     expect(isDemoPhotoId('photo_123')).toBe(false);
     expect(demoPhotoUrl('demo:family')).toContain('/photos/family.webp');
+    expect(demoPhotoThumbUrl('demo:family')).toContain('/photos/thumbs/family.webp');
     expect(demoPhotoUrl('demo:unknown')).toBeUndefined();
+    expect(demoPhotoThumbUrl('demo:unknown')).toBeUndefined();
     expect(demoPhotoUrl('photo_123')).toBeUndefined();
   });
 });

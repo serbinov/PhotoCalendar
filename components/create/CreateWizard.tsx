@@ -57,7 +57,6 @@ import { formatLabel } from '@/core/print/formats';
 import { createDraftProject } from './draftProject';
 import { applyCoverEdits, coverTextId, coverTextsFromPage } from './coverEdits';
 import { applyPosterOffsets } from '@/core/templates/posterEdits';
-import { exportDocumentPdf } from '@/core/export/exportDocument';
 import { renderPageToBlob } from '@/core/export/renderPages';
 import { photoManager } from '@/core/photos/photoManager';
 import { demoPhotoRefs, importDemoPhotos, isDemoPhotoId } from '@/lib/demoPhotos';
@@ -69,7 +68,7 @@ import { defaultPhotoFilters } from '@/core/photos/imagePipeline';
 import { detectPhotoContent } from '@/lib/photoContent';
 import { monthNameCapitalized } from '@/lib/dateFormat';
 import type { Locale } from '@/lib/locales';
-import { loadPhotoImage, photoUrl } from '@/lib/photoImages';
+import { loadPhotoImage, photoThumbUrl } from '@/lib/photoImages';
 import { flags } from '@/lib/flags';
 import { cn, clamp, uid } from '@/lib/utils';
 import { PageThumb } from './PageThumb';
@@ -752,7 +751,7 @@ function SlotPhoto({
   useEffect(() => {
     if (!photo) return;
     let cancelled = false;
-    void photoUrl(photo.id).then((next) => {
+    void photoThumbUrl(photo.id).then((next) => {
       if (!cancelled && next) setUrl(next);
     });
     return () => {
@@ -1893,13 +1892,14 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   }, [photoSource]);
 
   useEffect(() => {
+    if (step < 2) return;
     let cancelled = false;
     const pending = photos.filter((photo) => !contentRectsRef.current[photo.id]);
     if (!pending.length) return;
     void (async () => {
       const found: Record<string, ContentRect> = {};
       for (const photo of pending) {
-        const url = await photoUrl(photo.id);
+        const url = await photoThumbUrl(photo.id);
         if (!url) continue;
         const rect = await detectPhotoContent(url);
         if (rect) found[photo.id] = rect;
@@ -1911,7 +1911,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     return () => {
       cancelled = true;
     };
-  }, [photos]);
+  }, [photos, step]);
 
   useEffect(() => {
     if (step !== 3 || !doc) return;
@@ -2208,6 +2208,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setBanner(t('create.exporting', { done: 0, total: doc.pages.length }));
     try {
       const dpi = flags.paymentsEnabled ? 300 : 96;
+      const { exportDocumentPdf } = await import('@/core/export/exportDocument');
       const result = await exportDocumentPdf(doc, {
         dpi,
         withCropMarks: false,
