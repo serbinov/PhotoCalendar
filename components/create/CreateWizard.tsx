@@ -465,10 +465,12 @@ function PageCanvas({
   doc,
   pageIndex,
   locale,
+  zoomed,
 }: {
   doc: ProjectDoc;
   pageIndex: number;
   locale: 'ru' | 'en';
+  zoomed: boolean;
 }) {
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -482,7 +484,7 @@ function PageCanvas({
       try {
         const profile = getProfile(doc.printProfileId);
         const rendered = await renderPageToBlob(page, profile, doc.calendar.year, locale, {
-          dpi: 72,
+          dpi: zoomed ? 150 : 72,
           loadImage: loadPhotoImage,
         });
         if (cancelled) return;
@@ -497,7 +499,7 @@ function PageCanvas({
       cancelled = true;
       if (created) URL.revokeObjectURL(created);
     };
-  }, [doc, pageIndex, locale]);
+  }, [doc, pageIndex, locale, zoomed]);
 
   return (
     <div className="relative flex min-h-[320px] items-center justify-center overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
@@ -506,7 +508,10 @@ function PageCanvas({
           src={url}
           alt=""
           data-testid="page-preview"
-          className="max-h-[62vh] w-auto rounded-lg shadow-[var(--shadow)]"
+          className={cn(
+            'w-auto rounded-lg shadow-[var(--shadow)]',
+            zoomed ? 'max-h-[92vh]' : 'max-h-[62vh]',
+          )}
         />
       ) : (
         <div className="flex items-center gap-2 text-sm text-[var(--muted)]">
@@ -1301,6 +1306,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const [hint, setHint] = useState<string | null>(null);
   const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
+  const [previewZoomed, setPreviewZoomed] = useState(false);
   const [expandedSlot, setExpandedSlot] = useState<string | null>(null);
   const [cropKey, setCropKey] = useState<string | null>(null);
   const [posterFocusKey, setPosterFocusKey] = useState('month-0');
@@ -2202,6 +2208,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setCoverPhoto(undefined);
     setPosterOffsets(undefined);
     setSelectedTextId(null);
+    setPreviewZoomed(false);
     snapshotRef.current = null;
     historyGuard.current = true;
   };
@@ -2589,7 +2596,11 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     aria-pressed={styleId === item.id}
                     className={cn('pcs-btn text-xs', styleId === item.id && 'pcs-btn--primary')}
                   >
-                    <span aria-hidden>{item.emoji}</span>
+                    <span
+                      aria-hidden
+                      className="h-3 w-3 rounded-full ring-1 ring-black/10"
+                      style={{ background: item.palette.accent }}
+                    />
                     {t(item.nameKey)}
                   </button>
                 ))}
@@ -3725,7 +3736,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     value={String(year)}
                     onChange={(value) => setYear(Number(value))}
                   >
-                    {[2026, 2027, 2028].map((value) => (
+                    {[2024, 2025, 2026, 2027, 2028, 2029, 2030].map((value) => (
                       <option key={value} value={value}>
                         {value}
                       </option>
@@ -3780,7 +3791,18 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
           <p className="mt-1 text-sm text-[var(--muted)]">{t('create.previewSubtitle')}</p>
 
           <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_240px]">
-            <PageCanvas doc={doc} pageIndex={pageIndex} locale={locale} />
+            <div className="relative">
+              <PageCanvas doc={doc} pageIndex={pageIndex} locale={locale} zoomed={previewZoomed} />
+              <button
+                type="button"
+                onClick={() => setPreviewZoomed((value) => !value)}
+                aria-label={previewZoomed ? t('common.zoomOut') : t('common.zoomIn')}
+                title={previewZoomed ? t('common.zoomOut') : t('common.zoomIn')}
+                className="pcs-zoom absolute right-3 top-3 z-10 inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--surface)]/90 text-[var(--text)] shadow-sm ring-1 ring-[var(--border)] transition hover:bg-[var(--surface-2)]"
+              >
+                {previewZoomed ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              </button>
+            </div>
 
             <div className="flex flex-col gap-3">
               <div className="pcs-card flex max-h-[46vh] flex-col p-3">
@@ -3836,7 +3858,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
             <button
               type="button"
               className="text-xs font-semibold text-[var(--primary)]"
-              onClick={restart}
+              onClick={() => {
+                if (window.confirm(t('create.restartConfirm'))) restart();
+              }}
             >
               {t('create.restart')}
             </button>

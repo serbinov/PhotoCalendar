@@ -308,6 +308,32 @@ test('projects page lists saved drafts', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Создать' })).toBeVisible();
 });
 
+test('step 3 preview zooms in and out', async ({ page }) => {
+  await openPhotosStep(page);
+  await page.getByRole('button', { name: 'Далее', exact: true }).last().click();
+  await expect(page.getByRole('heading', { name: 'Проверьте результат' })).toBeVisible();
+  const preview = page.getByTestId('page-preview');
+  await expect(preview).toBeVisible({ timeout: 15_000 });
+  const before = (await preview.boundingBox())?.width ?? 0;
+  await page.getByRole('button', { name: 'Приблизить', exact: true }).first().click();
+  await expect(page.getByRole('button', { name: 'Отдалить', exact: true })).toBeVisible();
+  await expect
+    .poll(async () => (await preview.boundingBox())?.width ?? 0, { timeout: 15_000 })
+    .toBeGreaterThan(before + 5);
+});
+
+test('restart asks for confirmation', async ({ page }) => {
+  await openPhotosStep(page);
+  await page.getByRole('button', { name: 'Далее', exact: true }).last().click();
+  await expect(page.getByRole('heading', { name: 'Проверьте результат' })).toBeVisible();
+  page.once('dialog', (dialog) => void dialog.dismiss());
+  await page.getByRole('button', { name: 'Начать заново' }).click();
+  await expect(page.getByRole('heading', { name: 'Проверьте результат' })).toBeVisible();
+  page.once('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('button', { name: 'Начать заново' }).click();
+  await expect(page.getByRole('heading', { name: 'Создание календаря' })).toBeVisible();
+});
+
 test('project file exports and imports back', async ({ page }) => {
   await openPhotosStep(page);
   await page.getByRole('button', { name: 'Далее', exact: true }).last().click();

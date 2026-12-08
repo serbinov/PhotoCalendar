@@ -538,6 +538,7 @@
     "redo": "Redo",
     "blockReset": "Back to its place",
     "restart": "Start over",
+    "restartConfirm": "Start over? Current layout changes will be reset.",
     "cover": "Cover",
     "final": "Final page",
     "poster": "Poster",
