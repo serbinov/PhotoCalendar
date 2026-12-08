@@ -60,7 +60,7 @@ import { applyPosterOffsets } from '@/core/templates/posterEdits';
 import { exportDocumentPdf } from '@/core/export/exportDocument';
 import { renderPageToBlob } from '@/core/export/renderPages';
 import { photoManager } from '@/core/photos/photoManager';
-import { importDemoPhotos, isDemoPhotoId } from '@/lib/demoPhotos';
+import { demoPhotoRefs, importDemoPhotos, isDemoPhotoId } from '@/lib/demoPhotos';
 import { DEMO_SOURCES } from '@/lib/photoLibrary';
 import { analyzeDimensions, type FocusPoint } from '@/core/photo-analysis/photoAnalyzer';
 import type { ContentRect } from '@/core/photo-analysis/autoCrop';
@@ -1257,7 +1257,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const [posterOffsets, setPosterOffsets] = useState<PosterOffsets | undefined>(
     initialProject?.meta.posterOffsets,
   );
-  const [photos, setPhotos] = useState<PhotoRef[]>(initialProject ? initialProject.photos : []);
+  const [photos, setPhotos] = useState<PhotoRef[]>(() =>
+    initialProject ? initialProject.photos : demoPhotoRefs(DEMO_SOURCES.slice(0, DEMO_PHOTO_COUNT)),
+  );
   const [photoSource, setPhotoSource] = useState<'demo' | 'own'>(initialProject ? 'own' : 'demo');
   const [title, setTitle] = useState(initialProject?.meta.title ?? '');
   const [birthdays, setBirthdays] = useState<BirthdayDraft[]>(() =>
@@ -1306,7 +1308,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   >(null);
   const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
-  const [demoLoaded, setDemoLoaded] = useState(initialProject !== null);
+  const [demoLoaded, setDemoLoaded] = useState(true);
   const [focusById, setFocusById] = useState<Record<string, FocusPoint>>({});
   const [year, setYear] = useState(initialProject?.calendar.year ?? 2027);
   const [calendarLayout, setCalendarLayout] = useState<CalendarLayout>(
@@ -1860,12 +1862,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   }, [photos, year, locale, previewCalendarLayout]);
 
   useEffect(() => {
-    if (!profileId) return;
     if (photoSource === 'own' || demoImportStarted.current) return;
     demoImportStarted.current = true;
     if (photos.length) return;
-    const needed = slotKeysFor(getProfile(profileId)).length || DEMO_PHOTO_COUNT;
-    demoPromiseRef.current = importDemoPhotos(DEMO_SOURCES.slice(0, needed));
+    demoPromiseRef.current = importDemoPhotos(DEMO_SOURCES.slice(0, DEMO_PHOTO_COUNT));
     void demoPromiseRef.current.then((added) => {
       setDemoLoaded(true);
       if (!added.length) return;
@@ -1888,7 +1888,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       setFuture([]);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photoSource, profileId]);
+  }, [photoSource]);
 
   useEffect(() => {
     let cancelled = false;
@@ -2177,10 +2177,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setBirthdays([]);
     setCaptions([]);
     setPhotoSource('demo');
-    setPhotos([]);
-    setDemoLoaded(false);
+    setPhotos(demoPhotoRefs(DEMO_SOURCES.slice(0, DEMO_PHOTO_COUNT)));
+    setDemoLoaded(true);
     ownChosenRef.current = false;
-    demoImportStarted.current = false;
+    demoImportStarted.current = true;
     demoPromiseRef.current = null;
     setTitle('');
     setBanner(null);

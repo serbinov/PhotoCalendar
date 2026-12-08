@@ -57,9 +57,10 @@ export function demoPhotoUrl(id: string): string | undefined {
 
 /**
  * Builds metadata-only `PhotoRef`s for bundled demo photos.
- * Uses only same-origin assets and does not touch storage.
+ * Synchronous so the first render already has photos and thumbnails don't
+ * re-render from placeholders.
  */
-export async function importDemoPhotos(sources: readonly string[]): Promise<PhotoRef[]> {
+export function demoPhotoRefs(sources: readonly string[]): PhotoRef[] {
   const refs: PhotoRef[] = [];
   const seen = new Set<string>();
   for (const src of sources) {
@@ -80,4 +81,8 @@ export async function importDemoPhotos(sources: readonly string[]): Promise<Phot
     });
   }
   return refs;
+}
+
+export async function importDemoPhotos(sources: readonly string[]): Promise<PhotoRef[]> {
+  return demoPhotoRefs(sources);
 }
