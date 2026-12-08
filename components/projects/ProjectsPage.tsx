@@ -85,7 +85,7 @@ export function ProjectsPage() {
           <h1 className="pcs-display text-3xl">{t('projects.title')}</h1>
           <p className="mt-1 text-sm text-[var(--muted)]">{t('projects.subtitle')}</p>
         </div>
-        <Link href="/gallery" className="pcs-btn pcs-btn--primary">
+        <Link prefetch={false} href="/gallery" className="pcs-btn pcs-btn--primary">
           <Plus size={16} /> {t('projects.new')}
         </Link>
       </div>
@@ -93,7 +93,7 @@ export function ProjectsPage() {
       {drafts.length === 0 ? (
         <div className="pcs-card mt-8 p-8 text-center text-sm text-[var(--muted)]">
           <p>{t('projects.empty')}</p>
-          <Link href="/gallery" className="pcs-btn pcs-btn--primary mt-4">
+          <Link prefetch={false} href="/gallery" className="pcs-btn pcs-btn--primary mt-4">
             {t('landing.start')}
           </Link>
         </div>

@@ -177,7 +177,7 @@ export function BoxDragOverlay({
       ref={boxRef}
       data-block-overlay
       className="pointer-events-none absolute inset-0 touch-none select-none"
-      style={{ zIndex }}
+      style={{ zIndex: active ? 50 : zIndex }}
     >
       {active ? null : (
         <div

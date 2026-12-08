@@ -1863,6 +1863,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   }, [photos, year, locale, previewCalendarLayout]);
 
   useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [step]);
+
+  useEffect(() => {
     if (photoSource === 'own' || demoImportStarted.current) return;
     demoImportStarted.current = true;
     if (photos.length) return;
@@ -2927,7 +2931,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                 {calendarRect && !calendarLayout.fullPage ? (
                                   <BoxDragOverlay
                                     rect={calendarRect}
-                                    active={selectedElement === 'calendar'}
+                                    active={selectedElement === 'calendar' && selectedSlot === key}
                                     zIndex={10}
                                     label={t('create.calendarMove')}
                                     resizeLabel={t('create.calendarResize')}
@@ -2941,7 +2945,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                 {badgeRect ? (
                                   <BoxDragOverlay
                                     rect={badgeRect}
-                                    active={selectedElement === 'badge'}
+                                    active={selectedElement === 'badge' && selectedSlot === key}
                                     zIndex={30}
                                     label={t('create.calendarMoveBadge')}
                                     resizeLabel={t('create.calendarResize')}
@@ -2955,7 +2959,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                 {notesRect ? (
                                   <BoxDragOverlay
                                     rect={notesRect}
-                                    active={selectedElement === 'notes'}
+                                    active={selectedElement === 'notes' && selectedSlot === key}
                                     zIndex={20}
                                     label={t('create.notesMove')}
                                     resizeLabel={t('create.notesResize')}
@@ -2969,7 +2973,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                 {photoRect ? (
                                   <BoxDragOverlay
                                     rect={photoRect}
-                                    active={selectedElement === 'photo'}
+                                    active={selectedElement === 'photo' && selectedSlot === key}
                                     zIndex={selectedElement === 'photo' ? 15 : 5}
                                     label={t('create.photoMove')}
                                     resizeLabel={t('create.photoResize')}
