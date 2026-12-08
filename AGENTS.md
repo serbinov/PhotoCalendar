@@ -43,7 +43,7 @@ npm run build
 - `core/export` — prepress, PDF, растровый рендер.
 - `core/photos` + `services/localDb` — импорт и хранение.
 - `core/events` — события, импорт/экспорт, раскладка подписей.
-- `core/projects` — схема, миграции, `.pcal`/`.pcalz`.
+- `lib/projectFile` — формат `.pcal` (JSON `ProjectDoc`), импорт/экспорт без фото; ZIP с фото — следующий этап.
 - `core/templates` — темы, шаблоны страниц, стили конструктора (core/templates/styles.ts), автомат.
 - `core/photo-analysis` — анализ фото: яркость, контраст, насыщенность, резкость, доминирующие цвета.
 - `core/layout` — генератор/скоринг/оптимизатор раскладок, кроп-движок, композитор страниц.

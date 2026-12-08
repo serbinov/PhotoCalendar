@@ -284,7 +284,7 @@ test('reopened project keeps its design style', async ({ page }) => {
   await page.getByRole('button', { name: 'Далее' }).first().click();
   await expect(page.getByRole('heading', { name: 'Проверьте результат' })).toBeVisible();
   await page.goto('/projects/');
-  await page.getByRole('button', { name: 'Открыть' }).first().click();
+  await page.getByRole('button', { name: 'Открыть', exact: true }).first().click();
   await expect(page.getByRole('heading', { name: 'Ваши фотографии' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Пастель/ })).toHaveAttribute(
     'aria-pressed',
@@ -306,6 +306,35 @@ test('projects page lists saved drafts', async ({ page }) => {
   await page.goto('/projects/');
   await expect(page.getByRole('heading', { name: 'Мои проекты' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Создать' })).toBeVisible();
+});
+
+test('project file exports and imports back', async ({ page }) => {
+  await openPhotosStep(page);
+  await page.getByRole('button', { name: 'Далее', exact: true }).last().click();
+  await expect(page.getByRole('heading', { name: 'Проверьте результат' })).toBeVisible();
+  await page.goto('/projects/');
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Сохранить проект на компьютер' }).first().click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.pcal$/);
+  const path = await download.path();
+  if (!path) throw new Error('no download path');
+  const text = await readFile(path, 'utf8');
+  const doc = JSON.parse(text) as { pages?: unknown[] };
+  expect(Array.isArray(doc.pages) && doc.pages.length > 0).toBe(true);
+
+  page.once('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('button', { name: 'Удалить проект' }).first().click();
+  await expect(page.getByText('Сохранённых проектов нет')).toBeVisible();
+
+  await page.getByTestId('project-file-input').setInputFiles({
+    name: 'project.pcal',
+    mimeType: 'application/json',
+    buffer: Buffer.from(text),
+  });
+  await expect(page.getByText('Календарь 2027')).toBeVisible();
 });
 
 test('marginless export yields a trim-only PDF page', async ({ page }) => {

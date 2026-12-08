@@ -269,8 +269,9 @@
     "confirmDelete": "Delete project \"{title}\"? This cannot be undone.",
     "saveToFile": "Save project to computer",
     "packFile": "Save project with photos (.pcalz)",
-    "openFile": "Open project (.pcal / .pcalz)",
+    "openFile": "Open project file (.pcal)",
     "imported": "Project opened",
+    "fileSaved": "Project file saved",
     "importedWithMerge": "Project added",
     "invalidFile": "Project file is corrupted or incompatible",
     "unsupportedVersion": "File version {version} is not supported by this build",
@@ -278,7 +279,7 @@
     "restorePrompt": "Found unsaved work. Continue where you left off?",
     "restoreYes": "Continue",
     "restoreNo": "Start over",
-    "exportJsonHint": "JSON without photos — this device only",
+    "exportJsonHint": ".pcal file without photos — this device only",
     "exportZipHint": "ZIP with photos — moves the project to any device"
   },
   "events": {
@@ -468,7 +469,8 @@
     "email": "Email",
     "orderHistory": "Orders",
     "noOrders": "No orders yet",
-    "onlyForOrders": "An account is only needed for payment and orders. Projects and photos stay on your device."
+    "onlyForOrders": "An account is only needed for payment and orders. Projects and photos stay on your device.",
+    "paymentsOffHint": "Printed PDF checkout is coming later. Projects and photos stay on this device."
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
@@ -522,6 +524,8 @@
     "page": "Page {current} of {total}",
     "edit": "Edit",
     "export": "Download PDF",
+    "exportProofHint": "96 dpi PDF — for layout proofing",
+    "exportPrintHint": "300 dpi PDF — for print",
     "exporting": "Preparing the PDF…",
     "exported": "The PDF is ready and saved to your device.",
     "failed": "Something went wrong. Please try again.",

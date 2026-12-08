@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
-import { Copy, FolderOpen, Plus, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Copy, Download, FolderOpen, Plus, Trash2, Upload } from 'lucide-react';
 import { useT } from '@/components/ui/I18nProvider';
+import { cloneImportedProject, parseProjectFile, projectFileName } from '@/lib/projectFile';
 import type { Locale } from '@/lib/i18n';
 import type { ProjectDoc } from '@/types';
 
@@ -51,10 +52,24 @@ function readDrafts(): DraftSummary[] {
   return result.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
+function downloadProject(doc: ProjectDoc): void {
+  const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = projectFileName(doc);
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function ProjectsPage() {
   const { t, locale } = useT();
   const router = useRouter();
   const [drafts, setDrafts] = useState<DraftSummary[]>([]);
+  const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(() => {
     requestAnimationFrame(() => setDrafts(readDrafts()));
@@ -69,6 +84,39 @@ export function ProjectsPage() {
   const onDelete = (id: string, title: string) => {
     if (!window.confirm(t('projects.confirmDelete', { title }))) return;
     localStorage.removeItem(`${PREFIX}${id}`);
+    refresh();
+  };
+
+  const onSave = (id: string) => {
+    try {
+      const doc = JSON.parse(localStorage.getItem(`${PREFIX}${id}`) ?? '') as ProjectDoc;
+      downloadProject(doc);
+      setNotice({ error: false, text: t('projects.fileSaved') });
+    } catch {
+      setNotice({ error: true, text: t('projects.invalidFile') });
+    }
+  };
+
+  const onImportFile = async (file: File) => {
+    const result = parseProjectFile(await file.text());
+    if (!result.ok) {
+      setNotice({
+        error: true,
+        text:
+          result.reason === 'unsupported'
+            ? t('projects.unsupportedVersion', { version: result.version })
+            : t('projects.invalidFile'),
+      });
+      return;
+    }
+    let doc = result.doc;
+    const merged = Boolean(localStorage.getItem(`${PREFIX}${doc.id}`));
+    if (merged) doc = cloneImportedProject(doc);
+    localStorage.setItem(`${PREFIX}${doc.id}`, JSON.stringify(doc));
+    setNotice({
+      error: false,
+      text: t(merged ? 'projects.importedWithMerge' : 'projects.imported'),
+    });
     refresh();
   };
 
@@ -96,10 +144,40 @@ export function ProjectsPage() {
           <h1 className="pcs-display text-3xl">{t('projects.title')}</h1>
           <p className="mt-1 text-sm text-[var(--muted)]">{t('projects.subtitle')}</p>
         </div>
-        <Link prefetch={false} href="/gallery" className="pcs-btn pcs-btn--primary">
-          <Plus size={16} /> {t('projects.new')}
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="pcs-btn" onClick={() => fileRef.current?.click()}>
+            <Upload size={16} /> {t('projects.openFile')}
+          </button>
+          <Link prefetch={false} href="/gallery" className="pcs-btn pcs-btn--primary">
+            <Plus size={16} /> {t('projects.new')}
+          </Link>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".pcal,.json,application/json"
+            data-testid="project-file-input"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file) void onImportFile(file);
+            }}
+          />
+        </div>
       </div>
+
+      {notice ? (
+        <p
+          role="status"
+          className={
+            notice.error
+              ? 'mt-4 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800'
+              : 'mt-4 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm'
+          }
+        >
+          {notice.text}
+        </p>
+      ) : null}
 
       {drafts.length === 0 ? (
         <div className="pcs-card mt-8 p-8 text-center text-sm text-[var(--muted)]">
@@ -148,6 +226,15 @@ export function ProjectsPage() {
                     title={t('projects.duplicate')}
                   >
                     <Copy size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="pcs-btn pcs-btn--ghost pcs-btn--icon"
+                    onClick={() => onSave(draft.id)}
+                    aria-label={t('projects.saveToFile')}
+                    title={t('projects.saveToFile')}
+                  >
+                    <Download size={14} />
                   </button>
                   <button
                     type="button"

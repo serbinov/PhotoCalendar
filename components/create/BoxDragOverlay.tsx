@@ -265,7 +265,7 @@ export function BoxDragOverlay({
                 event.stopPropagation();
                 onReset();
               }}
-              className="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold text-[#6d28d9] hover:bg-[#f5f3ff]"
+              className="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold text-[#6d28d9] hover:bg-[#f5f3ff]"
             >
               <RotateCcw size={11} />
               {resetLabel}

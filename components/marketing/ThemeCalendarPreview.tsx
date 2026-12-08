@@ -284,7 +284,7 @@ function MonoPreview({
         className="flex shrink-0 items-center justify-between px-3 py-2"
         style={{ background: palette.ink, color: palette.onAccent }}
       >
-        <span className="text-[11px] font-black uppercase tracking-[0.18em]">{monthName}</span>
+        <span className="text-xs font-black uppercase tracking-[0.18em]">{monthName}</span>
         <span className="text-[9px] font-bold tracking-[0.12em]">{year}</span>
       </div>
       <div className="flex min-h-0 flex-1 flex-col px-3 pb-2 pt-2">

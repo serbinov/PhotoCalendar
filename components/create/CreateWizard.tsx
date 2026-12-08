@@ -959,7 +959,7 @@ function IconButton({
       )}
     >
       {children}
-      <span className="pointer-events-none absolute right-full top-1/2 z-20 mr-2 -translate-y-1/2 whitespace-nowrap rounded-md bg-[var(--text)] px-2 py-0.5 text-[11px] font-medium text-[var(--surface)] opacity-0 shadow transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+      <span className="pointer-events-none absolute right-full top-1/2 z-20 mr-2 -translate-y-1/2 whitespace-nowrap rounded-md bg-[var(--text)] px-2 py-0.5 text-xs font-medium text-[var(--surface)] opacity-0 shadow transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
         {label}
       </span>
     </button>
@@ -1066,7 +1066,7 @@ function PosterEditor({
       <div className="min-w-0">
         <div className="mb-2 flex items-baseline justify-between gap-2">
           <span className="pcs-label">{t('create.photosTitle')}</span>
-          <span className="text-[11px] text-[var(--muted)]">
+          <span className="text-xs text-[var(--muted)]">
             {t('create.posterPhotosHint', { count: slotKeys.length })}
           </span>
         </div>
@@ -1108,7 +1108,7 @@ function PosterEditor({
                   emptyLabel={t('create.noPhoto')}
                 />
                 <div className="mt-1 flex min-w-0 items-center justify-between gap-1">
-                  <span className="truncate text-[11px] font-bold">{label}</span>
+                  <span className="truncate text-xs font-bold">{label}</span>
                   <span className="shrink-0 text-[9px] text-[var(--muted)]">
                     {modeLabel(slot?.mode ?? 'auto')}
                   </span>
@@ -1179,11 +1179,11 @@ function PosterEditor({
                     />
                   ))}
                 </div>
-                <span className="pointer-events-none absolute -top-5 left-0 right-0 text-center text-[11px] font-semibold text-[var(--muted)]">
+                <span className="pointer-events-none absolute -top-5 left-0 right-0 text-center text-xs font-semibold text-[var(--muted)]">
                   {Math.round(profile.pageTrimMm.w)} {t('common.mm')}
                 </span>
                 <span className="pointer-events-none absolute -left-6 top-0 bottom-0 flex w-6 items-center justify-center">
-                  <span className="-rotate-90 whitespace-nowrap text-[11px] font-semibold text-[var(--muted)]">
+                  <span className="-rotate-90 whitespace-nowrap text-xs font-semibold text-[var(--muted)]">
                     {Math.round(profile.pageTrimMm.h)} {t('common.mm')}
                   </span>
                 </span>
@@ -1214,7 +1214,7 @@ function PosterEditor({
             </div>
           </div>
         ) : null}
-        <p className="max-w-[720px] text-center text-[11px] leading-snug text-[var(--muted)]">
+        <p className="max-w-[720px] text-center text-xs leading-snug text-[var(--muted)]">
           {t('create.posterPreviewHint')}
         </p>
       </div>
@@ -2374,7 +2374,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                 >
                   <span
                     className={cn(
-                      'inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold tabular-nums',
+                      'inline-flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold tabular-nums',
                       active ? 'bg-white/20' : 'bg-[var(--surface-2)]',
                     )}
                   >
@@ -2472,7 +2472,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                               <span className="mt-0.5 block text-xs text-[var(--muted)]">
                                 {formatLabel(item.pageTrimMm)} {t('common.mm')}
                               </span>
-                              <span className="mt-0.5 block text-[11px] leading-snug text-[var(--muted)]">
+                              <span className="mt-0.5 block text-xs leading-snug text-[var(--muted)]">
                                 {t('create.printMarginsShort', {
                                   bleed: item.bleedMm,
                                   safe: item.safeMm,
@@ -2496,7 +2496,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                     t('common.mm')
                                   : ''}
                               </span>
-                              <span className="block text-[11px] text-[var(--muted)]">
+                              <span className="block text-xs text-[var(--muted)]">
                                 {t('create.printPdf')}: {formatLabel(mediaSize(item))}{' '}
                                 {t('common.mm')}
                               </span>
@@ -2510,7 +2510,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     )}
                   </div>
                   {typeId === type.id && profile ? (
-                    <div className="mx-3 mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[11px]">
+                    <div className="mx-3 mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs">
                       <div className="flex flex-wrap gap-x-4 gap-y-1">
                         <label className="flex items-center gap-2 text-xs font-semibold">
                           <input
@@ -2577,98 +2577,100 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
             </div>
           </div>
 
-          <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
-            <span className="pcs-label">{t('create.stepStyle')}</span>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {CALENDAR_STYLES.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => chooseStyle(item)}
-                  aria-pressed={styleId === item.id}
-                  className={cn('pcs-btn text-xs', styleId === item.id && 'pcs-btn--primary')}
-                >
-                  <span aria-hidden>{item.emoji}</span>
-                  {t(item.nameKey)}
-                </button>
-              ))}
-            </div>
-            <p className="mt-2 text-xs leading-snug text-[var(--muted)]">
-              {t('create.styleSubtitle')}
-            </p>
-          </div>
-
-          {profile ? (
-            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-xs">
-              <span className="font-bold">{t('create.printTitle')}</span>
-              <span>
-                {t('create.printTrim')}:{' '}
-                <b>
-                  {formatLabel(profile.pageTrimMm)} {t('common.mm')}
-                </b>
-              </span>
-              <span>
-                {printMargins === 'bleed'
-                  ? t('create.printMarginsShort', {
-                      bleed: profile.bleedMm,
-                      safe: profile.safeMm,
-                    }) +
-                    (profile.bindingEdgeMm
-                      ? ' · ' +
-                        t('create.printSpine') +
-                        '\u00A0' +
-                        profile.bindingEdgeMm +
-                        '\u00A0' +
-                        t('common.mm')
-                      : '') +
-                    (profile.bindingSafeMm &&
-                    profile.bindingEdgeMm &&
-                    profile.bindingSafeMm > profile.bindingEdgeMm
-                      ? ' · ' +
-                        t('create.printBindingSafe') +
-                        '\u00A0' +
-                        profile.bindingSafeMm +
-                        '\u00A0' +
-                        t('common.mm')
-                      : '')
-                  : t('create.printMarginsNoneShort')}
-              </span>
-              <span>
-                {t('create.printPdf')}:{' '}
-                <b>
-                  {printMargins === 'none'
-                    ? formatLabel(profile.pageTrimMm)
-                    : formatLabel(mediaSize(profile))}{' '}
-                  {t('common.mm')}
-                </b>
-              </span>
-              <div className="ml-auto flex flex-wrap items-center gap-3">
-                <label className="flex items-center gap-2 font-semibold">
-                  <input
-                    type="radio"
-                    name="print-margins-step2"
-                    checked={printMargins === 'bleed'}
-                    onChange={() => setPrintMargins('bleed')}
-                    className="accent-[var(--primary)]"
-                  />
-                  {t('create.printMarginsBleed', { bleed: profile.bleedMm })}
-                </label>
-                <label className="flex items-center gap-2 font-semibold">
-                  <input
-                    type="radio"
-                    name="print-margins-step2"
-                    checked={printMargins === 'none'}
-                    onChange={() => setPrintMargins('none')}
-                    className="accent-[var(--primary)]"
-                  />
-                  {t('create.printMarginsNone')}
-                </label>
+          <div className="mt-5 grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(360px,480px)]">
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+              <span className="pcs-label">{t('create.stepStyle')}</span>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {CALENDAR_STYLES.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => chooseStyle(item)}
+                    aria-pressed={styleId === item.id}
+                    className={cn('pcs-btn text-xs', styleId === item.id && 'pcs-btn--primary')}
+                  >
+                    <span aria-hidden>{item.emoji}</span>
+                    {t(item.nameKey)}
+                  </button>
+                ))}
               </div>
-              {printMargins === 'bleed' ? (
-                <p className="w-full text-[11px] text-[var(--muted)]">{t('create.printGuides')}</p>
-              ) : null}
+              <p className="mt-2 text-xs leading-snug text-[var(--muted)]">
+                {t('create.styleSubtitle')}
+              </p>
             </div>
-          ) : null}
+
+            {profile ? (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-xs">
+                <span className="font-bold">{t('create.printTitle')}</span>
+                <span>
+                  {t('create.printTrim')}:{' '}
+                  <b>
+                    {formatLabel(profile.pageTrimMm)} {t('common.mm')}
+                  </b>
+                </span>
+                <span>
+                  {printMargins === 'bleed'
+                    ? t('create.printMarginsShort', {
+                        bleed: profile.bleedMm,
+                        safe: profile.safeMm,
+                      }) +
+                      (profile.bindingEdgeMm
+                        ? ' · ' +
+                          t('create.printSpine') +
+                          '\u00A0' +
+                          profile.bindingEdgeMm +
+                          '\u00A0' +
+                          t('common.mm')
+                        : '') +
+                      (profile.bindingSafeMm &&
+                      profile.bindingEdgeMm &&
+                      profile.bindingSafeMm > profile.bindingEdgeMm
+                        ? ' · ' +
+                          t('create.printBindingSafe') +
+                          '\u00A0' +
+                          profile.bindingSafeMm +
+                          '\u00A0' +
+                          t('common.mm')
+                        : '')
+                    : t('create.printMarginsNoneShort')}
+                </span>
+                <span>
+                  {t('create.printPdf')}:{' '}
+                  <b>
+                    {printMargins === 'none'
+                      ? formatLabel(profile.pageTrimMm)
+                      : formatLabel(mediaSize(profile))}{' '}
+                    {t('common.mm')}
+                  </b>
+                </span>
+                <div className="ml-auto flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-2 font-semibold">
+                    <input
+                      type="radio"
+                      name="print-margins-step2"
+                      checked={printMargins === 'bleed'}
+                      onChange={() => setPrintMargins('bleed')}
+                      className="accent-[var(--primary)]"
+                    />
+                    {t('create.printMarginsBleed', { bleed: profile.bleedMm })}
+                  </label>
+                  <label className="flex items-center gap-2 font-semibold">
+                    <input
+                      type="radio"
+                      name="print-margins-step2"
+                      checked={printMargins === 'none'}
+                      onChange={() => setPrintMargins('none')}
+                      className="accent-[var(--primary)]"
+                    />
+                    {t('create.printMarginsNone')}
+                  </label>
+                </div>
+                {printMargins === 'bleed' ? (
+                  <p className="w-full text-xs text-[var(--muted)]">{t('create.printGuides')}</p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
 
           <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_290px] xl:grid-cols-[minmax(0,1fr)_320px]">
             <div className="min-w-0 space-y-3">
@@ -2803,9 +2805,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                             emptyLabel={t('create.noPhoto')}
                           />
                           <span className="text-sm font-bold">{label}</span>
-                          <span className="text-[11px] text-[var(--muted)]">{modeLabel(mode)}</span>
+                          <span className="text-xs text-[var(--muted)]">{modeLabel(mode)}</span>
                           {cropKey === key ? (
-                            <span className="text-center text-[11px] leading-snug text-[var(--primary)]">
+                            <span className="text-center text-xs leading-snug text-[var(--primary)]">
                               {t('create.photoCropHint')}
                             </span>
                           ) : null}
@@ -2896,7 +2898,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                       event.stopPropagation();
                                       addCoverText();
                                     }}
-                                    className="absolute left-1 top-1 z-30 inline-flex h-7 items-center gap-1 rounded-full bg-[var(--surface)]/90 px-2 text-[11px] font-semibold text-[var(--text)] shadow-sm ring-1 ring-[var(--border)] transition hover:bg-[var(--surface-2)]"
+                                    className="absolute left-1 top-1 z-30 inline-flex h-7 items-center gap-1 rounded-full bg-[var(--surface)]/90 px-2 text-xs font-semibold text-[var(--text)] shadow-sm ring-1 ring-[var(--border)] transition hover:bg-[var(--surface-2)]"
                                   >
                                     <Type size={13} /> {t('create.coverTextAdd')}
                                   </button>
@@ -3007,11 +3009,11 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                               </div>
                               {rulerSize ? (
                                 <>
-                                  <span className="pointer-events-none absolute -top-5 left-0 right-0 text-center text-[11px] font-semibold text-[var(--muted)]">
+                                  <span className="pointer-events-none absolute -top-5 left-0 right-0 text-center text-xs font-semibold text-[var(--muted)]">
                                     {Math.round(rulerSize.w)} {t('common.mm')}
                                   </span>
                                   <span className="pointer-events-none absolute -left-6 top-0 bottom-0 flex w-6 items-center justify-center">
-                                    <span className="-rotate-90 whitespace-nowrap text-[11px] font-semibold text-[var(--muted)]">
+                                    <span className="-rotate-90 whitespace-nowrap text-xs font-semibold text-[var(--muted)]">
                                       {Math.round(rulerSize.h)} {t('common.mm')}
                                     </span>
                                   </span>
@@ -3088,10 +3090,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                       {selectedSlotLabel}
                     </span>
                   </div>
-                  <p className="text-[11px] leading-snug text-[var(--muted)]">
+                  <p className="text-xs leading-snug text-[var(--muted)]">
                     {t('create.slotCropHint')}
                   </p>
-                  <p className="text-[11px] leading-snug text-[var(--muted)]">
+                  <p className="text-xs leading-snug text-[var(--muted)]">
                     {t('create.blockGlobalHint')}
                   </p>
                   <div className="space-y-2 border-t border-[var(--border)] pt-3">
@@ -3178,7 +3180,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               ) : selectedElement === 'calendar' ? (
                 <div className="pcs-card space-y-4 p-3">
                   <h3 className="text-sm font-bold">{t('create.panelCalendar')}</h3>
-                  <p className="text-[11px] leading-snug text-[var(--muted)]">
+                  <p className="text-xs leading-snug text-[var(--muted)]">
                     {t('create.blockGlobalHint')}
                   </p>
                   <SelectField
@@ -3351,10 +3353,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               ) : selectedElement === 'badge' ? (
                 <div className="pcs-card space-y-4 p-3">
                   <h3 className="text-sm font-bold">{t('create.panelBadge')}</h3>
-                  <p className="text-[11px] leading-snug text-[var(--muted)]">
+                  <p className="text-xs leading-snug text-[var(--muted)]">
                     {t('create.calendarBadgeHint')}
                   </p>
-                  <p className="text-[11px] leading-snug text-[var(--muted)]">
+                  <p className="text-xs leading-snug text-[var(--muted)]">
                     {t('create.blockGlobalHint')}
                   </p>
                   <CheckField
@@ -3438,10 +3440,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               ) : selectedElement === 'notes' ? (
                 <div className="pcs-card space-y-4 p-3">
                   <h3 className="text-sm font-bold">{t('create.panelNotes')}</h3>
-                  <p className="text-[11px] leading-snug text-[var(--muted)]">
+                  <p className="text-xs leading-snug text-[var(--muted)]">
                     {t('create.notesHint')}
                   </p>
-                  <p className="text-[11px] leading-snug text-[var(--muted)]">
+                  <p className="text-xs leading-snug text-[var(--muted)]">
                     {t('create.blockGlobalHint')}
                   </p>
                   <div className="space-y-2 border-t border-[var(--border)] pt-3">
@@ -3512,7 +3514,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                 }
                               />
                               {!item.person.trim() ? (
-                                <p className="text-[11px] text-[var(--muted)]">
+                                <p className="text-xs text-[var(--muted)]">
                                   {t('create.personRequired')}
                                 </p>
                               ) : null}
@@ -3746,8 +3748,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   >
                     {t('create.openNotes')}
                   </button>
-                  <p className="text-[11px] text-[var(--muted)]">{slotHint}</p>
-                  <p className="text-[11px] text-[var(--muted)]">{t('create.selectBlockHint')}</p>
+                  <p className="text-xs text-[var(--muted)]">{slotHint}</p>
+                  <p className="text-xs text-[var(--muted)]">{t('create.selectBlockHint')}</p>
                 </div>
               )}
             </aside>
@@ -3811,9 +3813,12 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
             <button type="button" className="pcs-btn" onClick={() => setStep(2)}>
               <ArrowLeft size={15} /> {t('create.back')}
             </button>
+            <span className="ml-auto text-xs text-[var(--muted)]">
+              {flags.paymentsEnabled ? t('create.exportPrintHint') : t('create.exportProofHint')}
+            </span>
             <button
               type="button"
-              className="pcs-btn pcs-btn--primary ml-auto"
+              className="pcs-btn pcs-btn--primary"
               onClick={() => void onExport()}
               disabled={busy}
             >
