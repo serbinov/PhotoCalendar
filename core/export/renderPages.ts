@@ -522,7 +522,12 @@ const WEBFONT_RULES: Array<{ family: string; re: RegExp }> = [
   { family: 'PCS Caveat', re: /PCS Caveat/i },
 ];
 const EMOJI_TEXT = /\p{Extended_Pictographic}/u;
-const DEDICATED_EMOJI = /(?:^|,)\s*['"]?PCS Emoji/i;
+const DEDICATED_EMOJI = /^\s*['"]?PCS Emoji/i;
+
+/** True only when the emoji family is the primary font, not a fallback. */
+export function isDedicatedEmojiFont(fontFamily: string): boolean {
+  return DEDICATED_EMOJI.test(fontFamily);
+}
 
 /**
  * Loads only the bundled web fonts that the page actually uses. Loading every
@@ -544,7 +549,7 @@ function neededFontFamilies(page: Page, skipEmoji = false): string[] {
       for (const rule of WEBFONT_RULES) {
         if (rule.re.test(fontFamily)) families.add(rule.family);
       }
-      if (!skipEmoji && DEDICATED_EMOJI.test(fontFamily)) families.add('PCS Emoji');
+      if (!skipEmoji && isDedicatedEmojiFont(fontFamily)) families.add('PCS Emoji');
     }
     const text = node['text'];
     if (typeof text === 'string' && EMOJI_TEXT.test(text)) hasEmoji = true;
@@ -627,7 +632,7 @@ export async function renderPageToBlob(
   for (const node of ordered) {
     if (!node.visible) continue;
     if (node.kind === 'background') continue;
-    if (options.skipEmoji && node.kind === 'text' && DEDICATED_EMOJI.test(node.fontFamily)) {
+    if (options.skipEmoji && node.kind === 'text' && isDedicatedEmojiFont(node.fontFamily)) {
       continue;
     }
     drawObject(ctx, node, year, locale, pxPerMm, dpi, images);
