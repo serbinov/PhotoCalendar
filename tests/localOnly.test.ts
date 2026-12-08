@@ -111,13 +111,13 @@ describe('local-only runtime', () => {
       .filter((file) => /\.(ttf|otf|woff2?)$/i.test(file))
       .sort();
     expect(fonts).toEqual([
-      'caveat.ttf',
-      'lora.ttf',
-      'montserrat.ttf',
-      'noto-emoji.ttf',
-      'nunito-var.ttf',
-      'playfair-display.ttf',
-      'rubik.ttf',
+      'caveat.woff2',
+      'lora.woff2',
+      'montserrat.woff2',
+      'noto-emoji.woff2',
+      'nunito-var.woff2',
+      'playfair-display.woff2',
+      'rubik.woff2',
     ]);
     const layout = readFileSync(path.join(ROOT, 'app', 'layout.tsx'), 'utf8');
     expect(layout).toContain("from 'next/font/local'");

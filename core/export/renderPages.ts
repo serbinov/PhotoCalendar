@@ -511,6 +511,64 @@ function effectiveDpi(
   return { dpi, clamped: dpi !== requested };
 }
 
+const WEBFONT_RULES: Array<{ family: string; re: RegExp }> = [
+  { family: 'Nunito', re: /(?:^|,)\s*['"]?Nunito['"]?\s*(?:,|$)/i },
+  { family: 'PCS Lora', re: /PCS Lora/i },
+  { family: 'PCS Montserrat', re: /PCS Montserrat/i },
+  { family: 'PCS Playfair', re: /PCS Playfair/i },
+  { family: 'PCS Rubik', re: /PCS Rubik/i },
+  { family: 'PCS Caveat', re: /PCS Caveat/i },
+];
+const EMOJI_TEXT = /\p{Extended_Pictographic}/u;
+const DEDICATED_EMOJI = /(?:^|,)\s*['"]?PCS Emoji/i;
+
+/**
+ * Loads only the bundled web fonts that the page actually uses. Loading every
+ * family (and the 466 KB emoji font) on each thumbnail made first paint slow.
+ */
+function neededFontFamilies(page: Page): string[] {
+  const families = new Set<string>();
+  let hasEmoji = false;
+
+  const visit = (value: unknown, depth: number): void => {
+    if (depth > 24 || value === null || typeof value !== 'object') return;
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item, depth + 1);
+      return;
+    }
+    const node = value as Record<string, unknown>;
+    const fontFamily = node['fontFamily'];
+    if (typeof fontFamily === 'string') {
+      for (const rule of WEBFONT_RULES) {
+        if (rule.re.test(fontFamily)) families.add(rule.family);
+      }
+      if (DEDICATED_EMOJI.test(fontFamily)) families.add('PCS Emoji');
+    }
+    const text = node['text'];
+    if (typeof text === 'string' && EMOJI_TEXT.test(text)) hasEmoji = true;
+    for (const key of Object.keys(node)) {
+      if (key !== 'fontFamily' && key !== 'text') visit(node[key], depth + 1);
+    }
+  };
+
+  visit(page.objects, 0);
+  if (hasEmoji) families.add('PCS Emoji');
+  if (!families.size) {
+    families.add('Nunito');
+    families.add('PCS Emoji');
+  }
+  return [...families];
+}
+
+function fontLoadDescriptors(families: string[]): string[] {
+  const descriptors: string[] = [];
+  for (const family of families) {
+    const name = family.includes(' ') ? `"${family}"` : family;
+    descriptors.push(`400 16px ${name}`, `700 16px ${name}`);
+  }
+  return descriptors;
+}
+
 export async function renderPageToBlob(
   page: Page,
   profile: PrintProfile,
@@ -522,23 +580,9 @@ export async function renderPageToBlob(
     throw new Error('renderPageToBlob requires a DOM environment');
   const fonts = document.fonts;
   if (fonts && typeof fonts.load === 'function') {
+    const families = neededFontFamilies(page);
     await Promise.all(
-      [
-        '400 16px "PCS Emoji"',
-        '700 16px "PCS Emoji"',
-        '400 16px Nunito',
-        '700 16px Nunito',
-        '400 16px "PCS Lora"',
-        '700 16px "PCS Lora"',
-        '400 16px "PCS Montserrat"',
-        '700 16px "PCS Montserrat"',
-        '400 16px "PCS Playfair"',
-        '700 16px "PCS Playfair"',
-        '400 16px "PCS Rubik"',
-        '700 16px "PCS Rubik"',
-        '400 16px "PCS Caveat"',
-        '700 16px "PCS Caveat"',
-      ].map((font) => fonts.load(font).catch(() => undefined)),
+      fontLoadDescriptors(families).map((font) => fonts.load(font).catch(() => undefined)),
     );
   }
   const requested = options.dpi ?? 300;

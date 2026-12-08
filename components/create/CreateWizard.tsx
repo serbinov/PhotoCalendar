@@ -900,6 +900,8 @@ function SlotPhoto({
           ref={imgRef}
           src={url}
           alt=""
+          loading="lazy"
+          decoding="async"
           className="h-full w-full"
           style={{ objectFit: 'contain' }}
         />

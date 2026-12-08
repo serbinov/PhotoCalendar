@@ -10,7 +10,7 @@ import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import './globals.css';
 
 const nunito = localFont({
-  src: './fonts/nunito-var.ttf',
+  src: './fonts/nunito-var.woff2',
   weight: '200 1000',
   display: 'swap',
   variable: '--font-nunito',
@@ -18,15 +18,16 @@ const nunito = localFont({
 });
 
 const emoji = localFont({
-  src: './fonts/noto-emoji.ttf',
+  src: './fonts/noto-emoji.woff2',
+  preload: false,
   weight: '400',
-  display: 'block',
+  display: 'swap',
   variable: '--font-emoji',
   declarations: [{ prop: 'font-family', value: 'PCS Emoji' }],
 });
 
 const lora = localFont({
-  src: './fonts/lora.ttf',
+  src: './fonts/lora.woff2',
   preload: false,
   weight: '400 700',
   display: 'swap',
@@ -35,7 +36,7 @@ const lora = localFont({
 });
 
 const montserrat = localFont({
-  src: './fonts/montserrat.ttf',
+  src: './fonts/montserrat.woff2',
   preload: false,
   weight: '100 900',
   display: 'swap',
@@ -44,7 +45,7 @@ const montserrat = localFont({
 });
 
 const playfair = localFont({
-  src: './fonts/playfair-display.ttf',
+  src: './fonts/playfair-display.woff2',
   preload: false,
   weight: '400 900',
   display: 'swap',
@@ -53,7 +54,7 @@ const playfair = localFont({
 });
 
 const rubik = localFont({
-  src: './fonts/rubik.ttf',
+  src: './fonts/rubik.woff2',
   preload: false,
   weight: '300 900',
   display: 'swap',
@@ -62,7 +63,7 @@ const rubik = localFont({
 });
 
 const caveat = localFont({
-  src: './fonts/caveat.ttf',
+  src: './fonts/caveat.woff2',
   preload: false,
   weight: '400 700',
   display: 'swap',

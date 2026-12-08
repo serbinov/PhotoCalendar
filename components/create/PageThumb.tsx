@@ -19,13 +19,25 @@ export interface PageThumbProps {
   contain?: boolean;
 }
 
-let renderQueue: Promise<unknown> = Promise.resolve();
+const MAX_PARALLEL_RENDERS = 3;
+let activeRenders = 0;
+const waitingRenders: Array<() => void> = [];
 
-/** Renders one thumbnail at a time so a grid of pages does not exhaust canvas memory. */
-function enqueue<T>(task: () => Promise<T>): Promise<T> {
-  const result = renderQueue.then(task, task);
-  renderQueue = result.catch(() => undefined);
-  return result;
+/**
+ * Renders thumbnails in small parallel batches: serializing every page made
+ * grids slow, while unbounded parallelism exhausts canvas memory.
+ */
+async function enqueue<T>(task: () => Promise<T>): Promise<T> {
+  while (activeRenders >= MAX_PARALLEL_RENDERS) {
+    await new Promise<void>((resolve) => waitingRenders.push(resolve));
+  }
+  activeRenders += 1;
+  try {
+    return await task();
+  } finally {
+    activeRenders -= 1;
+    waitingRenders.shift()?.();
+  }
 }
 
 export function PageThumb({

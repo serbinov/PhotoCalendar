@@ -9,13 +9,13 @@ describe('demo photo refs', () => {
       id: 'demo:family',
       fileName: 'family.webp',
       mimeType: 'image/webp',
-      width: 1400,
-      height: 933,
-      size: 108886,
+      width: 1200,
+      height: 800,
+      size: 86938,
     });
     expect(refs[1]?.id).toBe('demo:pet');
-    expect(refs[1]?.width).toBe(1200);
-    expect(refs[1]?.height).toBe(1600);
+    expect(refs[1]?.width).toBe(900);
+    expect(refs[1]?.height).toBe(1200);
   });
 
   it('skips unknown sources and deduplicates repeated ones', async () => {
