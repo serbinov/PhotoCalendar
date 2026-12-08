@@ -161,7 +161,7 @@ test('undo restores the demo photo set after uploading own photos', async ({ pag
     { name: 'two.png', mimeType: 'image/png', buffer: tinyPng() },
   ]);
   await expect(page.getByText('Фото: 2')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole('button', { name: 'Шаг назад' }).first()).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Отменить' }).first()).toBeEnabled();
   await page.keyboard.press('Control+z');
   await expect(page.getByText('Фото: 13')).toBeVisible({ timeout: 30_000 });
 });
@@ -256,7 +256,10 @@ test('reopened project keeps its design style', async ({ page }) => {
 test('account page is reachable from the header', async ({ page, viewport }) => {
   test.skip(!viewport || viewport.width < 1024, 'desktop header only');
   await page.goto('/');
-  await page.locator('nav[aria-label="Primary"]').getByRole('link', { name: 'Аккаунт' }).click();
+  await page
+    .locator('nav[aria-label="Основная навигация"]')
+    .getByRole('link', { name: 'Аккаунт' })
+    .click();
   await expect(page.getByRole('heading', { name: 'Аккаунт' })).toBeVisible();
 });
 

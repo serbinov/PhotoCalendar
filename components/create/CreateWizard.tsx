@@ -2812,31 +2812,32 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                   pageIndex={previewIndex}
                                   widthPx={isExpanded ? 1400 : 1100}
                                 />
-                                 {profile && printMargins === 'bleed' ? (
-                                   <div className="pointer-events-none absolute inset-0 z-[4]">
-                                     {bindingEdgeMm > 0 ? (
-                                       <div
-                                         className="absolute inset-x-0 top-0 bg-[var(--muted)]/10"
-                                         style={{
-                                           height: (bindingEdgeMm / profile.pageTrimMm.h) * 100 + '%',
-                                         }}
-                                       />
-                                     ) : null}
-                                     <div
-                                       className="absolute border border-dashed border-[var(--muted)]/50"
-                                       style={{
-                                         left: (safeMm / profile.pageTrimMm.w) * 100 + '%',
-                                         right: (safeMm / profile.pageTrimMm.w) * 100 + '%',
-                                         top:
-                                           ((bindingEdgeMm > 0 ? bindingSafeMm : safeMm) /
-                                             profile.pageTrimMm.h) *
-                                             100 +
-                                           '%',
-                                         bottom: (safeMm / profile.pageTrimMm.h) * 100 + '%',
-                                       }}
-                                     />
-                                   </div>
-                                 ) : null}
+                                {profile && printMargins === 'bleed' ? (
+                                  <div className="pointer-events-none absolute inset-0 z-[4]">
+                                    {bindingEdgeMm > 0 ? (
+                                      <div
+                                        className="absolute inset-x-0 top-0 bg-[var(--muted)]/10"
+                                        style={{
+                                          height:
+                                            (bindingEdgeMm / profile.pageTrimMm.h) * 100 + '%',
+                                        }}
+                                      />
+                                    ) : null}
+                                    <div
+                                      className="absolute border border-dashed border-[var(--muted)]/50"
+                                      style={{
+                                        left: (safeMm / profile.pageTrimMm.w) * 100 + '%',
+                                        right: (safeMm / profile.pageTrimMm.w) * 100 + '%',
+                                        top:
+                                          ((bindingEdgeMm > 0 ? bindingSafeMm : safeMm) /
+                                            profile.pageTrimMm.h) *
+                                            100 +
+                                          '%',
+                                        bottom: (safeMm / profile.pageTrimMm.h) * 100 + '%',
+                                      }}
+                                    />
+                                  </div>
+                                ) : null}
                                 {previewIndex >= 0 ? (
                                   <button
                                     type="button"
