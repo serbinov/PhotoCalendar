@@ -5,9 +5,20 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Copy, FolderOpen, Plus, Trash2 } from 'lucide-react';
 import { useT } from '@/components/ui/I18nProvider';
+import type { Locale } from '@/lib/i18n';
 import type { ProjectDoc } from '@/types';
 
 const PREFIX = 'pcs.activeProject.';
+
+function formatUpdatedAt(value: string, locale: Locale): string {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat(locale === 'ru' ? 'ru-RU' : 'en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date);
+}
 
 interface DraftSummary {
   id: string;
@@ -41,7 +52,7 @@ function readDrafts(): DraftSummary[] {
 }
 
 export function ProjectsPage() {
-  const { t } = useT();
+  const { t, locale } = useT();
   const router = useRouter();
   const [drafts, setDrafts] = useState<DraftSummary[]>([]);
 
@@ -99,50 +110,58 @@ export function ProjectsPage() {
         </div>
       ) : (
         <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {drafts.map((draft) => (
-            <li key={draft.id} className="pcs-card flex flex-col p-4">
-              <div className="flex items-start justify-between gap-2">
-                <button type="button" className="text-left" onClick={() => onOpen(draft.id)}>
-                  <span className="block text-base font-semibold">{draft.title}</span>
-                  <span className="mt-1 block text-xs text-[var(--muted)]">
-                    {t('projects.pagesCount', { count: draft.pages })} · {draft.year}
-                  </span>
-                </button>
-              </div>
-              <p className="mt-2 text-xs text-[var(--muted)]">
-                {draft.updatedAt
-                  ? t('projects.updatedAt', { date: new Date(draft.updatedAt).toLocaleString() })
-                  : ''}
-              </p>
-              <div className="mt-3 flex gap-1">
-                <button
-                  type="button"
-                  className="pcs-btn flex-1 text-xs"
-                  onClick={() => onOpen(draft.id)}
-                >
-                  <FolderOpen size={14} /> {t('projects.open')}
-                </button>
-                <button
-                  type="button"
-                  className="pcs-btn pcs-btn--ghost pcs-btn--icon"
-                  onClick={() => onDuplicate(draft.id)}
-                  aria-label={t('projects.duplicate')}
-                  title={t('projects.duplicate')}
-                >
-                  <Copy size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="pcs-btn pcs-btn--ghost pcs-btn--icon pcs-btn--danger"
-                  onClick={() => onDelete(draft.id, draft.title)}
-                  aria-label={t('projects.delete')}
-                  title={t('projects.delete')}
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            </li>
-          ))}
+          {drafts.map((draft) => {
+            const displayTitle =
+              draft.title === String(draft.year)
+                ? t('projects.untitled', { year: draft.year })
+                : draft.title;
+            return (
+              <li key={draft.id} className="pcs-card flex flex-col p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <button type="button" className="text-left" onClick={() => onOpen(draft.id)}>
+                    <span className="block text-base font-semibold">{displayTitle}</span>
+                    <span className="mt-1 block text-xs text-[var(--muted)]">
+                      {t('projects.pagesCount', { count: draft.pages })} · {draft.year}
+                    </span>
+                  </button>
+                </div>
+                <p className="mt-2 text-xs text-[var(--muted)]">
+                  {draft.updatedAt
+                    ? t('projects.updatedAt', {
+                        date: formatUpdatedAt(draft.updatedAt, locale),
+                      })
+                    : ''}
+                </p>
+                <div className="mt-3 flex gap-1">
+                  <button
+                    type="button"
+                    className="pcs-btn flex-1 text-xs"
+                    onClick={() => onOpen(draft.id)}
+                  >
+                    <FolderOpen size={14} /> {t('projects.open')}
+                  </button>
+                  <button
+                    type="button"
+                    className="pcs-btn pcs-btn--ghost pcs-btn--icon"
+                    onClick={() => onDuplicate(draft.id)}
+                    aria-label={t('projects.duplicate')}
+                    title={t('projects.duplicate')}
+                  >
+                    <Copy size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="pcs-btn pcs-btn--ghost pcs-btn--icon pcs-btn--danger"
+                    onClick={() => onDelete(draft.id, displayTitle)}
+                    aria-label={t('projects.delete')}
+                    title={t('projects.delete')}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

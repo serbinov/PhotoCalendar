@@ -198,6 +198,24 @@ body {
   height: 2.1rem;
 }
 
+@media (pointer: coarse) {
+  .pcs-btn--icon {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .pcs-zoom {
+    width: 2.5rem !important;
+    height: 2.5rem !important;
+  }
+
+  .pcs-handle::before {
+    content: '';
+    position: absolute;
+    inset: -7px;
+  }
+}
+
 .pcs-btn--danger {
   color: var(--danger);
 }

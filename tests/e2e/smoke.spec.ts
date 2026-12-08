@@ -68,6 +68,45 @@ test('creation wizard starts with three calendar types', async ({ page }) => {
   expect(text).toContain('Постер');
 });
 
+const PROFILES = [
+  ['flip-a6-portrait-wall', 'Перекидной A6, вертикальный, на стену'],
+  ['flip-a5-portrait-wall', 'Перекидной A5, вертикальный, на стену'],
+  ['flip-a4-portrait-wall', 'Перекидной A4, вертикальный, на стену'],
+  ['flip-a4-landscape-wall', 'Перекидной A4, горизонтальный, на стену'],
+  ['flip-a3-portrait-wall', 'Перекидной A3, вертикальный, на стену'],
+  ['flip-desk-house-210x135', 'Настольный перекидной «домик» 210×135'],
+  ['flip-slim-desk-297x102', 'Настольный перекидной узкий 297×102'],
+  ['pyramid-base-ribbon', 'Пирамидка с лентой месяцев'],
+  ['poster-a3-year', 'Годовой постер A3'],
+  ['poster-a2-year', 'Годовой постер A2'],
+  ['poster-a0-year', 'Годовой постер A0'],
+] as const;
+
+for (const [profileId, profileName] of PROFILES) {
+  test(`profile ${profileId} opens the photos step`, async ({ page }) => {
+    await page.goto('/gallery/');
+    await page.getByRole('button').filter({ hasText: profileName }).first().click();
+    const next = page.getByRole('button', { name: 'Далее', exact: true }).first();
+    await expect(next).toBeEnabled();
+    await next.click();
+    await expect(page.getByRole('heading', { name: 'Ваши фотографии' })).toBeVisible();
+  });
+}
+
+test('block handles only on the selected page', async ({ page }) => {
+  await openPhotosStep(page);
+  await page.getByRole('button', { name: 'Перетащить календарь' }).first().click();
+  await expect(page.getByRole('button', { name: 'Изменить размер календаря' })).toHaveCount(8);
+});
+
+test('cover photo reset stays clickable', async ({ page }) => {
+  await openPhotosStep(page);
+  await page.getByRole('button', { name: 'Перетащить фото обложки' }).first().click();
+  const reset = page.getByTestId('block-reset').first();
+  await expect(reset).toBeVisible();
+  await reset.click();
+});
+
 test('wizard goes through type, size, photos and preview', async ({ page }) => {
   await page.goto('/gallery/');
   await page

@@ -229,7 +229,7 @@ export function BoxDragOverlay({
                 role="button"
                 tabIndex={-1}
                 aria-label={resizeLabel}
-                className="pointer-events-auto absolute h-2.5 w-2.5 touch-none rounded-sm border border-[#8b5cf6] bg-white shadow-sm"
+                className="pcs-handle pointer-events-auto absolute h-2.5 w-2.5 touch-none rounded-sm border border-[#8b5cf6] bg-white shadow-sm"
                 style={{
                   left: item.left,
                   top: item.top,

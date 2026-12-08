@@ -868,7 +868,7 @@ function SlotPhoto({
                 tabIndex={-1}
                 aria-label="crop-handle"
                 data-corner={handle.corner}
-                className="absolute z-10 h-3 w-3 touch-none rounded-sm border border-[var(--primary)] bg-white shadow-sm"
+                className="pcs-handle absolute z-10 h-3 w-3 touch-none rounded-sm border border-[var(--primary)] bg-white shadow-sm"
                 style={{
                   left: handle.left,
                   top: handle.top,
@@ -1195,7 +1195,7 @@ function PosterEditor({
                 aria-label={t('create.posterZoomIn')}
                 onClick={() => changeZoom(Math.min(4, zoom + 1))}
                 disabled={zoom >= 4}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--surface)]/90 text-[var(--text)] shadow-sm ring-1 ring-[var(--border)] transition hover:bg-[var(--surface-2)] disabled:opacity-40"
+                className="pcs-zoom inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--surface)]/90 text-[var(--text)] shadow-sm ring-1 ring-[var(--border)] transition hover:bg-[var(--surface-2)] disabled:opacity-40"
               >
                 <Plus size={14} />
               </button>
@@ -1204,7 +1204,7 @@ function PosterEditor({
                 aria-label={t('create.posterZoomOut')}
                 onClick={() => changeZoom(Math.max(1, zoom - 1))}
                 disabled={zoom <= 1}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--surface)]/90 text-[var(--text)] shadow-sm ring-1 ring-[var(--border)] transition hover:bg-[var(--surface-2)] disabled:opacity-40"
+                className="pcs-zoom inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--surface)]/90 text-[var(--text)] shadow-sm ring-1 ring-[var(--border)] transition hover:bg-[var(--surface-2)] disabled:opacity-40"
               >
                 <Minus size={14} />
               </button>
@@ -2480,9 +2480,19 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                 {item.bindingEdgeMm
                                   ? ' · ' +
                                     t('create.printSpine') +
-                                    ' ' +
+                                    '\u00A0' +
                                     item.bindingEdgeMm +
-                                    ' ' +
+                                    '\u00A0' +
+                                    t('common.mm')
+                                  : ''}
+                                {item.bindingSafeMm &&
+                                item.bindingEdgeMm &&
+                                item.bindingSafeMm > item.bindingEdgeMm
+                                  ? ' · ' +
+                                    t('create.printBindingSafe') +
+                                    '\u00A0' +
+                                    item.bindingSafeMm +
+                                    '\u00A0' +
                                     t('common.mm')
                                   : ''}
                               </span>
@@ -2606,9 +2616,19 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     (profile.bindingEdgeMm
                       ? ' · ' +
                         t('create.printSpine') +
-                        ' ' +
+                        '\u00A0' +
                         profile.bindingEdgeMm +
-                        ' ' +
+                        '\u00A0' +
+                        t('common.mm')
+                      : '') +
+                    (profile.bindingSafeMm &&
+                    profile.bindingEdgeMm &&
+                    profile.bindingSafeMm > profile.bindingEdgeMm
+                      ? ' · ' +
+                        t('create.printBindingSafe') +
+                        '\u00A0' +
+                        profile.bindingSafeMm +
+                        '\u00A0' +
                         t('common.mm')
                       : '')
                   : t('create.printMarginsNoneShort')}
@@ -2863,7 +2883,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                       isExpanded ? t('common.zoomOut') : t('common.zoomIn')
                                     }
                                     onClick={() => toggleExpanded(key)}
-                                    className="absolute right-1 top-1 z-30 inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--surface)]/90 text-[var(--text)] shadow-sm ring-1 ring-[var(--border)] transition hover:bg-[var(--surface)]"
+                                    className="pcs-zoom absolute right-1 top-1 z-30 inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--surface)]/90 text-[var(--text)] shadow-sm ring-1 ring-[var(--border)] transition hover:bg-[var(--surface)]"
                                   >
                                     {isExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
                                   </button>
@@ -3071,6 +3091,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   <p className="text-[11px] leading-snug text-[var(--muted)]">
                     {t('create.slotCropHint')}
                   </p>
+                  <p className="text-[11px] leading-snug text-[var(--muted)]">
+                    {t('create.blockGlobalHint')}
+                  </p>
                   <div className="space-y-2 border-t border-[var(--border)] pt-3">
                     <p className="pcs-label">{t('create.sectionPhotoAdjust')}</p>
                     <div className="grid gap-2 sm:grid-cols-2">
@@ -3155,6 +3178,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               ) : selectedElement === 'calendar' ? (
                 <div className="pcs-card space-y-4 p-3">
                   <h3 className="text-sm font-bold">{t('create.panelCalendar')}</h3>
+                  <p className="text-[11px] leading-snug text-[var(--muted)]">
+                    {t('create.blockGlobalHint')}
+                  </p>
                   <SelectField
                     label={t('create.calendarLayer')}
                     value={calendarLayout.layerOrder ?? 'calendar-front'}
@@ -3328,6 +3354,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   <p className="text-[11px] leading-snug text-[var(--muted)]">
                     {t('create.calendarBadgeHint')}
                   </p>
+                  <p className="text-[11px] leading-snug text-[var(--muted)]">
+                    {t('create.blockGlobalHint')}
+                  </p>
                   <CheckField
                     label={t('create.badgeHidden')}
                     checked={calendarLayout.badgeHidden ?? false}
@@ -3411,6 +3440,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   <h3 className="text-sm font-bold">{t('create.panelNotes')}</h3>
                   <p className="text-[11px] leading-snug text-[var(--muted)]">
                     {t('create.notesHint')}
+                  </p>
+                  <p className="text-[11px] leading-snug text-[var(--muted)]">
+                    {t('create.blockGlobalHint')}
                   </p>
                   <div className="space-y-2 border-t border-[var(--border)] pt-3">
                     <p className="pcs-label">{t('create.sectionNotesText')}</p>
