@@ -137,7 +137,7 @@ test('wizard exports a valid multi-page PDF with trim boxes', async ({ page }) =
 
 test('own photos replace the demo set', async ({ page }) => {
   await openPhotosStep(page);
-  await expect(page.getByText('Фото: 13')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Фото: 13', { exact: true })).toBeVisible({ timeout: 30_000 });
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
     page.getByTestId('upload-all').click(),
@@ -151,7 +151,7 @@ test('own photos replace the demo set', async ({ page }) => {
 
 test('undo restores the demo photo set after uploading own photos', async ({ page }) => {
   await openPhotosStep(page);
-  await expect(page.getByText('Фото: 13')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Фото: 13', { exact: true })).toBeVisible({ timeout: 30_000 });
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
     page.getByTestId('upload-all').click(),
@@ -163,7 +163,7 @@ test('undo restores the demo photo set after uploading own photos', async ({ pag
   await expect(page.getByText('Фото: 2')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'Отменить' }).first()).toBeEnabled();
   await page.keyboard.press('Control+z');
-  await expect(page.getByText('Фото: 13')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Фото: 13', { exact: true })).toBeVisible({ timeout: 30_000 });
 });
 
 test('photo block keeps its size when dragged repeatedly', async ({ page }) => {

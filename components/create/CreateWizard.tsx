@@ -60,7 +60,7 @@ import { applyPosterOffsets } from '@/core/templates/posterEdits';
 import { exportDocumentPdf } from '@/core/export/exportDocument';
 import { renderPageToBlob } from '@/core/export/renderPages';
 import { photoManager } from '@/core/photos/photoManager';
-import { importDemoPhotos } from '@/lib/demoPhotos';
+import { importDemoPhotos, isDemoPhotoId } from '@/lib/demoPhotos';
 import { DEMO_SOURCES } from '@/lib/photoLibrary';
 import { analyzeDimensions, type FocusPoint } from '@/core/photo-analysis/photoAnalyzer';
 import type { ContentRect } from '@/core/photo-analysis/autoCrop';
@@ -69,7 +69,7 @@ import { defaultPhotoFilters } from '@/core/photos/imagePipeline';
 import { detectPhotoContent } from '@/lib/photoContent';
 import { monthNameCapitalized } from '@/lib/dateFormat';
 import type { Locale } from '@/lib/locales';
-import { loadPhotoImage } from '@/lib/photoImages';
+import { loadPhotoImage, photoUrl } from '@/lib/photoImages';
 import { flags } from '@/lib/flags';
 import { cn, clamp, uid } from '@/lib/utils';
 import { PageThumb } from './PageThumb';
@@ -752,7 +752,7 @@ function SlotPhoto({
   useEffect(() => {
     if (!photo) return;
     let cancelled = false;
-    void photoManager.getPhotoUrl(photo.id).then((next) => {
+    void photoUrl(photo.id).then((next) => {
       if (!cancelled && next) setUrl(next);
     });
     return () => {
@@ -1860,15 +1860,19 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   }, [photos, year, locale, previewCalendarLayout]);
 
   useEffect(() => {
+    if (!profileId) return;
     if (photoSource === 'own' || demoImportStarted.current) return;
     demoImportStarted.current = true;
     if (photos.length) return;
-    demoPromiseRef.current = importDemoPhotos(DEMO_SOURCES.slice(0, DEMO_PHOTO_COUNT));
+    const needed = slotKeysFor(getProfile(profileId)).length || DEMO_PHOTO_COUNT;
+    demoPromiseRef.current = importDemoPhotos(DEMO_SOURCES.slice(0, needed));
     void demoPromiseRef.current.then((added) => {
       setDemoLoaded(true);
       if (!added.length) return;
       if (ownChosenRef.current) {
-        for (const photo of added) void photoManager.removePhoto(photo.id);
+        for (const photo of added) {
+          if (!isDemoPhotoId(photo.id)) void photoManager.removePhoto(photo.id);
+        }
         return;
       }
       setPhotos(added);
@@ -1884,7 +1888,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       setFuture([]);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photoSource]);
+  }, [photoSource, profileId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1893,7 +1897,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     void (async () => {
       const found: Record<string, ContentRect> = {};
       for (const photo of pending) {
-        const url = await photoManager.getPhotoUrl(photo.id);
+        const url = await photoUrl(photo.id);
         if (!url) continue;
         const rect = await detectPhotoContent(url);
         if (rect) found[photo.id] = rect;
@@ -2069,7 +2073,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         void (async () => {
           if (!demoImport) return;
           const imported = await demoImport.catch(() => [] as PhotoRef[]);
-          for (const photo of imported) await photoManager.removePhoto(photo.id);
+          for (const photo of imported) {
+            if (!isDemoPhotoId(photo.id)) await photoManager.removePhoto(photo.id);
+          }
         })();
         setPhotos(result.added);
         setPhotoSource('own');
@@ -2171,6 +2177,11 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setBirthdays([]);
     setCaptions([]);
     setPhotoSource('demo');
+    setPhotos([]);
+    setDemoLoaded(false);
+    ownChosenRef.current = false;
+    demoImportStarted.current = false;
+    demoPromiseRef.current = null;
     setTitle('');
     setBanner(null);
     setFocusById({});

@@ -1,56 +1,83 @@
 import type { PhotoRef } from '@/types';
-import { photoManager } from '@/core/photos/photoManager';
 import { assetPath } from '@/lib/asset';
 
-const MAX_EDGE_PX = 1600;
+/**
+ * Demo photos are bundled in `public/photos` and are never copied into
+ * IndexedDB. They are addressed by a stable id (`demo:<basename>`) and served
+ * straight from the static asset URL, so the wizard starts without decoding,
+ * re-encoding or writing 13 photos on every visit.
+ */
+export const DEMO_ID_PREFIX = 'demo:';
 
-function loadElement(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const image = new window.Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error(`demo-photo-load-failed: ${src}`));
-    image.src = src;
-  });
+const DEMO_CREATED_AT = '2026-01-01T00:00:00.000Z';
+
+interface DemoMeta {
+  w: number;
+  h: number;
+  bytes: number;
 }
 
-async function localImageToFile(src: string): Promise<File | null> {
-  if (typeof document === 'undefined') return null;
-  const image = await loadElement(assetPath(src));
-  const width = image.naturalWidth || image.width;
-  const height = image.naturalHeight || image.height;
-  if (!width || !height) return null;
+const DEMO_META: Record<string, DemoMeta> = {
+  architecture: { w: 1600, h: 1060, bytes: 253170 },
+  art: { w: 1400, h: 933, bytes: 81944 },
+  'beach-sunset': { w: 1600, h: 1067, bytes: 106282 },
+  campfire: { w: 1600, h: 1067, bytes: 30670 },
+  celebration: { w: 1400, h: 935, bytes: 101466 },
+  'city-street': { w: 1600, h: 1000, bytes: 351798 },
+  'coffee-desk': { w: 1600, h: 900, bytes: 39288 },
+  'family-kids': { w: 1600, h: 1067, bytes: 114562 },
+  family: { w: 1400, h: 933, bytes: 108886 },
+  'field-flowers': { w: 1600, h: 1202, bytes: 116740 },
+  minimal: { w: 1400, h: 934, bytes: 83682 },
+  'mountain-lake': { w: 1600, h: 1067, bytes: 299132 },
+  pet: { w: 1200, h: 1600, bytes: 123632 },
+  planner: { w: 1400, h: 936, bytes: 44998 },
+  'river-valley': { w: 1600, h: 1067, bytes: 113574 },
+  'sunset-ridge': { w: 1600, h: 1067, bytes: 29992 },
+  travel: { w: 1400, h: 933, bytes: 218580 },
+  vineyard: { w: 1600, h: 1060, bytes: 215462 },
+  'winter-snow': { w: 1600, h: 1067, bytes: 176136 },
+};
 
-  const scale = Math.min(1, MAX_EDGE_PX / Math.max(width, height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(width * scale);
-  canvas.height = Math.round(height * scale);
-  const context = canvas.getContext('2d');
-  if (!context) return null;
-  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+function demoName(src: string): string {
+  return (src.split('/').pop() ?? '').replace(/\.webp$/i, '');
+}
 
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, 'image/jpeg', 0.9),
-  );
-  if (!blob) return null;
-  const name = src.split('/').pop() ?? 'demo.jpg';
-  return new File([blob], name, { type: 'image/jpeg' });
+export function isDemoPhotoId(id: string): boolean {
+  return id.startsWith(DEMO_ID_PREFIX);
+}
+
+/** Same-origin URL for a bundled demo photo, or `undefined` for other ids. */
+export function demoPhotoUrl(id: string): string | undefined {
+  if (!isDemoPhotoId(id)) return undefined;
+  const name = id.slice(DEMO_ID_PREFIX.length);
+  if (!DEMO_META[name]) return undefined;
+  return assetPath(`/photos/${name}.webp`);
 }
 
 /**
- * Copies bundled demo photos into local IndexedDB so a project can reference
- * real photo ids. Uses only same-origin files and canvas — no network calls.
+ * Builds metadata-only `PhotoRef`s for bundled demo photos.
+ * Uses only same-origin assets and does not touch storage.
  */
 export async function importDemoPhotos(sources: readonly string[]): Promise<PhotoRef[]> {
-  const files: File[] = [];
+  const refs: PhotoRef[] = [];
+  const seen = new Set<string>();
   for (const src of sources) {
-    try {
-      const file = await localImageToFile(src);
-      if (file) files.push(file);
-    } catch {
-      // Skip an unreadable demo photo; the layout falls back to placeholders.
-    }
+    const name = demoName(src);
+    const meta = DEMO_META[name];
+    if (!meta) continue;
+    const id = `${DEMO_ID_PREFIX}${name}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    refs.push({
+      id,
+      fileName: `${name}.webp`,
+      mimeType: 'image/webp',
+      width: meta.w,
+      height: meta.h,
+      size: meta.bytes,
+      createdAt: DEMO_CREATED_AT,
+    });
   }
-  if (!files.length) return [];
-  const result = await photoManager.importFiles(files, { maxEdgePx: MAX_EDGE_PX });
-  return result.added;
+  return refs;
 }
