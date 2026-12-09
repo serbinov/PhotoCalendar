@@ -3,11 +3,14 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Copy, Download, FolderOpen, Plus, Trash2, Upload } from 'lucide-react';
+import { Copy, Download, FileArchive, FolderOpen, Plus, Trash2, Upload } from 'lucide-react';
 import { useT } from '@/components/ui/I18nProvider';
+import { photoManager } from '@/core/photos/photoManager';
+import { buildProjectBundle, parseProjectBundle, rewriteImportedPhotos } from '@/lib/projectBundle';
 import { cloneImportedProject, parseProjectFile, projectFileName } from '@/lib/projectFile';
+import { uid } from '@/lib/utils';
 import type { Locale } from '@/lib/i18n';
-import type { ProjectDoc } from '@/types';
+import type { PhotoRef, ProjectDoc } from '@/types';
 
 const PREFIX = 'pcs.activeProject.';
 
@@ -52,16 +55,20 @@ function readDrafts(): DraftSummary[] {
   return result.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-function downloadProject(doc: ProjectDoc): void {
-  const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
+function downloadFile(name: string, data: BlobPart, mime: string): void {
+  const blob = new Blob([data], { type: mime });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = projectFileName(doc);
+  anchor.download = name;
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function downloadProject(doc: ProjectDoc): void {
+  downloadFile(projectFileName(doc), JSON.stringify(doc, null, 2), 'application/json');
 }
 
 export function ProjectsPage() {
@@ -87,6 +94,17 @@ export function ProjectsPage() {
     refresh();
   };
 
+  const persistImported = (doc: ProjectDoc) => {
+    const merged = Boolean(localStorage.getItem(`${PREFIX}${doc.id}`));
+    const next = merged ? cloneImportedProject(doc) : doc;
+    localStorage.setItem(`${PREFIX}${next.id}`, JSON.stringify(next));
+    setNotice({
+      error: false,
+      text: t(merged ? 'projects.importedWithMerge' : 'projects.imported'),
+    });
+    refresh();
+  };
+
   const onSave = (id: string) => {
     try {
       const doc = JSON.parse(localStorage.getItem(`${PREFIX}${id}`) ?? '') as ProjectDoc;
@@ -97,8 +115,57 @@ export function ProjectsPage() {
     }
   };
 
+  const onPack = async (id: string) => {
+    try {
+      const doc = JSON.parse(localStorage.getItem(`${PREFIX}${id}`) ?? '') as ProjectDoc;
+      const bytes = await buildProjectBundle(doc, (photoId) => photoManager.getPhotoBlob(photoId));
+      downloadFile(projectFileName(doc, 'pcalz'), bytes.buffer as ArrayBuffer, 'application/zip');
+      setNotice({ error: false, text: t('projects.fileSaved') });
+    } catch {
+      setNotice({ error: true, text: t('projects.invalidFile') });
+    }
+  };
+
   const onImportFile = async (file: File) => {
-    const result = parseProjectFile(await file.text());
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
+    if (isZip) {
+      const result = parseProjectBundle(bytes);
+      if (!result.ok) {
+        setNotice({
+          error: true,
+          text:
+            result.reason === 'unsupported'
+              ? t('projects.unsupportedVersion', { version: result.version })
+              : t('projects.invalidFile'),
+        });
+        return;
+      }
+      let doc = result.bundle.doc;
+      const copies: Array<{ oldId: string; newRef: PhotoRef }> = [];
+      for (const photo of result.bundle.photos) {
+        const old = doc.photos.find((ref) => ref.id === photo.id);
+        const newRef: PhotoRef = {
+          id: uid('photo'),
+          fileName: photo.fileName,
+          mimeType: photo.mimeType,
+          width: old?.width ?? 0,
+          height: old?.height ?? 0,
+          size: photo.data.byteLength,
+          createdAt: old?.createdAt ?? new Date().toISOString(),
+        };
+        await photoManager.savePhotoBlob(
+          newRef,
+          new Blob([photo.data.slice().buffer as ArrayBuffer], { type: photo.mimeType }),
+        );
+        copies.push({ oldId: photo.id, newRef });
+      }
+      if (copies.length) doc = rewriteImportedPhotos(doc, copies);
+      persistImported(doc);
+      return;
+    }
+
+    const result = parseProjectFile(new TextDecoder().decode(bytes));
     if (!result.ok) {
       setNotice({
         error: true,
@@ -109,15 +176,7 @@ export function ProjectsPage() {
       });
       return;
     }
-    let doc = result.doc;
-    const merged = Boolean(localStorage.getItem(`${PREFIX}${doc.id}`));
-    if (merged) doc = cloneImportedProject(doc);
-    localStorage.setItem(`${PREFIX}${doc.id}`, JSON.stringify(doc));
-    setNotice({
-      error: false,
-      text: t(merged ? 'projects.importedWithMerge' : 'projects.imported'),
-    });
-    refresh();
+    persistImported(result.doc);
   };
 
   const onDuplicate = (id: string) => {
@@ -154,7 +213,7 @@ export function ProjectsPage() {
           <input
             ref={fileRef}
             type="file"
-            accept=".pcal,.json,application/json"
+            accept=".pcal,.pcalz,.json,application/json,application/zip"
             data-testid="project-file-input"
             className="hidden"
             onChange={(event) => {
@@ -210,7 +269,7 @@ export function ProjectsPage() {
                       })
                     : ''}
                 </p>
-                <div className="mt-3 flex gap-1">
+                <div className="mt-3 flex flex-wrap gap-1">
                   <button
                     type="button"
                     className="pcs-btn flex-1 text-xs"
@@ -235,6 +294,15 @@ export function ProjectsPage() {
                     title={t('projects.saveToFile')}
                   >
                     <Download size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="pcs-btn pcs-btn--ghost pcs-btn--icon"
+                    onClick={() => void onPack(draft.id)}
+                    aria-label={t('projects.packFile')}
+                    title={t('projects.packFile')}
+                  >
+                    <FileArchive size={14} />
                   </button>
                   <button
                     type="button"

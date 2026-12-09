@@ -334,6 +334,56 @@ test('restart asks for confirmation', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Создание календаря' })).toBeVisible();
 });
 
+test('project bundle with photos exports and imports back', async ({ page }) => {
+  await openPhotosStep(page);
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByTestId('upload-all').click(),
+  ]);
+  await chooser.setFiles([{ name: 'one.png', mimeType: 'image/png', buffer: tinyPng() }]);
+  await expect(page.getByText('Фото: 1', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Далее', exact: true }).last().click();
+  await expect(page.getByRole('heading', { name: 'Проверьте результат' })).toBeVisible();
+  await page.goto('/projects/');
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Сохранить проект с фото (.pcalz)' }).first().click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.pcalz$/);
+  const path = await download.path();
+  if (!path) throw new Error('no bundle path');
+  const bytes = await readFile(path);
+  expect(bytes.subarray(0, 2).toString()).toBe('PK');
+
+  page.once('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('button', { name: 'Удалить проект' }).first().click();
+  await expect(page.getByText('Сохранённых проектов нет')).toBeVisible();
+
+  await page.getByTestId('project-file-input').setInputFiles({
+    name: 'project.pcalz',
+    mimeType: 'application/zip',
+    buffer: bytes,
+  });
+  await expect(page.getByText('Календарь 2027')).toBeVisible();
+  await page.getByRole('button', { name: 'Открыть', exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'Ваши фотографии' })).toBeVisible();
+  await expect(page.getByText('Фото: 1', { exact: true })).toBeVisible({ timeout: 30_000 });
+});
+
+test('mobile settings open in a drawer', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPhotosStep(page);
+  const open = page.getByRole('button', { name: 'Настройки', exact: true });
+  await expect(open).toBeVisible();
+  await open.click();
+  const drawer = page.locator('aside').filter({ hasText: 'Настройки' });
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole('button', { name: 'Закрыть' }).click();
+  await expect(drawer).toBeHidden();
+  await expect(open).toBeVisible();
+});
+
 test('project file exports and imports back', async ({ page }) => {
   await openPhotosStep(page);
   await page.getByRole('button', { name: 'Далее', exact: true }).last().click();

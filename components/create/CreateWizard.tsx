@@ -23,6 +23,7 @@ import {
   Minus,
   Move,
   Redo2,
+  Settings2,
   Undo2,
   MoveHorizontal,
   Plus,
@@ -31,6 +32,7 @@ import {
   Trash2,
   Type,
   Upload,
+  X,
 } from 'lucide-react';
 import type {
   CoverPhotoSpec,
@@ -1307,6 +1309,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [previewZoomed, setPreviewZoomed] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [expandedSlot, setExpandedSlot] = useState<string | null>(null);
   const [cropKey, setCropKey] = useState<string | null>(null);
   const [posterFocusKey, setPosterFocusKey] = useState('month-0');
@@ -2181,6 +2184,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
 
   const restart = () => {
     setStep(1);
+    setSettingsOpen(false);
     setLoadedDoc(null);
     setTypeId(null);
     setProfileId(null);
@@ -2280,11 +2284,13 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     if (!canVisit(target)) return;
     if (target < 3) setLoadedDoc(null);
     if (target === 3) setPageIndex(0);
+    setSettingsOpen(false);
     setStep(target);
   };
   const nextFromPhotos = () => {
     saveDraft();
     setPageIndex(0);
+    setSettingsOpen(false);
     setStep(3);
   };
 
@@ -3092,7 +3098,35 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                 })
               )}
             </div>
-            <aside className="h-fit space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
+            {settingsOpen ? (
+              <button
+                type="button"
+                className="fixed inset-0 z-40 bg-black/30 lg:hidden"
+                aria-label={t('common.close')}
+                onClick={() => setSettingsOpen(false)}
+              />
+            ) : null}
+            <aside
+              className={cn(
+                'space-y-3',
+                settingsOpen
+                  ? 'fixed inset-x-0 bottom-0 z-50 max-h-[80vh] overflow-y-auto rounded-t-2xl border-t border-[var(--border)] bg-[var(--bg)] p-4 shadow-2xl'
+                  : 'hidden',
+                'lg:sticky lg:inset-auto lg:top-20 lg:z-auto lg:block lg:h-fit lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:overscroll-contain lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:pr-1',
+              )}
+            >
+              <div className="flex items-center justify-between lg:hidden">
+                <span className="text-sm font-bold">{t('create.settings')}</span>
+                <button
+                  type="button"
+                  className="pcs-btn pcs-btn--ghost pcs-btn--icon"
+                  onClick={() => setSettingsOpen(false)}
+                  aria-label={t('common.close')}
+                  title={t('common.close')}
+                >
+                  <X size={16} />
+                </button>
+              </div>
               {selectedElement === 'photo' && selectedSlot ? (
                 <div className="pcs-card space-y-4 p-3">
                   <div className="flex items-center justify-between gap-2">
@@ -3766,8 +3800,25 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
             </aside>
           </div>
 
+          <button
+            type="button"
+            className="fixed bottom-20 right-4 z-30 inline-flex items-center gap-2 rounded-full bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-[var(--primary-contrast)] shadow-lg lg:hidden"
+            onClick={() => setSettingsOpen(true)}
+            aria-label={t('create.settings')}
+          >
+            <Settings2 size={16} /> {t('create.settings')}
+          </button>
+
           <div className="sticky bottom-0 z-10 -mx-4 mt-5 flex items-center gap-2 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
-            <button type="button" className="pcs-btn" onClick={() => setStep(1)} disabled={busy}>
+            <button
+              type="button"
+              className="pcs-btn"
+              onClick={() => {
+                setSettingsOpen(false);
+                setStep(1);
+              }}
+              disabled={busy}
+            >
               <ArrowLeft size={15} /> {t('create.back')}
             </button>
             <button
@@ -3832,7 +3883,14 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
           </div>
 
           <div className="sticky bottom-0 z-10 -mx-4 mt-5 flex flex-wrap items-center gap-2 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
-            <button type="button" className="pcs-btn" onClick={() => setStep(2)}>
+            <button
+              type="button"
+              className="pcs-btn"
+              onClick={() => {
+                setSettingsOpen(false);
+                setStep(2);
+              }}
+            >
               <ArrowLeft size={15} /> {t('create.back')}
             </button>
             <span className="ml-auto text-xs text-[var(--muted)]">

@@ -71,12 +71,12 @@ export function cloneImportedProject(doc: ProjectDoc, now = Date.now()): Project
 }
 
 /** `Ивановы - 2027.pcal` */
-export function projectFileName(doc: ProjectDoc): string {
+export function projectFileName(doc: ProjectDoc, extension: 'pcal' | 'pcalz' = 'pcal'): string {
   const title = (doc.meta?.title ?? '')
     .replace(/[^\p{L}\p{N}\s-]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   const year = doc.calendar?.year;
   const name = [title, year ? String(year) : ''].filter(Boolean).join(' - ').slice(0, 120).trim();
-  return `${name || 'calendar-project'}.pcal`;
+  return `${name || 'calendar-project'}.${extension}`;
 }

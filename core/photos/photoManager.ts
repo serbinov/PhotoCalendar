@@ -252,11 +252,22 @@ export function createPhotoManager(options: PhotoManagerOptions = {}) {
     }
   }
 
+  async function getPhotoBlob(id: string): Promise<Blob | undefined> {
+    return db.getPhotoBlob(id);
+  }
+
+  /** Stores a photo blob supplied by a project bundle without re-encoding. */
+  async function savePhotoBlob(ref: PhotoRef, blob: Blob): Promise<void> {
+    await db.putPhoto({ id: ref.id, ref, blob });
+  }
+
   return {
     importFiles,
     getPhotoRefs,
     getPhotoUrl,
     getThumbnailUrl,
+    getPhotoBlob,
+    savePhotoBlob,
     removePhoto,
     usageCount,
     requestPersistentStorage,
