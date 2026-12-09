@@ -71,6 +71,7 @@ import { detectPhotoContent } from '@/lib/photoContent';
 import { monthNameCapitalized } from '@/lib/dateFormat';
 import type { Locale } from '@/lib/locales';
 import { loadPhotoImage, photoThumbUrl } from '@/lib/photoImages';
+import { assetPath } from '@/lib/asset';
 import { flags } from '@/lib/flags';
 import { cn, clamp, uid } from '@/lib/utils';
 import { PageThumb } from './PageThumb';
@@ -2433,7 +2434,13 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     className="flex flex-col gap-3 p-3 text-left"
                   >
                     <div className="flex h-[340px] w-full items-center justify-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-3">
-                      {preview ? (
+                      {type.id === 'desk' ? (
+                        <img
+                          src={assetPath('/previews/desk-calendar.webp')}
+                          alt=""
+                          className="h-full w-full object-contain"
+                        />
+                      ) : preview ? (
                         <PageThumb
                           doc={preview.doc}
                           pageIndex={preview.pageIndex}
