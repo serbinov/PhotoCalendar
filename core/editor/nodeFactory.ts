@@ -107,6 +107,7 @@ export function createCalendarNode(
     columnGapMm: rest.columnGapMm ?? 0,
     ...(rest.month !== undefined ? { month: rest.month } : {}),
     ...(rest.yearGrid !== undefined ? { yearGrid: rest.yearGrid } : {}),
+    ...(rest.events !== undefined ? { events: rest.events } : {}),
     ...(rest.style !== undefined ? { style: rest.style } : {}),
     ...(rest.hideHeader !== undefined ? { hideHeader: rest.hideHeader } : {}),
     ...(rest.headerRule !== undefined ? { headerRule: rest.headerRule } : {}),

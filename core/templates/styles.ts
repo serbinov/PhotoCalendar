@@ -588,12 +588,24 @@ export function monthNotes(
   return notes;
 }
 
+/** Holiday labels for a given month. */
+export function monthHolidayNotes(ctx: Pick<StyledContext, 'events'>, month: number): string[] {
+  const notes: string[] = [];
+  for (const event of ctx.events ?? []) {
+    if (event.kind !== 'holiday' || event.date.month !== month || !event.date.day) continue;
+    const label = (event.label ?? event.person ?? '').trim();
+    if (label) notes.push(`🎉 ${event.date.day} · ${label}`);
+  }
+  return notes;
+}
+
 function addMonthNotes(
   objects: ObjNode[],
   style: StyleDef,
   notes: string[],
   frame: { x: number; y: number; w: number; h: number },
   layout?: CalendarLayout,
+  name = 'month-note',
 ): void {
   if (!notes.length || frame.h <= 0) return;
   const value = effectiveLayout(layout);
@@ -602,7 +614,7 @@ function addMonthNotes(
   const lineH = rowH;
   objects.push(
     createDecorNode({
-      name: 'month-note',
+      name,
       shape: 'line',
       fill: style.palette.line,
       stroke: style.palette.line,
@@ -613,7 +625,7 @@ function addMonthNotes(
   notes.forEach((text, index) => {
     objects.push(
       createTextNode({
-        name: 'month-note',
+        name,
         text,
         fontFamily: value.notesFontFamily ?? STYLE_FONT,
         fontSizePt: fontPt,
@@ -802,9 +814,9 @@ function familyNoteCard(
   frame: { x: number; y: number; w: number; h: number },
   label: string,
   lines: number,
-  interactive: boolean,
+  variant: 'birthday' | 'holiday',
 ): LayoutRect {
-  const name = interactive ? 'month-note' : 'family-decor';
+  const name = variant === 'birthday' ? 'month-note' : 'month-holiday-note';
   const { palette } = style;
   objects.push(
     createDecorNode({
@@ -1264,6 +1276,7 @@ function isMonthBlock(object: ObjNode): boolean {
     object.name === 'month-badge-fill' ||
     object.name === 'month-badge-text' ||
     object.name === 'month-note' ||
+    object.name === 'month-holiday-note' ||
     object.name === 'month-layout' ||
     object.name === 'family-decor'
   );
@@ -1290,12 +1303,30 @@ function monthCalendar(
         event.date.day,
     )
     .map((event) => event.date.day);
+  const eventLabels =
+    style.month === 'family'
+      ? (ctx.events ?? [])
+          .filter(
+            (event) =>
+              event.date.month === month &&
+              (event.kind === 'birthday' || event.kind === 'holiday') &&
+              event.date.day,
+          )
+          .map((event) => ({
+            day: event.date.day,
+            label:
+              (event.kind === 'holiday' ? (event.label ?? event.person) : event.person)?.trim() ??
+              '',
+            color: event.kind === 'holiday' ? palette.accent2 : palette.accent,
+          }))
+          .filter((event) => event.label)
+      : undefined;
 
   return createCalendarNode({
     layout: 'month',
     month,
     weekStartsOn: ctx.weekStartsOn,
-    style: 'minimal',
+    style: style.month === 'family' ? 'grid' : 'minimal',
     hideHeader: true,
     headerRule: style.id === 'classic' || style.id === 'mono',
     numberAlign: layout.numberAlign ?? (style.id === 'classic' ? 'left' : 'center'),
@@ -1318,6 +1349,7 @@ function monthCalendar(
     columnGapMm: (layout.columnGapMm ?? 0) * Math.min(1, layout.scaleX ?? 1, layout.scaleY ?? 1),
     highlightDays: layout.outlineEvents ? eventDays : [],
     highlightColor: layout.eventColor ?? palette.accent2,
+    ...(eventLabels?.length ? { events: eventLabels } : {}),
     transform: box(frame.x, frame.y, frame.w, frame.h),
   });
 }
@@ -1339,6 +1371,7 @@ export function buildStyledMonthPage(
   const { palette } = style;
   const landscape = size.w > size.h;
   const notes = monthNotes(ctx, month);
+  const holidayNotes = monthHolidayNotes(ctx, month);
   const notesH = notesBlockHeight(notes, size);
   const pageBounds = { x: 0, y: 0, w: size.w, h: size.h };
 
@@ -1363,7 +1396,7 @@ export function buildStyledMonthPage(
     monthBadge(
       result,
       style,
-      `${name} ${ctx.year}`,
+      `${name.toLocaleUpperCase(ctx.locale === 'en' ? 'en-US' : 'ru-RU')} ${ctx.year}`,
       badgeFrame,
       size.h * (landscape ? 0.095 : 0.065),
       ctx.calendarLayout,
@@ -1417,15 +1450,15 @@ export function buildStyledMonthPage(
         { x: pad, y: cardTop, w: cardW, h: cardH },
         copy.notes,
         4,
-        true,
+        'birthday',
       );
-      familyNoteCard(
+      const right = familyNoteCard(
         result.objects,
         style,
         { x: size.w - pad - cardW, y: cardTop, w: cardW, h: cardH },
         copy.notes,
         5,
-        false,
+        'holiday',
       );
       if (notes.length) {
         const rowUnit = left.h / 4;
@@ -1435,6 +1468,17 @@ export function buildStyledMonthPage(
           notes,
           { ...left, h: Math.min(left.h, notes.length * rowUnit) },
           layout,
+        );
+      }
+      if (holidayNotes.length) {
+        const rowUnit = right.h / 5;
+        addMonthNotes(
+          result.objects,
+          style,
+          holidayNotes,
+          { ...right, h: Math.min(right.h, holidayNotes.length * rowUnit) },
+          layout,
+          'month-holiday-note',
         );
       }
     } else {
@@ -1456,15 +1500,15 @@ export function buildStyledMonthPage(
         { x: pad, y: cardTop, w: cardW, h: cardH },
         copy.notes,
         3,
-        true,
+        'birthday',
       );
-      familyNoteCard(
+      const right = familyNoteCard(
         result.objects,
         style,
         { x: pad + cardW + gap, y: cardTop, w: cardW, h: cardH },
         copy.notes,
         3,
-        false,
+        'holiday',
       );
       if (notes.length) {
         const rowUnit = left.h / 3;
@@ -1474,6 +1518,17 @@ export function buildStyledMonthPage(
           notes,
           { ...left, h: Math.min(left.h, notes.length * rowUnit) },
           layout,
+        );
+      }
+      if (holidayNotes.length) {
+        const rowUnit = right.h / 3;
+        addMonthNotes(
+          result.objects,
+          style,
+          holidayNotes,
+          { ...right, h: Math.min(right.h, holidayNotes.length * rowUnit) },
+          layout,
+          'month-holiday-note',
         );
       }
     }
@@ -2188,6 +2243,15 @@ function applyGroupTransform(
     (layout.notesOffsetY ?? 0) * pageSize.h,
     clamp(layout.notesScaleX ?? 1, 0.1, 3),
     clamp(layout.notesScaleY ?? 1, 0.1, 3),
+    true,
+  );
+  result = transformGroup(
+    result,
+    'month-holiday-note',
+    (layout.holidayOffsetX ?? 0) * pageSize.w,
+    (layout.holidayOffsetY ?? 0) * pageSize.h,
+    clamp(layout.holidayScaleX ?? 1, 0.1, 3),
+    clamp(layout.holidayScaleY ?? 1, 0.1, 3),
     true,
   );
   if (page.role === 'month' || page.role === 'ribbon') {

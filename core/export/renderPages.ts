@@ -205,9 +205,10 @@ function drawMonthCalendar(
   const cellH = (heightPx - cellsTop - rowGap * (rows - 1)) / rows;
   const columnX = (column: number) => column * (cellW + columnGap);
   const rowY = (row: number) => cellsTop + row * (cellH + rowGap);
+  const eventLabels = !minimal && Boolean(node.events?.length);
   const dayFont = Math.max(
     2,
-    Math.min(cellH * (minimal ? 0.9 : 0.78), node.daySizePt * (dpi / 72)),
+    Math.min(cellH * (eventLabels ? 0.45 : minimal ? 0.9 : 0.78), node.daySizePt * (dpi / 72)),
   );
   const weekdayDrawFont = Math.min(dayFont, weekdayFontPx);
 
@@ -296,6 +297,28 @@ function drawMonthCalendar(
     const x = numberAlign === 'center' ? cellX + cellW / 2 : cellX + 0.4 * pxPerMm;
     const y = minimal ? cellY + cellH / 2 : cellY + 0.3 * pxPerMm;
     ctx.fillText(String(day.date), x, y);
+
+    if (!minimal && day.isCurrentMonth) {
+      const event = node.events?.find((item) => item.day === day.date);
+      if (event?.label) {
+        const labelFont = Math.max(3, Math.min(dayFont * 0.7, cellH * 0.22));
+        ctx.save();
+        ctx.font = `600 ${labelFont}px ${node.fontFamily}`;
+        ctx.fillStyle = event.color ?? node.highlightColor ?? node.weekendColor;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        const maxWidth = cellW * 0.92;
+        let label = event.label;
+        if (ctx.measureText(label).width > maxWidth) {
+          while (label.length > 1 && ctx.measureText(`${label}…`).width > maxWidth) {
+            label = label.slice(0, -1);
+          }
+          label = `${label}…`;
+        }
+        ctx.fillText(label, cellX + cellW / 2, y + dayFont * 1.05);
+        ctx.restore();
+      }
+    }
 
     if (day.isCurrentMonth && node.highlightDays?.includes(day.date)) {
       ctx.save();

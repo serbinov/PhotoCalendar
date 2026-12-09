@@ -133,6 +133,13 @@ const PHOTO_RESET: Partial<CalendarLayout> = {
   photoOffsetY: 0,
 };
 
+const HOLIDAYS_RESET: Partial<CalendarLayout> = {
+  holidayScaleX: 1,
+  holidayScaleY: 1,
+  holidayOffsetX: 0,
+  holidayOffsetY: 0,
+};
+
 interface EditorSnapshot {
   typeId: TypeId | null;
   profileId: string | null;
@@ -143,6 +150,7 @@ interface EditorSnapshot {
   title: string;
   year: number;
   birthdays: BirthdayDraft[];
+  holidays: HolidayDraft[];
   captions: CaptionDraft[];
   slotState: SlotStateMap;
   focusById: Record<string, FocusPoint>;
@@ -158,7 +166,9 @@ function sameSnapshot(a: EditorSnapshot, b: EditorSnapshot): boolean {
   if (a.photos !== b.photos) return false;
   if (a.styleId !== b.styleId || a.title !== b.title || a.year !== b.year) return false;
   if (a.calendarLayout !== b.calendarLayout) return false;
-  if (a.birthdays !== b.birthdays || a.captions !== b.captions) return false;
+  if (a.birthdays !== b.birthdays || a.captions !== b.captions || a.holidays !== b.holidays) {
+    return false;
+  }
   if (a.slotState !== b.slotState || a.focusById !== b.focusById) return false;
   return true;
 }
@@ -199,6 +209,13 @@ const CALENDAR_FONTS = [
 interface BirthdayDraft {
   id: string;
   person: string;
+  month: number;
+  day: number;
+}
+
+interface HolidayDraft {
+  id: string;
+  label: string;
   month: number;
   day: number;
 }
@@ -1281,6 +1298,16 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         day: event.date.day,
       })),
   );
+  const [holidays, setHolidays] = useState<HolidayDraft[]>(() =>
+    (initialProject?.events ?? [])
+      .filter((event) => event.kind === 'holiday')
+      .map((event) => ({
+        id: event.id,
+        label: (event.label ?? event.person ?? '').trim(),
+        month: event.date.month,
+        day: event.date.day,
+      })),
+  );
   const [captions, setCaptions] = useState<CaptionDraft[]>(() => {
     const monthNoteTexts = (initialProject?.pages ?? [])
       .filter((page) => page.role === 'month' && page.month !== undefined)
@@ -1315,7 +1342,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const [cropKey, setCropKey] = useState<string | null>(null);
   const [posterFocusKey, setPosterFocusKey] = useState('month-0');
   const [selectedElement, setSelectedElement] = useState<
-    'calendar' | 'badge' | 'notes' | 'photo' | 'text' | null
+    'calendar' | 'badge' | 'notes' | 'holidays' | 'photo' | 'text' | null
   >(null);
   const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
@@ -1383,8 +1410,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     );
 
   const draftEvents = useMemo(
-    () =>
-      birthdays
+    () => [
+      ...birthdays
         .filter((item) => item.person.trim())
         .map((item) => ({
           id: item.id,
@@ -1395,7 +1422,19 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
           display: 'label' as const,
           icon: 'cake',
         })),
-    [birthdays],
+      ...holidays
+        .filter((item) => item.label.trim())
+        .map((item) => ({
+          id: item.id,
+          kind: 'holiday' as const,
+          label: item.label.trim(),
+          date: { month: item.month, day: item.day },
+          repeatYearly: true,
+          display: 'label' as const,
+          icon: 'holiday',
+        })),
+    ],
+    [birthdays, holidays],
   );
   const draftCaptions = useMemo(
     () =>
@@ -1581,6 +1620,23 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     return { x: left, y: top, w: Math.max(0, right - left), h: Math.max(0, bottom - top) };
   };
 
+  const holidayNotesRectForSlot = (key: string) => {
+    const page = pageForSlot(key);
+    if (!page || !profile) return null;
+    const nodes = page.objects.filter((object) => object.name === 'month-holiday-note');
+    if (!nodes.length) return null;
+    const size = profile.pageTrimMm;
+    const minX = Math.min(...nodes.map((node) => node.transform.x));
+    const minY = Math.min(...nodes.map((node) => node.transform.y));
+    const maxX = Math.max(...nodes.map((node) => node.transform.x + node.transform.w));
+    const maxY = Math.max(...nodes.map((node) => node.transform.y + node.transform.h));
+    const left = clamp(minX / size.w, 0, 1);
+    const top = clamp(minY / size.h, 0, 1);
+    const right = clamp(maxX / size.w, 0, 1);
+    const bottom = clamp(maxY / size.h, 0, 1);
+    return { x: left, y: top, w: Math.max(0, right - left), h: Math.max(0, bottom - top) };
+  };
+
   const showHint = (message: string) => {
     setHint(message);
     if (hintTimer.current) clearTimeout(hintTimer.current);
@@ -1629,6 +1685,25 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         : (calendarLayout.notesScaleY ?? 1),
       notesOffsetX: clamp((calendarLayout.notesOffsetX ?? 0) + (next.x - current.x), -0.6, 0.6),
       notesOffsetY: clamp((calendarLayout.notesOffsetY ?? 0) + (next.y - current.y), -0.6, 0.6),
+    });
+  };
+
+  const updateHolidayNotesBox = (
+    key: string,
+    next: { x: number; y: number; w: number; h: number },
+    resize = true,
+  ) => {
+    const current = holidayNotesRectForSlot(key);
+    if (!current) return;
+    updateCalendarLayout({
+      holidayScaleX: resize
+        ? clamp((calendarLayout.holidayScaleX ?? 1) * (next.w / Math.max(0.01, current.w)), 0.1, 3)
+        : (calendarLayout.holidayScaleX ?? 1),
+      holidayScaleY: resize
+        ? clamp((calendarLayout.holidayScaleY ?? 1) * (next.h / Math.max(0.01, current.h)), 0.1, 3)
+        : (calendarLayout.holidayScaleY ?? 1),
+      holidayOffsetX: clamp((calendarLayout.holidayOffsetX ?? 0) + (next.x - current.x), -0.6, 0.6),
+      holidayOffsetY: clamp((calendarLayout.holidayOffsetY ?? 0) + (next.y - current.y), -0.6, 0.6),
     });
   };
 
@@ -1947,6 +2022,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       title,
       year,
       birthdays,
+      holidays,
       captions,
       slotState,
       focusById,
@@ -1970,6 +2046,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     title,
     year,
     birthdays,
+    holidays,
     captions,
     slotState,
     focusById,
@@ -1987,6 +2064,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setTitle(snapshot.title);
     setYear(snapshot.year);
     setBirthdays(snapshot.birthdays);
+    setHolidays(snapshot.holidays);
     setCaptions(snapshot.captions);
     setSlotState(snapshot.slotState);
     setFocusById(snapshot.focusById);
@@ -2150,7 +2228,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const updateCalendarLayout = (patch: Partial<CalendarLayout>) =>
     setCalendarLayout((current) => ({ ...current, ...patch, offsetLimited: true }));
 
-  const selectElement = (element: 'calendar' | 'badge' | 'notes' | 'photo', key?: string) => {
+  const selectElement = (
+    element: 'calendar' | 'badge' | 'notes' | 'holidays' | 'photo',
+    key?: string,
+  ) => {
     setSelectedElement(element);
     if (key) setSelectedSlot(key);
   };
@@ -2167,6 +2248,20 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
 
   const removeBirthday = (id: string) => {
     setBirthdays((current) => current.filter((item) => item.id !== id));
+  };
+
+  const addHoliday = () => {
+    setHolidays((current) => [...current, { id: uid('holiday'), label: '', month: 0, day: 1 }]);
+  };
+
+  const updateHoliday = (id: string, patch: Partial<HolidayDraft>) => {
+    setHolidays((current) =>
+      current.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+    );
+  };
+
+  const removeHoliday = (id: string) => {
+    setHolidays((current) => current.filter((item) => item.id !== id));
   };
 
   const addCaption = () => {
@@ -2791,6 +2886,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   const calendarRect = calendarRectForSlot(key);
                   const badgeRect = badgeRectForSlot(key);
                   const notesRect = notesRectForSlot(key);
+                  const holidayNotesRect = holidayNotesRectForSlot(key);
                   const photoRect = photoRectForSlot(key);
                   const rulerSize = pageRulerSizeForSlot(key);
                   const mode = slot?.mode ?? 'auto';
@@ -3013,6 +3109,20 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                     onChange={(box) => updateNotesBox(key, box)}
                                     resetLabel={t('create.blockReset')}
                                     onReset={() => updateCalendarLayout(NOTES_RESET)}
+                                    onBoundary={() => showHint(t('create.blockAtEdge'))}
+                                  />
+                                ) : null}
+                                {holidayNotesRect ? (
+                                  <BoxDragOverlay
+                                    rect={holidayNotesRect}
+                                    active={selectedElement === 'holidays' && selectedSlot === key}
+                                    zIndex={21}
+                                    label={t('create.holidaysMove')}
+                                    resizeLabel={t('create.holidaysResize')}
+                                    onSelect={() => selectElement('holidays', key)}
+                                    onChange={(box) => updateHolidayNotesBox(key, box)}
+                                    resetLabel={t('create.blockReset')}
+                                    onReset={() => updateCalendarLayout(HOLIDAYS_RESET)}
                                     onBoundary={() => showHint(t('create.blockAtEdge'))}
                                   />
                                 ) : null}
@@ -3489,7 +3599,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     </div>
                   </div>
                 </div>
-              ) : selectedElement === 'notes' ? (
+              ) : selectedElement === 'notes' || selectedElement === 'holidays' ? (
                 <div className="pcs-card space-y-4 p-3">
                   <h3 className="text-sm font-bold">{t('create.panelNotes')}</h3>
                   <p className="text-xs leading-snug text-[var(--muted)]">
@@ -3611,6 +3721,84 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                   className="pcs-btn pcs-btn--ghost px-2"
                                   aria-label={t('common.delete')}
                                   onClick={() => removeBirthday(item.id)}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                  </details>
+                  <details className="rounded-lg border border-[var(--border)] p-2" open>
+                    <summary className="cursor-pointer text-sm font-bold">
+                      {t('create.holidaysTitle')}
+                    </summary>
+                    <div className="mt-2">
+                      <button type="button" className="pcs-btn text-xs" onClick={addHoliday}>
+                        <Plus size={14} /> {t('create.addHoliday')}
+                      </button>
+                      {holidays.length ? (
+                        <ul className="mt-2 space-y-2">
+                          {holidays.map((item) => (
+                            <li key={item.id} className="space-y-1">
+                              <input
+                                className="pcs-input"
+                                value={item.label}
+                                maxLength={32}
+                                placeholder={t('create.holidayLabel')}
+                                aria-label={t('create.holidayLabel')}
+                                onChange={(event) =>
+                                  updateHoliday(item.id, { label: event.target.value })
+                                }
+                              />
+                              {!item.label.trim() ? (
+                                <p className="text-xs text-[var(--muted)]">
+                                  {t('create.holidayRequired')}
+                                </p>
+                              ) : null}
+                              <div className="flex gap-1">
+                                <select
+                                  className="pcs-input"
+                                  value={item.month}
+                                  aria-label={t('create.month')}
+                                  onChange={(event) => {
+                                    const month = Number(event.target.value);
+                                    updateHoliday(item.id, {
+                                      month,
+                                      day: Math.min(item.day, daysInMonth(year, month)),
+                                    });
+                                  }}
+                                >
+                                  {monthOptions.map((name, month) => (
+                                    <option key={name} value={month}>
+                                      {name}
+                                    </option>
+                                  ))}
+                                </select>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={daysInMonth(year, item.month)}
+                                  className="pcs-input w-16"
+                                  value={item.day}
+                                  aria-label={t('create.day')}
+                                  onChange={(event) => {
+                                    const limit = daysInMonth(year, item.month);
+                                    updateHoliday(item.id, {
+                                      day: Math.min(
+                                        limit,
+                                        Math.max(1, Number(event.target.value) || 1),
+                                      ),
+                                    });
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  className="pcs-btn pcs-btn--ghost px-2"
+                                  aria-label={t('common.delete')}
+                                  onClick={() => removeHoliday(item.id)}
                                 >
                                   <Trash2 size={14} />
                                 </button>

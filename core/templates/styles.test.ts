@@ -204,6 +204,14 @@ describe('styled calendar templates', () => {
           repeatYearly: true,
           display: 'label',
         },
+        {
+          id: 'e2',
+          kind: 'holiday',
+          label: 'Новый год',
+          date: { month: 0, day: 1 },
+          repeatYearly: true,
+          display: 'label',
+        },
       ],
       captions: [{ text: 'Поездка', month: 0 }],
     });
@@ -215,10 +223,19 @@ describe('styled calendar templates', () => {
     );
     expect(notes.some((text) => text.includes('Мама'))).toBe(true);
     expect(notes).toContain('Поездка');
+    const holidayNotes = month.objects.flatMap((object) =>
+      object.kind === 'text' && object.name === 'month-holiday-note' ? [object.text] : [],
+    );
+    expect(holidayNotes.some((text) => text.includes('Новый год'))).toBe(true);
+    const calendarLabels = month.objects.flatMap((object) =>
+      object.kind === 'calendar' ? (object.events ?? []).map((event) => event.label) : [],
+    );
+    expect(calendarLabels).toContain('Новый год');
     expect(
-      month.objects.filter((object) => object.kind === 'decor' && object.name === 'family-decor')
-        .length,
-    ).toBeGreaterThan(0);
+      month.objects.some(
+        (object) => object.kind === 'decor' && object.name === 'month-holiday-note',
+      ),
+    ).toBe(true);
     const badge = month.objects.find((object) => object.name === 'month-badge-text');
     expect(badge && 'text' in badge ? badge.text : '').toContain('2027');
   });

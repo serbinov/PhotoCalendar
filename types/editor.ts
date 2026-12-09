@@ -115,6 +115,8 @@ export interface CalendarNode extends ObjectBase {
   columnGapMm: number;
   /** Day numbers to outline (birthdays and holidays). */
   highlightDays?: number[];
+  /** Optional small labels inside calendar cells. */
+  events?: Array<{ day: number; label: string; color?: string }>;
   /** Outline color for special days. */
   highlightColor?: string;
 }

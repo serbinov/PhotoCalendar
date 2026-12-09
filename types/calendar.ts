@@ -128,6 +128,14 @@ export interface CalendarLayout {
   notesScaleX?: number;
   /** Notes/birthdays block height multiplier. */
   notesScaleY?: number;
+  /** Holidays block horizontal shift as a fraction of page width. */
+  holidayOffsetX?: number;
+  /** Holidays block vertical shift as a fraction of page height. */
+  holidayOffsetY?: number;
+  /** Holidays block width multiplier. */
+  holidayScaleX?: number;
+  /** Holidays block height multiplier. */
+  holidayScaleY?: number;
   /** Photo block horizontal shift as a fraction of page width. */
   photoOffsetX?: number;
   /** Photo block vertical shift as a fraction of page height. */

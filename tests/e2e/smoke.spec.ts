@@ -371,6 +371,24 @@ test('project bundle with photos exports and imports back', async ({ page }) => 
   await expect(page.getByText('Фото: 1', { exact: true })).toBeVisible({ timeout: 30_000 });
 });
 
+test('family style supports holidays on the right note card', async ({ page }) => {
+  await openPhotosStep(page);
+  await page.getByRole('button').filter({ hasText: 'Семейный' }).first().click();
+  await page.waitForTimeout(800);
+  await page.getByRole('button', { name: 'Дни рождения и надписи' }).first().click();
+  await page.getByRole('button', { name: 'Добавить праздник' }).click();
+  await page.getByRole('textbox', { name: 'Название праздника' }).fill('Новый год');
+  await page.waitForTimeout(800);
+  await expect(
+    page.getByRole('button', { name: 'Перетащить праздники', exact: true }).first(),
+  ).toBeVisible();
+  await page.locator('[data-slot-row="month-0"]').first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(800);
+  await expect(
+    page.getByRole('button', { name: 'Перетащить праздники', exact: true }).first(),
+  ).toBeVisible();
+});
+
 test('mobile settings open in a drawer', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openPhotosStep(page);
