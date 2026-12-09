@@ -13,6 +13,7 @@ const WEEK_STARTS_ON = 1;
 const PHOTO_LAYOUT: Record<StyleId, { height: number; inset: number; radius: string }> = {
   classic: { height: 57, inset: 10, radius: '8px' },
   warm: { height: 58, inset: 0, radius: '0px' },
+  family: { height: 57, inset: 0, radius: '0px' },
   botanical: { height: 53, inset: 8, radius: '16px 16px 6px 6px' },
   bold: { height: 61, inset: 0, radius: '0px' },
   mono: { height: 30, inset: 0, radius: '0px' },

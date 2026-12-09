@@ -22,13 +22,16 @@ import { clamp, uid } from '@/lib/utils';
 
 export const STYLE_FONT = "Nunito, 'Segoe UI', Arial, 'PCS Emoji', sans-serif";
 
+export const FAMILY_SERIF = "'PCS Playfair', 'Times New Roman', serif";
+export const FAMILY_HAND = "'PCS Caveat', 'Comic Sans MS', cursive";
+
 /** Unicode glyph stack with a bundled monochrome emoji font (Noto Emoji, OFL), so glyphs never depend on the OS. */
 export const EMOJI_FONT = "'PCS Emoji', 'Noto Sans Symbols 2', 'Segoe UI Symbol', sans-serif";
 
-export type StyleId = 'classic' | 'warm' | 'botanical' | 'bold' | 'mono' | 'pastel';
+export type StyleId = 'classic' | 'warm' | 'family' | 'botanical' | 'bold' | 'mono' | 'pastel';
 
-export type CoverVariant = 'full' | 'split' | 'framed';
-export type MonthVariant = 'photo-top' | 'photo-side' | 'framed' | 'calendar-top';
+export type CoverVariant = 'full' | 'split' | 'framed' | 'family';
+export type MonthVariant = 'photo-top' | 'photo-side' | 'framed' | 'calendar-top' | 'family';
 export type DecorKind = 'line' | 'sun' | 'leaves' | 'brush' | 'bar' | 'confetti' | 'none';
 
 export interface StylePalette {
@@ -112,6 +115,27 @@ export const CALENDAR_STYLES: StyleDef[] = [
     cover: 'split',
     month: 'photo-top',
     decor: 'sun',
+  },
+  {
+    id: 'family',
+    nameKey: 'styleName.family',
+    blurbKey: 'styleBlurb.family',
+    emoji: '🧡',
+    photo: '/photos/family.webp',
+    palette: {
+      bg: '#fdf7ef',
+      surface: '#f6e7d7',
+      ink: '#4a3428',
+      muted: '#a08a78',
+      accent: '#8f5a45',
+      accentSoft: '#f0dccd',
+      accent2: '#c45a42',
+      line: '#e7d2bf',
+      onAccent: '#fff8f2',
+    },
+    cover: 'family',
+    month: 'family',
+    decor: 'leaves',
   },
   {
     id: 'botanical',
@@ -247,6 +271,36 @@ const STYLE_LAYOUT_PRESETS: Record<StyleId, Partial<CalendarLayout>> = {
     columnGapMm: 1,
     showGridLines: false,
     numberAlign: 'left',
+  },
+  family: {
+    scaleX: 1,
+    scaleY: 1,
+    offsetX: 0,
+    offsetY: 0,
+    fontFamily: "'PCS Lora', Georgia, serif",
+    fontScale: 0.98,
+    fontBold: false,
+    fontItalic: false,
+    badgeStyle: 'underline',
+    badgeScaleX: 1,
+    badgeScaleY: 1,
+    badgeOffsetX: 0,
+    badgeOffsetY: 0,
+    badgeFontFamily: "'PCS Playfair', 'Times New Roman', serif",
+    badgeFontScale: 1.06,
+    badgeBold: true,
+    badgeItalic: false,
+    badgeTextColor: '#8f5a45',
+    notesFontFamily: "'PCS Caveat', 'Comic Sans MS', cursive",
+    notesFontScale: 2.5,
+    notesColor: '#6a4a3a',
+    notesBold: false,
+    notesItalic: false,
+    outlineEvents: true,
+    rowGapMm: 0.8,
+    columnGapMm: 0.8,
+    showGridLines: true,
+    numberAlign: 'center',
   },
   botanical: {
     scaleX: 0.98,
@@ -711,6 +765,104 @@ function cornerDecor(
   }
 }
 
+interface FamilyCopy {
+  subtitle: string;
+  notes: string;
+}
+
+function familyCopy(locale: Locale): FamilyCopy {
+  return locale === 'ru'
+    ? { subtitle: 'СЕМЕЙНЫЙ КАЛЕНДАРЬ', notes: 'Дни рождения и праздники' }
+    : { subtitle: 'FAMILY CALENDAR', notes: 'Birthdays & holidays' };
+}
+
+function familySprig(
+  objects: ObjNode[],
+  style: StyleDef,
+  frame: { x: number; y: number; w: number; h: number },
+): void {
+  objects.push(
+    createTextNode({
+      name: 'family-decor',
+      text: '🌿',
+      fontFamily: EMOJI_FONT,
+      fontSizePt: Math.max(5, Math.min(frame.w, frame.h) * 1.4),
+      color: style.palette.accent2,
+      align: 'center',
+      verticalAlign: 'middle',
+      opacity: 0.8,
+      transform: box(frame.x, frame.y, frame.w, frame.h),
+    }),
+  );
+}
+
+function familyNoteCard(
+  objects: ObjNode[],
+  style: StyleDef,
+  frame: { x: number; y: number; w: number; h: number },
+  label: string,
+  lines: number,
+  interactive: boolean,
+): LayoutRect {
+  const name = interactive ? 'month-note' : 'family-decor';
+  const { palette } = style;
+  objects.push(
+    createDecorNode({
+      name,
+      shape: 'rect',
+      fill: palette.surface,
+      stroke: palette.line,
+      strokeWidthMm: 0.35,
+      radiusMm: 2,
+      transform: box(frame.x, frame.y, frame.w, frame.h),
+    }),
+  );
+  const labelH = Math.max(6, Math.min(frame.h * 0.34, 11));
+  objects.push(
+    createTextNode({
+      name,
+      text: label,
+      fontFamily: FAMILY_SERIF,
+      fontSizePt: Math.max(5, Math.min(12, frame.w * 0.16)),
+      color: palette.accent,
+      bold: false,
+      align: 'center',
+      verticalAlign: 'middle',
+      lineHeight: 1.05,
+      transform: box(frame.x + 2, frame.y + 1.5, frame.w - 4, labelH),
+    }),
+  );
+  const contentY = frame.y + labelH + 3;
+  const available = Math.max(4, frame.h - labelH - 5);
+  const step = available / Math.max(1, lines);
+  for (let index = 0; index < lines; index += 1) {
+    const y = contentY + index * step;
+    if (y > frame.y + frame.h - 2) break;
+    objects.push(
+      createDecorNode({
+        name,
+        shape: 'line',
+        fill: palette.line,
+        stroke: palette.line,
+        strokeWidthMm: 0.3,
+        transform: box(frame.x + 2.5, y, frame.w - 5, 0.3),
+      }),
+    );
+  }
+  familySprig(objects, style, {
+    x: frame.x + frame.w - 7,
+    y: frame.y + frame.h - 7,
+    w: 5,
+    h: 5,
+  });
+  return {
+    x: frame.x + 2.5,
+    y: contentY,
+    w: frame.w - 5,
+    h: Math.max(6, available),
+  };
+}
+
 export function buildStyledCoverPage(ctx: StyledContext, style: StyleDef): Page {
   const size = ctx.profile.pageTrimMm;
   const pad = ctx.profile.safeMm;
@@ -718,6 +870,69 @@ export function buildStyledCoverPage(ctx: StyledContext, style: StyleDef): Page 
   const photo = ctx.slotPhotos ? ctx.slotPhotos.cover : coverPhoto(ctx);
   const title = ctx.title?.trim() || ctx.author?.trim() || '';
   const { palette } = style;
+
+  if (style.cover === 'family') {
+    const copy = familyCopy(ctx.locale);
+    const photoH = size.h * 0.66;
+    addPhoto(result.objects, photo, { x: 0, y: 0, w: size.w, h: photoH }, style, {
+      placeholderEmoji: style.emoji,
+    });
+    result.objects.push(
+      createTextNode({
+        name: 'cover-subtitle',
+        z: 1,
+        text: copy.subtitle,
+        fontFamily: STYLE_FONT,
+        fontSizePt: Math.max(7, size.h * 0.028),
+        color: palette.accent,
+        bold: true,
+        align: 'center',
+        verticalAlign: 'middle',
+        letterSpacing: 2.2,
+        transform: box(pad, photoH + size.h * 0.035, size.w - pad * 2, size.h * 0.032),
+      }),
+      createTextNode({
+        name: 'cover-year',
+        z: 1,
+        text: String(ctx.year),
+        fontFamily: FAMILY_SERIF,
+        fontSizePt: size.h * 0.16,
+        color: palette.accent,
+        bold: false,
+        align: 'center',
+        verticalAlign: 'middle',
+        transform: box(pad, photoH + size.h * 0.07, size.w - pad * 2, size.h * 0.15),
+      }),
+    );
+    if (title) {
+      result.objects.push(
+        createTextNode({
+          name: 'cover-caption',
+          z: 1,
+          text: title,
+          fontFamily: FAMILY_SERIF,
+          fontSizePt: Math.max(10, size.h * 0.036),
+          color: palette.ink,
+          align: 'center',
+          verticalAlign: 'middle',
+          transform: box(pad * 2, photoH + size.h * 0.225, size.w - pad * 4, size.h * 0.045),
+        }),
+      );
+    }
+    familySprig(result.objects, style, {
+      x: pad,
+      y: photoH + size.h * 0.085,
+      w: size.w * 0.12,
+      h: size.h * 0.07,
+    });
+    familySprig(result.objects, style, {
+      x: size.w - pad - size.w * 0.12,
+      y: photoH + size.h * 0.085,
+      w: size.w * 0.12,
+      h: size.h * 0.07,
+    });
+    return result;
+  }
 
   if (style.cover === 'full') {
     addPhoto(result.objects, photo, { x: 0, y: 0, w: size.w, h: size.h }, style, {
@@ -1049,7 +1264,8 @@ function isMonthBlock(object: ObjNode): boolean {
     object.name === 'month-badge-fill' ||
     object.name === 'month-badge-text' ||
     object.name === 'month-note' ||
-    object.name === 'month-layout'
+    object.name === 'month-layout' ||
+    object.name === 'family-decor'
   );
 }
 
@@ -1125,6 +1341,148 @@ export function buildStyledMonthPage(
   const notes = monthNotes(ctx, month);
   const notesH = notesBlockHeight(notes, size);
   const pageBounds = { x: 0, y: 0, w: size.w, h: size.h };
+
+  if (style.month === 'family') {
+    const copy = familyCopy(ctx.locale);
+    const photoH = size.h * (landscape ? 0.5 : 0.42);
+    const photoNode = addPhoto(result.objects, photo, { x: 0, y: 0, w: size.w, h: photoH }, style, {
+      placeholderEmoji: emoji,
+    });
+    const titleTop = photoH + size.h * 0.02;
+    const titleH = size.h * (landscape ? 0.085 : 0.06);
+    const titleW = size.w * (landscape ? 0.52 : 0.72);
+    const badgeFrame = keepInside(
+      placeBadge(
+        { x: (size.w - titleW) / 2, y: titleTop, w: titleW, h: titleH },
+        size,
+        ctx.calendarLayout,
+      ),
+      pageBounds,
+      size,
+    );
+    monthBadge(
+      result,
+      style,
+      `${name} ${ctx.year}`,
+      badgeFrame,
+      size.h * (landscape ? 0.095 : 0.065),
+      ctx.calendarLayout,
+    );
+    const subtitleY = titleTop + titleH + size.h * 0.004;
+    const subtitleH = Math.max(4, size.h * 0.028);
+    result.objects.push(
+      createTextNode({
+        name: 'family-decor',
+        text: copy.subtitle,
+        fontFamily: STYLE_FONT,
+        fontSizePt: Math.max(6.5, size.h * (landscape ? 0.036 : 0.027)),
+        color: palette.accent,
+        bold: true,
+        align: 'center',
+        verticalAlign: 'middle',
+        letterSpacing: 1.8,
+        transform: box(pad, subtitleY, size.w - pad * 2, subtitleH),
+      }),
+    );
+    familySprig(result.objects, style, {
+      x: pad,
+      y: titleTop + titleH * 0.1,
+      w: size.w * 0.07,
+      h: titleH * 0.8,
+    });
+    familySprig(result.objects, style, {
+      x: size.w - pad - size.w * 0.07,
+      y: titleTop + titleH * 0.1,
+      w: size.w * 0.07,
+      h: titleH * 0.8,
+    });
+    const headerBottom = subtitleY + subtitleH + size.h * 0.018;
+
+    if (landscape) {
+      const cardW = Math.min(size.w * 0.24, 52);
+      const gap = size.w * 0.02;
+      const cardTop = headerBottom;
+      const cardH = Math.max(16, size.h - pad - cardTop);
+      const calFrame = {
+        x: pad + cardW + gap,
+        y: cardTop,
+        w: size.w - pad * 2 - cardW * 2 - gap * 2,
+        h: cardH,
+      };
+      const calendar = placeCalendar(calFrame, pageBounds, ctx.calendarLayout, pageBounds);
+      result.objects.push(monthCalendar(ctx, style, month, calendar));
+      const left = familyNoteCard(
+        result.objects,
+        style,
+        { x: pad, y: cardTop, w: cardW, h: cardH },
+        copy.notes,
+        4,
+        true,
+      );
+      familyNoteCard(
+        result.objects,
+        style,
+        { x: size.w - pad - cardW, y: cardTop, w: cardW, h: cardH },
+        copy.notes,
+        5,
+        false,
+      );
+      if (notes.length) {
+        const rowUnit = left.h / 4;
+        addMonthNotes(
+          result.objects,
+          style,
+          notes,
+          { ...left, h: Math.min(left.h, notes.length * rowUnit) },
+          layout,
+        );
+      }
+    } else {
+      const cardH = size.h * (size.w < 150 ? 0.16 : 0.13);
+      const cardTop = size.h - pad - cardH;
+      const calFrame = {
+        x: pad,
+        y: headerBottom,
+        w: size.w - pad * 2,
+        h: Math.max(20, cardTop - headerBottom - size.h * 0.02),
+      };
+      const calendar = placeCalendar(calFrame, pageBounds, ctx.calendarLayout, pageBounds);
+      result.objects.push(monthCalendar(ctx, style, month, calendar));
+      const gap = size.w * 0.03;
+      const cardW = (size.w - pad * 2 - gap) / 2;
+      const left = familyNoteCard(
+        result.objects,
+        style,
+        { x: pad, y: cardTop, w: cardW, h: cardH },
+        copy.notes,
+        3,
+        true,
+      );
+      familyNoteCard(
+        result.objects,
+        style,
+        { x: pad + cardW + gap, y: cardTop, w: cardW, h: cardH },
+        copy.notes,
+        3,
+        false,
+      );
+      if (notes.length) {
+        const rowUnit = left.h / 3;
+        addMonthNotes(
+          result.objects,
+          style,
+          notes,
+          { ...left, h: Math.min(left.h, notes.length * rowUnit) },
+          layout,
+        );
+      }
+    }
+    if (photoNode) photoNode.visible = !layout.fullPage;
+    if (layout.fullPage) {
+      result.objects = result.objects.filter((object) => !isMonthBlock(object));
+    }
+    return result;
+  }
 
   if (style.month === 'photo-side' && landscape) {
     const basePhoto = { x: 0, y: 0, w: size.w * 0.45, h: size.h };

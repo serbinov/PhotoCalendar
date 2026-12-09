@@ -178,6 +178,51 @@ describe('styled calendar templates', () => {
     }
   });
 
+  it('builds the family style with note cards and editable blocks', () => {
+    const coverPages = build(flip, 'family');
+    const cover = coverPages.find((page) => page.role === 'cover')!;
+    const coverTexts = cover.objects.flatMap((object) =>
+      object.kind === 'text' ? [object.text] : [],
+    );
+    expect(coverTexts).toContain('СЕМЕЙНЫЙ КАЛЕНДАРЬ');
+    expect(coverTexts).toContain('2027');
+
+    const pages = buildStyledPages({
+      profile: flip,
+      styleId: 'family',
+      year: 2027,
+      firstMonth: 0,
+      weekStartsOn: 1,
+      locale: 'ru',
+      photos: [photo('p0')],
+      events: [
+        {
+          id: 'e1',
+          kind: 'birthday',
+          person: 'Мама',
+          date: { month: 0, day: 8 },
+          repeatYearly: true,
+          display: 'label',
+        },
+      ],
+      captions: [{ text: 'Поездка', month: 0 }],
+    });
+    const month = pages.find((page) => page.role === 'month' && page.month === 0)!;
+    expect(month.objects.some((object) => object.kind === 'calendar')).toBe(true);
+    expect(month.objects.some((object) => object.kind === 'photo')).toBe(true);
+    const notes = month.objects.flatMap((object) =>
+      object.kind === 'text' && object.name === 'month-note' ? [object.text] : [],
+    );
+    expect(notes.some((text) => text.includes('Мама'))).toBe(true);
+    expect(notes).toContain('Поездка');
+    expect(
+      month.objects.filter((object) => object.kind === 'decor' && object.name === 'family-decor')
+        .length,
+    ).toBeGreaterThan(0);
+    const badge = month.objects.find((object) => object.name === 'month-badge-text');
+    expect(badge && 'text' in badge ? badge.text : '').toContain('2027');
+  });
+
   it('builds a single poster page with twelve photo cells', () => {
     for (const style of CALENDAR_STYLES) {
       const pages = build(poster, style.id, [photo('a'), photo('b')]);

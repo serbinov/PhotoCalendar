@@ -70,7 +70,7 @@
     "step3Title": "Review and PDF",
     "step3Text": "Flip through the pages, check the layout and download the print-ready PDF.",
     "themesTitle": "Themes for every taste",
-    "themesSubtitle": "Classic, warm home, botanical, vivid, monochrome and pastel.",
+    "themesSubtitle": "Classic, warm home, family, botanical, vivid, monochrome and pastel.",
     "statLocal": "100% local",
     "privacyNote": "No server uploads",
     "themeClassic": "Classic",
@@ -704,17 +704,19 @@
   "styleName": {
     "classic": "Classic",
     "warm": "Warm home",
+    "family": "Family",
     "botanical": "Botanical",
     "bold": "Vivid",
     "mono": "Monochrome",
     "pastel": "Pastel"
   },
   "styleBlurb": {
-    "classic": "Light background, fine rules and strict typography.",
+    "classic": "Light background, thin lines and strict typography.",
     "warm": "Terracotta, soft sun and cozy captions.",
+    "family": "Warm family palette, note cards and botanical accents.",
     "botanical": "Sage green, leaves and a calm rhythm.",
-    "bold": "Orange strokes, big accents and celebration.",
-    "mono": "Black-and-white graphics with lots of air.",
+    "bold": "Orange brush strokes, bold accents and celebration.",
+    "mono": "Black-and-white graphics and maximum air.",
     "pastel": "Lavender, pink confetti and soft shapes."
   }
 }
