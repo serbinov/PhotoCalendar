@@ -240,6 +240,47 @@ describe('styled calendar templates', () => {
     expect(badge && 'text' in badge ? badge.text : '').toContain('2027');
   });
 
+  it('moves and scales the family subtitle and sprigs independently', () => {
+    const base = buildStyledPages({
+      profile: flip,
+      styleId: 'family',
+      year: 2027,
+      firstMonth: 0,
+      weekStartsOn: 1,
+      locale: 'ru',
+      photos: [photo('p0')],
+      calendarLayout: styleCalendarLayout('family'),
+    });
+    const moved = buildStyledPages({
+      profile: flip,
+      styleId: 'family',
+      year: 2027,
+      firstMonth: 0,
+      weekStartsOn: 1,
+      locale: 'ru',
+      photos: [photo('p0')],
+      calendarLayout: {
+        ...styleCalendarLayout('family'),
+        familyBlocks: {
+          'family-subtitle': { offsetX: 0.1, scaleY: 1.5 },
+          'family-sprig-left': { offsetX: -0.05, color: '#123456' },
+        },
+      },
+    });
+    const node = (pages: typeof base, name: string) => {
+      const page = pages.find((item) => item.role === 'month' && item.month === 0)!;
+      const found = page.objects.find((object) => object.kind === 'text' && object.name === name);
+      return found && found.kind === 'text' ? found : null;
+    };
+    const baseSubtitle = node(base, 'family-subtitle');
+    const movedSubtitle = node(moved, 'family-subtitle');
+    expect(baseSubtitle && movedSubtitle).toBeTruthy();
+    if (!baseSubtitle || !movedSubtitle) return;
+    expect(movedSubtitle.transform.x).toBeGreaterThan(baseSubtitle.transform.x);
+    expect(movedSubtitle.fontSizePt).toBeGreaterThan(baseSubtitle.fontSizePt);
+    expect(node(moved, 'family-sprig-left')?.color).toBe('#123456');
+  });
+
   it('builds a single poster page with twelve photo cells', () => {
     for (const style of CALENDAR_STYLES) {
       const pages = build(poster, style.id, [photo('a'), photo('b')]);

@@ -389,6 +389,24 @@ test('family style supports holidays on the right note card', async ({ page }) =
   ).toBeVisible();
 });
 
+test('family subtitle and sprigs are separate objects', async ({ page }) => {
+  await openPhotosStep(page);
+  await page.getByRole('button').filter({ hasText: 'Семейный' }).first().click();
+  await page.waitForTimeout(800);
+  await page.locator('[data-slot-row="month-0"]').first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  await page
+    .getByRole('button', { name: /Перетащить объект: Листья слева/ })
+    .first()
+    .click();
+  await expect(page.getByRole('heading', { name: 'Листья слева' })).toBeVisible();
+  await page
+    .getByRole('button', { name: /Перетащить объект: Подзаголовок/ })
+    .first()
+    .click();
+  await expect(page.getByRole('heading', { name: 'Подзаголовок' })).toBeVisible();
+});
+
 test('mobile settings open in a drawer', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openPhotosStep(page);

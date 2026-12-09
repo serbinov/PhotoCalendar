@@ -44,7 +44,7 @@ import type {
   PosterOffsets,
   ProjectDoc,
 } from '@/types';
-import type { CalendarLayout } from '@/types/calendar';
+import type { CalendarLayout, FamilyBlockLayout } from '@/types/calendar';
 import type { PrintFamily, PrintProfile } from '@/types/print';
 import { useT } from '@/components/ui/I18nProvider';
 import {
@@ -138,6 +138,14 @@ const HOLIDAYS_RESET: Partial<CalendarLayout> = {
   holidayScaleY: 1,
   holidayOffsetX: 0,
   holidayOffsetY: 0,
+};
+
+const FAMILY_BLOCK_NAMES = ['family-subtitle', 'family-sprig-left', 'family-sprig-right'] as const;
+
+const FAMILY_BLOCK_LABEL_KEYS: Record<string, string> = {
+  'family-subtitle': 'create.familySubtitle',
+  'family-sprig-left': 'create.familySprigLeft',
+  'family-sprig-right': 'create.familySprigRight',
 };
 
 interface EditorSnapshot {
@@ -1342,8 +1350,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const [cropKey, setCropKey] = useState<string | null>(null);
   const [posterFocusKey, setPosterFocusKey] = useState('month-0');
   const [selectedElement, setSelectedElement] = useState<
-    'calendar' | 'badge' | 'notes' | 'holidays' | 'photo' | 'text' | null
+    'calendar' | 'badge' | 'notes' | 'holidays' | 'familyText' | 'photo' | 'text' | null
   >(null);
+  const [selectedFamilyId, setSelectedFamilyId] = useState<string | null>(null);
   const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
   const [demoLoaded, setDemoLoaded] = useState(true);
@@ -1706,6 +1715,57 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       holidayOffsetY: clamp((calendarLayout.holidayOffsetY ?? 0) + (next.y - current.y), -0.6, 0.6),
     });
   };
+
+  const familyTextNodeForSlot = (key: string, name: string) => {
+    const page = pageForSlot(key);
+    const node = page?.objects.find(
+      (object) => object.kind === 'text' && object.name === name && object.visible,
+    );
+    return node && node.kind === 'text' ? node : null;
+  };
+
+  const familyTextRectForSlot = (key: string, name: string) => {
+    const node = familyTextNodeForSlot(key, name);
+    if (!node || !profile) return null;
+    const size = profile.pageTrimMm;
+    return {
+      x: clamp(node.transform.x / size.w, 0, 1),
+      y: clamp(node.transform.y / size.h, 0, 1),
+      w: clamp(node.transform.w / size.w, 0, 1),
+      h: clamp(node.transform.h / size.h, 0, 1),
+    };
+  };
+
+  const updateFamilyBlock = (name: string, patch: Partial<FamilyBlockLayout>) => {
+    const current = calendarLayout.familyBlocks ?? {};
+    updateCalendarLayout({
+      familyBlocks: {
+        ...current,
+        [name]: { ...(current[name] ?? {}), ...patch },
+      },
+    });
+  };
+
+  const updateFamilyBlockBox = (key: string, name: string, next: SlotRect) => {
+    const current = familyTextRectForSlot(key, name);
+    if (!current) return;
+    const config = calendarLayout.familyBlocks?.[name] ?? {};
+    updateFamilyBlock(name, {
+      offsetX: clamp((config.offsetX ?? 0) + (next.x - current.x), -0.6, 0.6),
+      offsetY: clamp((config.offsetY ?? 0) + (next.y - current.y), -0.6, 0.6),
+      scaleX: clamp((config.scaleX ?? 1) * (next.w / Math.max(0.01, current.w)), 0.1, 3),
+      scaleY: clamp((config.scaleY ?? 1) * (next.h / Math.max(0.01, current.h)), 0.1, 3),
+    });
+  };
+
+  const resetFamilyBlock = (name: string) => {
+    updateFamilyBlock(name, { offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1 });
+  };
+
+  const selectedFamilyNode =
+    selectedFamilyId && selectedSlot ? familyTextNodeForSlot(selectedSlot, selectedFamilyId) : null;
+  const selectedFamilyConfig: FamilyBlockLayout =
+    (selectedFamilyId ? calendarLayout.familyBlocks?.[selectedFamilyId] : undefined) ?? {};
 
   const photoRectForSlot = (key: string) => {
     const page = pageForSlot(key);
@@ -2229,11 +2289,17 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setCalendarLayout((current) => ({ ...current, ...patch, offsetLimited: true }));
 
   const selectElement = (
-    element: 'calendar' | 'badge' | 'notes' | 'holidays' | 'photo',
+    element: 'calendar' | 'badge' | 'notes' | 'holidays' | 'familyText' | 'photo',
     key?: string,
   ) => {
     setSelectedElement(element);
     if (key) setSelectedSlot(key);
+  };
+
+  const selectFamilyBlock = (name: string, key: string) => {
+    setSelectedElement('familyText');
+    setSelectedFamilyId(name);
+    setSelectedSlot(key);
   };
 
   const addBirthday = () => {
@@ -2887,6 +2953,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   const badgeRect = badgeRectForSlot(key);
                   const notesRect = notesRectForSlot(key);
                   const holidayNotesRect = holidayNotesRectForSlot(key);
+                  const familyRects = FAMILY_BLOCK_NAMES.flatMap((name) => {
+                    const rect = familyTextRectForSlot(key, name);
+                    return rect ? [{ name, rect }] : [];
+                  });
                   const photoRect = photoRectForSlot(key);
                   const rulerSize = pageRulerSizeForSlot(key);
                   const mode = slot?.mode ?? 'auto';
@@ -3126,6 +3196,25 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                     onBoundary={() => showHint(t('create.blockAtEdge'))}
                                   />
                                 ) : null}
+                                {familyRects.map(({ name, rect }) => (
+                                  <BoxDragOverlay
+                                    key={name}
+                                    rect={rect}
+                                    active={
+                                      selectedElement === 'familyText' &&
+                                      selectedFamilyId === name &&
+                                      selectedSlot === key
+                                    }
+                                    zIndex={22}
+                                    label={`${t('create.familyTextMove')}: ${t(
+                                      FAMILY_BLOCK_LABEL_KEYS[name] ?? 'create.familyTextMove',
+                                    )}`}
+                                    resizeLabel={t('create.familyTextResize')}
+                                    onSelect={() => selectFamilyBlock(name, key)}
+                                    onChange={(box) => updateFamilyBlockBox(key, name, box)}
+                                    onBoundary={() => showHint(t('create.blockAtEdge'))}
+                                  />
+                                ))}
                                 {photoRect ? (
                                   <BoxDragOverlay
                                     rect={photoRect}
@@ -3598,6 +3687,118 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                       />
                     </div>
                   </div>
+                </div>
+              ) : selectedElement === 'familyText' && selectedFamilyId && selectedFamilyNode ? (
+                <div className="pcs-card space-y-3 p-3">
+                  <h3 className="text-sm font-bold">
+                    {t(FAMILY_BLOCK_LABEL_KEYS[selectedFamilyId] ?? 'create.familyTextMove')}
+                  </h3>
+                  <p className="text-xs leading-snug text-[var(--muted)]">
+                    {t('create.blockGlobalHint')}
+                  </p>
+                  {selectedFamilyId === 'family-subtitle' ? (
+                    <>
+                      <div>
+                        <span className="pcs-label">{t('create.familyTextLabel')}</span>
+                        <input
+                          className="pcs-input mt-1"
+                          value={selectedFamilyConfig.text ?? selectedFamilyNode.text}
+                          maxLength={48}
+                          onChange={(event) =>
+                            updateFamilyBlock(selectedFamilyId, { text: event.target.value })
+                          }
+                        />
+                      </div>
+                      <SelectField
+                        label={t('create.calendarFont')}
+                        value={selectedFamilyConfig.fontFamily ?? selectedFamilyNode.fontFamily}
+                        onChange={(value) =>
+                          updateFamilyBlock(selectedFamilyId, { fontFamily: value })
+                        }
+                      >
+                        {CALENDAR_FONTS.map((font) => (
+                          <option key={font.value} value={font.value}>
+                            {font.label}
+                          </option>
+                        ))}
+                      </SelectField>
+                      <RangeField
+                        label={t('create.calendarFontSize')}
+                        value={Math.round(
+                          selectedFamilyConfig.fontSizePt ?? selectedFamilyNode.fontSizePt,
+                        )}
+                        min={5}
+                        max={24}
+                        step={1}
+                        suffix="pt"
+                        onChange={(value) =>
+                          updateFamilyBlock(selectedFamilyId, { fontSizePt: value })
+                        }
+                      />
+                      <ColorField
+                        label={t('create.calendarTextColor')}
+                        value={selectedFamilyConfig.color ?? selectedFamilyNode.color}
+                        onChange={(value) => updateFamilyBlock(selectedFamilyId, { color: value })}
+                      />
+                      <div className="flex flex-wrap items-center gap-3">
+                        <CheckField
+                          label={t('create.calendarBold')}
+                          checked={selectedFamilyConfig.bold ?? Boolean(selectedFamilyNode.bold)}
+                          onChange={(checked) =>
+                            updateFamilyBlock(selectedFamilyId, { bold: checked })
+                          }
+                        />
+                        <CheckField
+                          label={t('create.calendarItalic')}
+                          checked={
+                            selectedFamilyConfig.italic ?? Boolean(selectedFamilyNode.italic)
+                          }
+                          onChange={(checked) =>
+                            updateFamilyBlock(selectedFamilyId, { italic: checked })
+                          }
+                        />
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <span className="pcs-label">{t('create.familySymbolLabel')}</span>
+                        <input
+                          className="pcs-input mt-1"
+                          value={selectedFamilyConfig.text ?? selectedFamilyNode.text}
+                          maxLength={4}
+                          onChange={(event) =>
+                            updateFamilyBlock(selectedFamilyId, { text: event.target.value })
+                          }
+                        />
+                      </div>
+                      <RangeField
+                        label={t('create.calendarFontSize')}
+                        value={Math.round(
+                          selectedFamilyConfig.fontSizePt ?? selectedFamilyNode.fontSizePt,
+                        )}
+                        min={4}
+                        max={32}
+                        step={1}
+                        suffix="pt"
+                        onChange={(value) =>
+                          updateFamilyBlock(selectedFamilyId, { fontSizePt: value })
+                        }
+                      />
+                      <ColorField
+                        label={t('create.calendarTextColor')}
+                        value={selectedFamilyConfig.color ?? selectedFamilyNode.color}
+                        onChange={(value) => updateFamilyBlock(selectedFamilyId, { color: value })}
+                      />
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    className="pcs-btn text-xs"
+                    onClick={() => resetFamilyBlock(selectedFamilyId)}
+                  >
+                    {t('create.blockReset')}
+                  </button>
                 </div>
               ) : selectedElement === 'notes' || selectedElement === 'holidays' ? (
                 <div className="pcs-card space-y-4 p-3">

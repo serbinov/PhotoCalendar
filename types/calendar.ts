@@ -136,6 +136,8 @@ export interface CalendarLayout {
   holidayScaleX?: number;
   /** Holidays block height multiplier. */
   holidayScaleY?: number;
+  /** Free style blocks: subtitle and botanical sprigs on family month pages. */
+  familyBlocks?: Record<string, FamilyBlockLayout>;
   /** Photo block horizontal shift as a fraction of page width. */
   photoOffsetX?: number;
   /** Photo block vertical shift as a fraction of page height. */
@@ -163,6 +165,19 @@ export interface CalendarLayout {
   blockOutlineWidthMm?: number;
   /** Free placement for the wizard: offsets win over the outline bounds, with a safety overlap. */
   offsetLimited?: boolean;
+}
+
+export interface FamilyBlockLayout {
+  offsetX?: number;
+  offsetY?: number;
+  scaleX?: number;
+  scaleY?: number;
+  text?: string;
+  fontFamily?: string;
+  color?: string;
+  fontSizePt?: number;
+  bold?: boolean;
+  italic?: boolean;
 }
 
 export type BadgeStyle =

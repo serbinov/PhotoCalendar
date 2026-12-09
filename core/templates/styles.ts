@@ -7,7 +7,7 @@ import type {
   PhotoRef,
   PrintComponentRef,
 } from '@/types';
-import type { CalendarLayout } from '@/types/calendar';
+import type { CalendarLayout, FamilyBlockLayout } from '@/types/calendar';
 import { DEFAULT_CALENDAR_LAYOUT } from '@/types/calendar';
 import type { PrintProfile } from '@/types/print';
 import type { Locale } from '@/lib/locales';
@@ -491,6 +491,11 @@ function effectiveLayout(layout?: CalendarLayout): CalendarLayout {
     notesItalic: layout?.notesItalic ?? false,
     notesUnderline: layout?.notesUnderline ?? false,
     offsetLimited: layout?.offsetLimited ?? false,
+    holidayOffsetX: layout?.holidayOffsetX,
+    holidayOffsetY: layout?.holidayOffsetY,
+    holidayScaleX: layout?.holidayScaleX,
+    holidayScaleY: layout?.holidayScaleY,
+    familyBlocks: layout?.familyBlocks,
   };
 }
 
@@ -792,14 +797,18 @@ function familySprig(
   objects: ObjNode[],
   style: StyleDef,
   frame: { x: number; y: number; w: number; h: number },
+  name = 'family-decor',
+  config?: FamilyBlockLayout,
 ): void {
   objects.push(
     createTextNode({
-      name: 'family-decor',
-      text: '🌿',
-      fontFamily: EMOJI_FONT,
-      fontSizePt: Math.max(5, Math.min(frame.w, frame.h) * 1.4),
-      color: style.palette.accent2,
+      name,
+      text: config?.text?.trim() || '🌿',
+      fontFamily: config?.fontFamily ?? EMOJI_FONT,
+      fontSizePt:
+        (config?.fontSizePt ?? Math.max(5, Math.min(frame.w, frame.h) * 1.4)) *
+        (config?.scaleY ?? 1),
+      color: config?.color ?? style.palette.accent2,
       align: 'center',
       verticalAlign: 'middle',
       opacity: 0.8,
@@ -931,18 +940,28 @@ export function buildStyledCoverPage(ctx: StyledContext, style: StyleDef): Page 
         }),
       );
     }
-    familySprig(result.objects, style, {
-      x: pad,
-      y: photoH + size.h * 0.085,
-      w: size.w * 0.12,
-      h: size.h * 0.07,
-    });
-    familySprig(result.objects, style, {
-      x: size.w - pad - size.w * 0.12,
-      y: photoH + size.h * 0.085,
-      w: size.w * 0.12,
-      h: size.h * 0.07,
-    });
+    familySprig(
+      result.objects,
+      style,
+      {
+        x: pad,
+        y: photoH + size.h * 0.085,
+        w: size.w * 0.12,
+        h: size.h * 0.07,
+      },
+      'cover-sprig-left',
+    );
+    familySprig(
+      result.objects,
+      style,
+      {
+        x: size.w - pad - size.w * 0.12,
+        y: photoH + size.h * 0.085,
+        w: size.w * 0.12,
+        h: size.h * 0.07,
+      },
+      'cover-sprig-right',
+    );
     return result;
   }
 
@@ -1403,32 +1422,49 @@ export function buildStyledMonthPage(
     );
     const subtitleY = titleTop + titleH + size.h * 0.004;
     const subtitleH = Math.max(4, size.h * 0.028);
+    const familyBlocks = layout.familyBlocks ?? {};
+    const subtitleConfig = familyBlocks['family-subtitle'];
     result.objects.push(
       createTextNode({
-        name: 'family-decor',
-        text: copy.subtitle,
-        fontFamily: STYLE_FONT,
-        fontSizePt: Math.max(6.5, size.h * (landscape ? 0.036 : 0.027)),
-        color: palette.accent,
-        bold: true,
+        name: 'family-subtitle',
+        text: subtitleConfig?.text?.trim() || copy.subtitle,
+        fontFamily: subtitleConfig?.fontFamily ?? STYLE_FONT,
+        fontSizePt:
+          (subtitleConfig?.fontSizePt ?? Math.max(6.5, size.h * (landscape ? 0.036 : 0.027))) *
+          (subtitleConfig?.scaleY ?? 1),
+        color: subtitleConfig?.color ?? palette.accent,
+        bold: subtitleConfig?.bold ?? true,
+        italic: subtitleConfig?.italic ?? false,
         align: 'center',
         verticalAlign: 'middle',
         letterSpacing: 1.8,
         transform: box(pad, subtitleY, size.w - pad * 2, subtitleH),
       }),
     );
-    familySprig(result.objects, style, {
-      x: pad,
-      y: titleTop + titleH * 0.1,
-      w: size.w * 0.07,
-      h: titleH * 0.8,
-    });
-    familySprig(result.objects, style, {
-      x: size.w - pad - size.w * 0.07,
-      y: titleTop + titleH * 0.1,
-      w: size.w * 0.07,
-      h: titleH * 0.8,
-    });
+    familySprig(
+      result.objects,
+      style,
+      {
+        x: pad,
+        y: titleTop + titleH * 0.1,
+        w: size.w * 0.07,
+        h: titleH * 0.8,
+      },
+      'family-sprig-left',
+      familyBlocks['family-sprig-left'],
+    );
+    familySprig(
+      result.objects,
+      style,
+      {
+        x: size.w - pad - size.w * 0.07,
+        y: titleTop + titleH * 0.1,
+        w: size.w * 0.07,
+        h: titleH * 0.8,
+      },
+      'family-sprig-right',
+      familyBlocks['family-sprig-right'],
+    );
     const headerBottom = subtitleY + subtitleH + size.h * 0.018;
 
     if (landscape) {
@@ -2254,6 +2290,18 @@ function applyGroupTransform(
     clamp(layout.holidayScaleY ?? 1, 0.1, 3),
     true,
   );
+  for (const [name, config] of Object.entries(layout.familyBlocks ?? {})) {
+    if (!config) continue;
+    result = transformGroup(
+      result,
+      name,
+      (config.offsetX ?? 0) * pageSize.w,
+      (config.offsetY ?? 0) * pageSize.h,
+      clamp(config.scaleX ?? 1, 0.1, 3),
+      clamp(config.scaleY ?? 1, 0.1, 3),
+      true,
+    );
+  }
   if (page.role === 'month' || page.role === 'ribbon') {
     result = transformGroup(
       result,
