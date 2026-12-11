@@ -12,11 +12,17 @@ import {
   FileDown,
   Info,
   Loader2,
+  Image as ImageIcon,
+  Palette,
+  CalendarHeart,
+  SlidersHorizontal,
+  Pencil,
   Redo2,
   Undo2,
   Plus,
   Shuffle,
   Trash2,
+  TriangleAlert,
   Upload,
 } from 'lucide-react';
 import type {
@@ -83,7 +89,8 @@ import { cn, uid } from '@/lib/utils';
 import { PageThumb } from './PageThumb';
 import { effectiveCropAspect, refitCrop } from '@/core/photos/cropModel';
 import { PhotoEditorDialog, type PhotoEditValue } from './PhotoEditorDialog';
-import { ObjectEditor, type ObjectInsertType } from './ObjectEditor';
+import { isLowResolution, photoPrintDpi } from '@/core/photos/printResolution';
+import { ObjectEditor, PHOTO_DRAG_TYPE, type ObjectInsertType } from './ObjectEditor';
 import { ObjectInspector } from './ObjectInspector';
 
 const DRAFT_KEY = 'pcs.activeProject';
@@ -660,6 +667,17 @@ function SelectField({
   );
 }
 
+type MobilePanel = EditorTab | 'object';
+
+const MOBILE_PANELS: Array<{ id: MobilePanel; key: string; icon: typeof ImageIcon }> = [
+  { id: 'photos', key: 'create.tabPhotos', icon: ImageIcon },
+  { id: 'design', key: 'create.tabDesign', icon: Palette },
+  { id: 'events', key: 'create.tabEvents', icon: CalendarHeart },
+  { id: 'object', key: 'create.tabObject', icon: SlidersHorizontal },
+];
+
+const PAGE_DRAG_TYPE = 'application/x-pcal-page';
+
 function TrayPhoto({
   photo,
   active,
@@ -667,10 +685,14 @@ function TrayPhoto({
   label,
   disabled,
   onPick,
+  lowRes,
+  lowResLabel,
 }: {
   photo: PhotoRef;
   active: boolean;
   uses: number;
+  lowRes?: boolean;
+  lowResLabel?: string;
   label: string;
   disabled: boolean;
   onPick: () => void;
@@ -689,15 +711,22 @@ function TrayPhoto({
   return (
     <button
       type="button"
-      onClick={onPick}
-      disabled={disabled}
+      onClick={() => {
+        if (!disabled) onPick();
+      }}
+      aria-disabled={disabled}
       aria-label={label}
       aria-pressed={active}
       title={label}
+      draggable
+      onDragStart={(event) => {
+        event.dataTransfer.setData(PHOTO_DRAG_TYPE, photo.id);
+        event.dataTransfer.effectAllowed = 'copy';
+      }}
       className={cn(
-        'relative aspect-square overflow-hidden rounded-lg bg-[var(--surface-2)] ring-offset-1 transition',
+        'relative aspect-square cursor-grab overflow-hidden rounded-lg bg-[var(--surface-2)] ring-offset-1 transition active:cursor-grabbing',
         active ? 'ring-[3px] ring-[var(--primary)]' : 'hover:ring-2 hover:ring-[var(--primary)]/50',
-        disabled && 'cursor-default opacity-60 hover:ring-0',
+        disabled && 'opacity-60',
       )}
     >
       {url ? (
@@ -709,6 +738,15 @@ function TrayPhoto({
           draggable={false}
           className="h-full w-full object-cover"
         />
+      ) : null}
+      {lowRes ? (
+        <span
+          data-testid="tray-low-res"
+          title={lowResLabel}
+          className="absolute left-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-amber-400 text-amber-950 shadow"
+        >
+          <TriangleAlert size={12} />
+        </span>
       ) : null}
       {uses > 0 ? (
         <span className="absolute bottom-1 right-1 rounded-full bg-black/70 px-1.5 text-[10px] font-bold text-white">
@@ -818,6 +856,11 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const [pageIndex, setPageIndex] = useState(0);
   const [previewZoom, setPreviewZoom] = useState(1);
   const [editorTab, setEditorTab] = useState<EditorTab>('photos');
+  const [mobilePanel, setMobilePanel] = useState<MobilePanel | null>(null);
+  const toggleMobilePanel = (panel: MobilePanel) => {
+    if (panel !== 'object') setEditorTab(panel);
+    setMobilePanel((current) => (current === panel ? null : panel));
+  };
   const calendarDetailsRef = useRef<HTMLDetailsElement>(null);
   const [photoEditorKey, setPhotoEditorKey] = useState<string | null>(null);
   const [objectPhotoEdit, setObjectPhotoEdit] = useState<{
@@ -1346,6 +1389,36 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     }
     return result;
   }, [photos, year, locale, previewCalendarLayout]);
+
+  const stylePreviews = useMemo(() => {
+    if (step !== 2 || editorTab !== 'design' || !profile) return null;
+    const previewSlots = photos.length
+      ? {
+          cover: photos[0],
+          months: MONTH_KEYS.map((_, month) => photos[(month + 1) % photos.length]),
+        }
+      : undefined;
+    const result: Record<string, { doc: ProjectDoc; pageIndex: number }> = {};
+    for (const item of CALENDAR_STYLES) {
+      const built = createDraftProject({
+        profile,
+        year,
+        firstMonth: 0,
+        weekStartsOn: 1,
+        locale,
+        auto: false,
+        photos,
+        slotPhotos: previewSlots,
+        styleId: item.id,
+        calendarLayout: styleCalendarLayout(item.id),
+      });
+      const index = built.pages.findIndex(
+        (page) => page.role === 'month' || page.role === 'poster',
+      );
+      result[item.id] = { doc: built, pageIndex: index < 0 ? 0 : index };
+    }
+    return result;
+  }, [step, editorTab, profile, photos, year, locale]);
 
   const sizePreviewsByType = useMemo(() => {
     const previewSlots = photos.length
@@ -2098,6 +2171,82 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     selectObject(null);
   };
 
+  const slotKeyForPage = (index: number): string | null =>
+    isPoster ? null : (slotKeys.find((key) => pageIndexForSlot(key) === index) ?? null);
+
+  const slotKeyForObject = (index: number, objectIndex: number): string | null => {
+    const page = doc?.pages[index];
+    const node = page?.objects[objectIndex];
+    if (!page || node?.kind !== 'photo') return null;
+    if (isPoster) {
+      const ordinal = page.objects
+        .slice(0, objectIndex)
+        .filter((item) => item.kind === 'photo').length;
+      return ordinal < 12 ? `month-${ordinal}` : null;
+    }
+    const key = slotKeyForPage(index);
+    return key && photoNodeForSlot(key) === node ? key : null;
+  };
+
+  const dropPhotoOnCanvas = (objectIndex: number | null, photoId: string) => {
+    if (!doc) return;
+    const page = doc.pages[pageIndex];
+    const node = objectIndex !== null ? page?.objects[objectIndex] : undefined;
+    const key =
+      objectIndex !== null ? slotKeyForObject(pageIndex, objectIndex) : slotKeyForPage(pageIndex);
+    if (key) {
+      updateSlot(key, { photoId, crop: undefined });
+      return;
+    }
+    if (node?.kind === 'photo' && objectIndex !== null) {
+      patchObject(pageIndex, objectIndex, node, { patch: { photoId, cropRect: undefined } }, true);
+    }
+  };
+
+  const swapPagePhotos = (from: number, to: number) => {
+    const a = slotKeyForPage(from);
+    const b = slotKeyForPage(to);
+    if (!a || !b || a === b) return;
+    clearSlotPhotoEdits(a);
+    clearSlotPhotoEdits(b);
+    setSlotState((current) => ({
+      ...current,
+      [a]: {
+        ...(current[a] ?? { mode: 'auto' as const }),
+        photoId: current[b]?.photoId,
+        crop: undefined,
+      },
+      [b]: {
+        ...(current[b] ?? { mode: 'auto' as const }),
+        photoId: current[a]?.photoId,
+        crop: undefined,
+      },
+    }));
+    showHint(t('create.photosSwapped'));
+  };
+
+  const dropOnPageThumb = (index: number, data: DataTransfer) => {
+    const photoId = data.getData(PHOTO_DRAG_TYPE);
+    if (photoId) {
+      const key = slotKeyForPage(index);
+      if (key) updateSlot(key, { photoId, crop: undefined });
+      return;
+    }
+    const from = Number(data.getData(PAGE_DRAG_TYPE));
+    if (data.getData(PAGE_DRAG_TYPE) !== '' && Number.isFinite(from)) swapPagePhotos(from, index);
+  };
+
+  const lowResPhotoIds = new Set<string>();
+  if (doc && photoSource !== 'demo') {
+    for (const page of doc.pages) {
+      for (const node of page.objects) {
+        if (node.kind !== 'photo' || node.visible === false) continue;
+        const photo = doc.photos.find((item) => item.id === node.photoId);
+        if (photo && isLowResolution(photoPrintDpi(node, photo))) lowResPhotoIds.add(photo.id);
+      }
+    }
+  }
+
   const placePhotoOnCurrentPage = (photoId: string) => {
     if (!currentSlotKey) return;
     updateSlot(currentSlotKey, { photoId, crop: undefined });
@@ -2117,6 +2266,25 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         .flat()
         .some((item) => item.id === selectedNode.id)
     : false;
+  const selectedEditKey =
+    doc && selectedNode && objectSelection !== null && !selectedIsCustom
+      ? objectKeyFor(selectedNode, objectSelection, doc.pages[pageIndex]?.objects ?? [])
+      : null;
+  const selectedPageKey = doc ? pageKeyFor(doc, pageIndex) : null;
+  const selectedHasPageEdits = Boolean(
+    selectedEditKey && selectedPageKey && objectEdits?.[selectedPageKey]?.[selectedEditKey],
+  );
+  const resetSelectionEdits = () => {
+    if (!selectedEditKey || !selectedPageKey) return;
+    setObjectEdits((current) => {
+      const pageEdits = current?.[selectedPageKey];
+      if (!pageEdits?.[selectedEditKey]) return current;
+      const nextPage = { ...pageEdits };
+      delete nextPage[selectedEditKey];
+      return { ...(current ?? {}), [selectedPageKey]: nextPage };
+    });
+    showHint(t('create.pageEditsReset'));
+  };
   const canApplyToAllMonths =
     Boolean(selectedNode) &&
     !selectedIsCustom &&
@@ -2906,7 +3074,13 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
 
           <div className="grid gap-4 lg:grid-cols-[236px_minmax(0,1fr)_256px] xl:grid-cols-[300px_minmax(0,1fr)_320px]">
             <aside
-              className="pcs-card h-fit overflow-hidden p-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:overscroll-contain"
+              data-testid="editor-sidebar"
+              className={cn(
+                'pcs-card h-fit overflow-hidden p-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:overscroll-contain',
+                mobilePanel && mobilePanel !== 'object'
+                  ? 'max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 max-lg:max-h-[72dvh] max-lg:overflow-y-auto max-lg:rounded-b-none max-lg:pb-40 max-lg:shadow-[0_-12px_40px_rgba(0,0,0,0.18)]'
+                  : 'max-lg:hidden',
+              )}
               aria-label={t('create.settings')}
             >
               <div
@@ -2966,12 +3140,19 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                           photo={photo}
                           active={currentSlotPhotoId === photo.id}
                           uses={photoUses[photo.id] ?? 0}
+                          lowRes={lowResPhotoIds.has(photo.id)}
+                          lowResLabel={t('create.trayLowRes')}
                           label={t('create.trayPlace', { page: currentPageLabel })}
                           disabled={!currentSlotKey}
                           onPick={() => placePhotoOnCurrentPage(photo.id)}
                         />
                       ))}
                     </div>
+                  ) : null}
+                  {photos.length ? (
+                    <p className="hidden text-[11px] leading-snug text-[var(--muted)] lg:block">
+                      {t('create.dragHint')}
+                    </p>
                   ) : null}
                   <button
                     type="button"
@@ -2998,16 +3179,29 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                         onClick={() => chooseStyle(item)}
                         aria-pressed={styleId === item.id}
                         className={cn(
-                          'pcs-btn justify-start text-xs',
-                          styleId === item.id && 'ring-2 ring-[var(--primary)]',
+                          'flex flex-col gap-1.5 rounded-xl border p-1.5 text-left text-xs font-bold transition',
+                          styleId === item.id
+                            ? 'border-[var(--primary)] bg-[var(--primary)]/10 ring-1 ring-[var(--primary)]'
+                            : 'border-[var(--border)] hover:border-[var(--primary)]/50',
                         )}
                       >
-                        <span
-                          aria-hidden
-                          className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/10"
-                          style={{ background: item.palette.accent }}
-                        />
-                        {t(item.nameKey)}
+                        <span className="block overflow-hidden rounded-md ring-1 ring-black/5">
+                          {stylePreviews?.[item.id] ? (
+                            <PageThumb
+                              doc={stylePreviews[item.id]!.doc}
+                              pageIndex={stylePreviews[item.id]!.pageIndex}
+                              widthPx={140}
+                            />
+                          ) : null}
+                        </span>
+                        <span className="flex items-center gap-1.5 px-0.5">
+                          <span
+                            aria-hidden
+                            className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/10"
+                            style={{ background: item.palette.accent }}
+                          />
+                          {t(item.nameKey)}
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -3108,6 +3302,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     onApplyToAll={applySelectionToAllMonths}
                     onConfigureCalendar={openCalendarDesign}
                     onEditYear={openYearSetting}
+                    onDropPhoto={dropPhotoOnCanvas}
+                    warnLowResolution={photoSource !== 'demo'}
                     tall={doc.pages.length <= 1}
                     onReplacePhoto={() => {
                       setEditorTab('photos');
@@ -3135,9 +3331,30 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                           key={`${item.role}-${index}`}
                           type="button"
                           onClick={() => goToPage(index)}
+                          draggable={Boolean(slotKeyForPage(index))}
+                          onDragStart={(event) => {
+                            event.dataTransfer.setData(PAGE_DRAG_TYPE, String(index));
+                            event.dataTransfer.effectAllowed = 'move';
+                          }}
+                          onDragOver={(event) => {
+                            const types = event.dataTransfer.types;
+                            if (!slotKeyForPage(index)) return;
+                            if (!types.includes(PHOTO_DRAG_TYPE) && !types.includes(PAGE_DRAG_TYPE))
+                              return;
+                            event.preventDefault();
+                            event.currentTarget.dataset.dropping = 'true';
+                          }}
+                          onDragLeave={(event) => {
+                            delete event.currentTarget.dataset.dropping;
+                          }}
+                          onDrop={(event) => {
+                            event.preventDefault();
+                            delete event.currentTarget.dataset.dropping;
+                            dropOnPageThumb(index, event.dataTransfer);
+                          }}
                           aria-current={index === pageIndex ? 'page' : undefined}
                           className={cn(
-                            'flex shrink-0 flex-col items-center gap-1 rounded-lg p-1 text-[11px] font-bold transition',
+                            'flex shrink-0 flex-col items-center gap-1 rounded-lg p-1 text-[11px] font-bold transition data-[dropping=true]:bg-[var(--primary)]/15 data-[dropping=true]:ring-2 data-[dropping=true]:ring-[var(--primary)]',
                             index === pageIndex
                               ? 'text-[var(--primary)] ring-2 ring-[var(--primary)]'
                               : 'text-[var(--muted)] hover:bg-[var(--surface-2)]',
@@ -3166,10 +3383,36 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
             </div>
 
             {doc ? (
-              <div className="flex flex-col gap-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain">
+              <div
+                data-testid="editor-inspector"
+                className={cn(
+                  'flex flex-col gap-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain',
+                  mobilePanel === 'object'
+                    ? cn(
+                        'max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 max-lg:max-h-[72dvh] max-lg:overflow-y-auto max-lg:rounded-b-none max-lg:pb-40 max-lg:shadow-[0_-12px_40px_rgba(0,0,0,0.18)]',
+                        'max-lg:bg-[var(--bg)] max-lg:p-3',
+                      )
+                    : 'max-lg:hidden',
+                )}
+              >
                 <div className="pcs-card space-y-2 p-3 text-xs" data-testid="scope-card">
                   <p className="font-bold text-sm">{currentPageLabel}</p>
                   <p className="leading-snug text-[var(--muted)]">{t('create.pageScopeHint')}</p>
+                  {selectedHasPageEdits ? (
+                    <div
+                      data-testid="page-edited"
+                      className="flex items-center justify-between gap-2 rounded-lg bg-amber-50 px-2 py-1.5 text-amber-950 dark:bg-amber-950/40 dark:text-amber-100"
+                    >
+                      <span className="font-semibold">{t('create.editedHere')}</span>
+                      <button
+                        type="button"
+                        className="shrink-0 font-bold underline-offset-2 hover:underline"
+                        onClick={resetSelectionEdits}
+                      >
+                        {t('create.resetHere')}
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
                 <ObjectInspector
                   doc={doc}
@@ -3248,24 +3491,58 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
             );
           })()}
 
-          <div className="sticky bottom-0 z-20 -mx-4 mt-5 flex items-center gap-2 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border sm:px-4">
-            <button type="button" className="pcs-btn" onClick={() => goTo(1)} disabled={busy}>
-              <ArrowLeft size={15} /> {t('create.stepFormat')}
-            </button>
-            <span className="ml-auto hidden text-xs text-[var(--muted)] sm:inline">
-              {t('create.autosaved')}
-            </span>
+          <div className="sticky bottom-0 z-40 -mx-4 mt-5 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border sm:px-4">
+            <div
+              data-testid="mobile-tabbar"
+              className="mb-2 grid grid-cols-4 gap-1 lg:hidden"
+              role="group"
+              aria-label={t('create.settings')}
+            >
+              {MOBILE_PANELS.map((panel) => (
+                <button
+                  key={panel.id}
+                  type="button"
+                  aria-pressed={mobilePanel === panel.id}
+                  onClick={() => toggleMobilePanel(panel.id)}
+                  className={cn(
+                    'flex flex-col items-center gap-0.5 rounded-lg py-1.5 text-[11px] font-bold transition',
+                    mobilePanel === panel.id
+                      ? 'bg-[var(--primary)]/12 text-[var(--primary)]'
+                      : 'text-[var(--muted)]',
+                  )}
+                >
+                  <panel.icon size={18} />
+                  {t(panel.key)}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2">
+              <button type="button" className="pcs-btn" onClick={() => goTo(1)} disabled={busy}>
+                <ArrowLeft size={15} /> {t('create.stepFormat')}
+              </button>
+              <span className="ml-auto hidden text-xs text-[var(--muted)] sm:inline">
+                {t('create.autosaved')}
+              </span>
+              <button
+                type="button"
+                className="pcs-btn pcs-btn--primary ml-auto sm:ml-0"
+                onClick={nextFromPhotos}
+                disabled={busy}
+                data-testid="to-download"
+              >
+                {busy ? <Loader2 size={15} className="animate-spin" /> : null}
+                {t('create.toDownload')} <ArrowRight size={15} />
+              </button>
+            </div>
+          </div>
+          {mobilePanel ? (
             <button
               type="button"
-              className="pcs-btn pcs-btn--primary ml-auto sm:ml-0"
-              onClick={nextFromPhotos}
-              disabled={busy}
-              data-testid="to-download"
-            >
-              {busy ? <Loader2 size={15} className="animate-spin" /> : null}
-              {t('create.toDownload')} <ArrowRight size={15} />
-            </button>
-          </div>
+              aria-label={t('common.close')}
+              className="fixed inset-0 z-20 bg-black/25 lg:hidden"
+              onClick={() => setMobilePanel(null)}
+            />
+          ) : null}
         </section>
       ) : null}
 
@@ -3277,22 +3554,82 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                 {t('create.downloadTitle')}
               </h2>
               <p className="mt-1 text-sm text-[var(--muted)]">{t('create.downloadSubtitle')}</p>
-              <ul className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-4">
+              {currentPage ? (
+                <figure
+                  data-testid="download-preview"
+                  className="mt-5 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-4"
+                >
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      className="pcs-btn pcs-btn--ghost pcs-btn--icon shrink-0"
+                      aria-label={t('create.prevPage')}
+                      title={t('create.prevPage')}
+                      disabled={pageIndex <= 0}
+                      onClick={() => setPageIndex(Math.max(0, pageIndex - 1))}
+                    >
+                      <ChevronLeft size={20} />
+                    </button>
+                    <div className="mx-auto flex h-[min(62vh,640px)] min-w-0 flex-1 items-center justify-center">
+                      <PageThumb
+                        doc={doc}
+                        pageIndex={pageIndex}
+                        widthPx={720}
+                        contain
+                        className="h-full w-full bg-transparent shadow-none"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className="pcs-btn pcs-btn--ghost pcs-btn--icon shrink-0"
+                      aria-label={t('create.nextPage')}
+                      title={t('create.nextPage')}
+                      disabled={pageIndex >= totalPages - 1}
+                      onClick={() => setPageIndex(Math.min(totalPages - 1, pageIndex + 1))}
+                    >
+                      <ChevronRight size={20} />
+                    </button>
+                  </div>
+                  <figcaption className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span className="font-bold">
+                      {currentPageLabel}
+                      <span className="ml-2 font-normal text-[var(--muted)]">
+                        {t('create.pageOf', { page: pageIndex + 1, total: totalPages })}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className="pcs-btn text-xs"
+                      onClick={() => {
+                        selectObject(null);
+                        setStep(2);
+                      }}
+                    >
+                      <Pencil size={14} /> {t('create.editThisPage')}
+                    </button>
+                  </figcaption>
+                </figure>
+              ) : null}
+              <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-3">
                 {doc.pages.map((item, index) => (
                   <li key={`${item.role}-${index}`}>
                     <button
                       type="button"
-                      className="group flex w-full flex-col gap-2 text-left text-xs font-bold"
-                      onClick={() => {
-                        goToPage(index);
-                        setStep(2);
-                      }}
-                      title={t('create.editThisPage')}
+                      className="group flex w-full flex-col gap-1.5 text-left text-[11px] font-bold"
+                      aria-current={index === pageIndex ? 'page' : undefined}
+                      onClick={() => setPageIndex(index)}
                     >
-                      <span className="block overflow-hidden rounded-sm shadow-md ring-1 ring-[var(--border)] transition group-hover:ring-2 group-hover:ring-[var(--primary)]">
-                        <PageThumb doc={doc} pageIndex={index} widthPx={260} />
+                      <span
+                        className={cn(
+                          'block overflow-hidden rounded-sm shadow-sm ring-1 ring-[var(--border)] transition group-hover:ring-2 group-hover:ring-[var(--primary)]/60',
+                          index === pageIndex && 'ring-2 ring-[var(--primary)]',
+                        )}
+                      >
+                        <PageThumb doc={doc} pageIndex={index} widthPx={160} />
                       </span>
-                      {pageLabel(item, locale, t)}
+                      <span className={cn(index === pageIndex && 'text-[var(--primary)]')}>
+                        {pageLabel(item, locale, t)}
+                      </span>
                     </button>
                   </li>
                 ))}

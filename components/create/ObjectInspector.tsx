@@ -33,6 +33,7 @@ import type {
 } from '@/types';
 import { useT } from '@/components/ui/I18nProvider';
 import { getProfile } from '@/core/print/printProfiles';
+import { EDITOR_FONTS as FONTS } from './editorFonts';
 import { objectLabelKey } from '@/core/editor/objectLabels';
 import { monthName } from '@/lib/dateFormat';
 import { applyColorToRange, selectionColor, shiftRuns } from '@/core/editor/textRuns';
@@ -41,19 +42,6 @@ import { cn } from '@/lib/utils';
 
 const FIELD =
   'w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]';
-
-const FONTS = [
-  { value: "Nunito, 'Segoe UI', Arial, sans-serif", label: 'Nunito' },
-  { value: "'PCS Playfair', 'Times New Roman', serif", label: 'Playfair Display' },
-  { value: "'PCS Lora', Georgia, serif", label: 'Lora' },
-  { value: "'PCS Caveat', 'Comic Sans MS', cursive", label: 'Caveat' },
-  { value: "'PCS Montserrat', sans-serif", label: 'Montserrat' },
-  { value: "'PCS Rubik', sans-serif", label: 'Rubik' },
-  { value: "Georgia, 'Times New Roman', serif", label: 'Georgia' },
-  { value: "'Trebuchet MS', Helvetica, sans-serif", label: 'Trebuchet MS' },
-  { value: 'Verdana, Geneva, sans-serif', label: 'Verdana' },
-  { value: "'Courier New', monospace", label: 'Courier New' },
-];
 
 function layerIcon(node: ObjNode) {
   switch (objectType(node)) {

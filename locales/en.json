@@ -622,7 +622,9 @@
       "photo": "Photo"
     },
     "editYear": "Change year",
-    "yearLinked": "The cover year matches the calendar year. Change it in the Design tab and the dates update with it."
+    "yearLinked": "The cover year matches the calendar year. Change it in the Design tab and the dates update with it.",
+    "lowRes": "{dpi} dpi",
+    "lowResHint": "Low resolution: {dpi} dpi. The photo will print soft — make the frame smaller or pick a larger photo."
   },
   "create": {
     "title": "Create a calendar",
@@ -870,8 +872,8 @@
     "autosaved": "Changes are saved on this device",
     "toDownload": "Next: download",
     "downloadTitle": "All set — check the pages",
-    "downloadSubtitle": "Click a page to edit it again.",
-    "editThisPage": "Edit this page",
+    "downloadSubtitle": "Flip through the pages with the arrows. If something is off, open the page in the editor.",
+    "editThisPage": "Edit in the editor",
     "downloadSummary": "{pages} pages · “{style}” style · {year}",
     "qualityProof": "Proof PDF — for screen only",
     "qualityPrint": "Print-ready PDF",
@@ -879,7 +881,15 @@
     "replaceFromTray": "Pick a new photo on the left — it will go on this page.",
     "styleKeepsEdits": "Style applied. Your moves and edits are kept.",
     "qualityProofHint": "A 96 dpi file to check the layout. It is not suitable for printing: photos will look soft. The print-ready file (300 dpi) becomes available after payment.",
-    "printSpecs": "Print specs"
+    "printSpecs": "Print specs",
+    "photosSwapped": "Photos swapped.",
+    "dragHint": "Drag a photo onto the sheet or a page in the strip. Drag page thumbnails onto each other to swap photos.",
+    "editedHere": "Changed on this page only",
+    "resetHere": "Reset",
+    "pageEditsReset": "The object is back to the style layout.",
+    "trayLowRes": "This photo is too small for its frame and will print soft.",
+    "pageOf": "page {page} of {total}",
+    "tabObject": "Object"
   },
   "typeName": {
     "flip": "Flip wall",

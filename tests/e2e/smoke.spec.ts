@@ -87,7 +87,7 @@ async function pickA4(page: Page): Promise<void> {
 async function openEditor(page: Page): Promise<void> {
   await pickA4(page);
   await page.getByRole('button', { name: 'Далее', exact: true }).first().click();
-  await expect(page.getByRole('tab', { name: 'Фото' })).toBeVisible();
+  await expect(page.getByTestId('to-download')).toBeVisible();
 }
 
 async function openTab(page: Page, name: 'Фото' | 'Дизайн' | 'События'): Promise<void> {
@@ -512,8 +512,12 @@ test('download page returns to the clicked page in the editor', async ({ page })
   await openEditor(page);
   await openDownload(page);
   await page.getByRole('button', { name: /Май/ }).first().click();
+  await expect(page.getByTestId('download-preview')).toContainText('Май');
+  await page.getByRole('button', { name: 'Следующая страница' }).click();
+  await expect(page.getByTestId('download-preview')).toContainText('Июнь');
+  await page.getByRole('button', { name: 'Изменить в редакторе' }).click();
   await expect(page.getByTestId('page-strip').locator('[aria-current="page"]')).toContainText(
-    'Май',
+    'Июнь',
   );
 });
 
@@ -640,8 +644,13 @@ test('family subtitle and sprigs are separate objects', async ({ page }) => {
 test('mobile editor fits the screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openEditor(page);
-  await expect(page.getByRole('tab', { name: 'События' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'События' })).toBeHidden();
   await expect(page.getByTestId('page-strip')).toBeVisible({ timeout: 45_000 });
+  const tabbar = page.getByTestId('mobile-tabbar');
+  await tabbar.getByRole('button', { name: 'События' }).click();
+  await expect(page.getByRole('tab', { name: 'События' })).toBeVisible();
+  await tabbar.getByRole('button', { name: 'События' }).click();
+  await expect(page.getByRole('tab', { name: 'События' })).toBeHidden();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
@@ -805,4 +814,101 @@ test('format cards show size in centimetres with specs folded', async ({ page })
   await expect(specs).not.toHaveAttribute('open', '');
   await specs.locator('summary').click();
   await expect(specs).toContainText('Вылет');
+});
+
+test('dragging a tray photo onto the sheet replaces the page photo', async ({ page }) => {
+  await openEditor(page);
+  await page.getByTestId('page-strip').getByRole('button', { name: /Март/ }).click();
+  await waitForCanvas(page);
+  const tray = page.getByTestId('photo-tray');
+  const first = tray.getByRole('button').first();
+  await expect(first).toHaveAttribute('aria-pressed', 'false');
+  const box = await page.getByTestId('page-preview').boundingBox();
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  await first.dispatchEvent('dragstart', { dataTransfer });
+  const point = { clientX: box!.x + box!.width / 2, clientY: box!.y + box!.height / 4 };
+  const wrapper = page.getByTestId('page-preview').locator('..');
+  await wrapper.dispatchEvent('dragover', { dataTransfer, ...point });
+  await expect(page.getByTestId('drop-target')).toBeVisible();
+  await wrapper.dispatchEvent('drop', { dataTransfer, ...point });
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('dragging one month onto another swaps their photos', async ({ page }) => {
+  await openEditor(page);
+  const strip = page.getByTestId('page-strip');
+  await strip.getByRole('button', { name: /Март/ }).click();
+  const tray = page.getByTestId('photo-tray');
+  const marchPhoto = await tray.locator('[aria-pressed="true"]').getAttribute('aria-label');
+  const marchIndex = await tray
+    .getByRole('button')
+    .evaluateAll((items) =>
+      items.findIndex((item) => item.getAttribute('aria-pressed') === 'true'),
+    );
+  await strip
+    .getByRole('button', { name: /Март/ })
+    .dragTo(strip.getByRole('button', { name: /Апрель/ }));
+  await expect(page.getByText('Фото поменялись местами.')).toBeVisible();
+  await strip.getByRole('button', { name: /Апрель/ }).click();
+  await expect(tray.getByRole('button').nth(marchIndex)).toHaveAttribute('aria-pressed', 'true');
+  expect(marchPhoto).toBeTruthy();
+});
+
+test('text format bar appears while editing text on the sheet', async ({ page }) => {
+  await openEditor(page);
+  await waitForCanvas(page);
+  await page.getByRole('button', { name: 'Добавить', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Текст', exact: true }).click();
+  await page
+    .getByTestId('floating-actions')
+    .getByRole('button', { name: 'Редактировать на листе' })
+    .click();
+  const bar = page.getByTestId('text-format-bar');
+  await expect(bar).toBeVisible();
+  const bold = bar.getByRole('button', { name: 'Жирный' });
+  const before = await bold.getAttribute('aria-pressed');
+  await bold.click();
+  await expect(bold).not.toHaveAttribute('aria-pressed', before ?? '');
+  await bar.getByRole('spinbutton', { name: 'Размер' }).fill('30');
+  await expect(bar.getByRole('spinbutton', { name: 'Размер' })).toHaveValue('30');
+});
+
+test('design tab shows style previews', async ({ page }) => {
+  await openEditor(page);
+  await openTab(page, 'Дизайн');
+  await expect(page.getByRole('button', { name: /Классика/ }).locator('img')).toBeVisible({
+    timeout: 30_000,
+  });
+});
+
+test('page-only edits are marked and can be reset', async ({ page }) => {
+  await openEditor(page);
+  await page
+    .getByTestId('page-strip')
+    .getByRole('button', { name: /Январь/ })
+    .click();
+  await waitForCanvas(page);
+  await selectObjectByLabel(page, 'Календарь');
+  await expect(page.getByTestId('page-edited')).toHaveCount(0);
+  const y = page.getByRole('spinbutton', { name: 'Y, мм' });
+  const original = Number(await y.inputValue());
+  await y.fill(String(original - 10));
+  await y.blur();
+  await expect(page.getByTestId('page-edited')).toBeVisible();
+  await page.getByTestId('page-edited').getByRole('button', { name: 'Сбросить' }).click();
+  await expect(page.getByTestId('page-edited')).toHaveCount(0);
+  await expect.poll(async () => Number(await y.inputValue())).toBeCloseTo(original, 0);
+});
+
+test('small own photos are flagged as low resolution', async ({ page }) => {
+  await openEditor(page);
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByTestId('upload-all').click(),
+  ]);
+  await chooser.setFiles([{ name: 'one.png', mimeType: 'image/png', buffer: tinyPng() }]);
+  await expect(page.getByText('Фото: 1', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('tray-low-res').first()).toBeVisible();
+  await waitForCanvas(page);
+  await expect(page.getByTestId('low-res-badge').first()).toBeVisible();
 });

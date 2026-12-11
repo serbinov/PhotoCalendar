@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bold,
   BringToFront,
   CalendarDays,
   Check,
@@ -11,6 +12,7 @@ import {
   HelpCircle,
   ImagePlus,
   ImageUp,
+  Italic,
   Loader2,
   Lock,
   Maximize2,
@@ -24,10 +26,11 @@ import {
   Smile,
   Table2,
   Trash2,
+  TriangleAlert,
   Type,
   Unlock,
 } from 'lucide-react';
-import type { ObjNode, ObjectEdit, ObjectTransform, ProjectDoc } from '@/types';
+import type { ObjNode, ObjectEdit, ObjectTransform, ProjectDoc, TextNode } from '@/types';
 import { useT } from '@/components/ui/I18nProvider';
 import { getProfile } from '@/core/print/printProfiles';
 import { renderPageToBlob } from '@/core/export/renderPages';
@@ -43,9 +46,13 @@ import { objectLabelKey } from '@/core/editor/objectLabels';
 import { monthName } from '@/lib/dateFormat';
 import { textDisplayFrameMm, textTransformFromFrame } from '@/core/editor/textBounds';
 import { loadPhotoImage } from '@/lib/photoImages';
+import { isLowResolution, photoPrintDpi } from '@/core/photos/printResolution';
 import { cn } from '@/lib/utils';
 import { BoxDragOverlay, type DragBox } from './BoxDragOverlay';
+import { EDITOR_FONTS } from './editorFonts';
 import { CanvasTextEditor, type CanvasTextSelection } from './CanvasTextEditor';
+
+export const PHOTO_DRAG_TYPE = 'application/x-pcal-photo';
 
 export type ObjectInsertType = 'text' | 'photo' | 'calendar' | 'table' | 'shape' | 'emoji';
 
@@ -79,6 +86,8 @@ export interface ObjectEditorProps {
   onConfigureCalendar?: () => void;
   tall?: boolean;
   onEditYear?: () => void;
+  onDropPhoto?: (objectIndex: number | null, photoId: string) => void;
+  warnLowResolution?: boolean;
 }
 
 function displayFrameMm(node: ObjNode): ObjectTransform {
@@ -130,12 +139,15 @@ export function ObjectEditor({
   onConfigureCalendar,
   tall,
   onEditYear,
+  onDropPhoto,
+  warnLowResolution,
 }: ObjectEditorProps) {
   const { t } = useT();
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [dropTarget, setDropTarget] = useState<number | null | undefined>(undefined);
   const [viewport, setViewport] = useState({ w: 0, h: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -261,7 +273,27 @@ export function ObjectEditor({
     editingText && displayedWidth > 0
       ? editingText.fontSizePt * 0.3527777778 * (displayedWidth / pageSize.w)
       : 0;
+  const photoIndexAt = (clientX: number, clientY: number): number | null => {
+    const bounds = wrapperRef.current?.getBoundingClientRect();
+    if (!bounds || bounds.width <= 0) return null;
+    const x = ((clientX - bounds.left) / bounds.width) * pageSize.w;
+    const y = ((clientY - bounds.top) / bounds.height) * pageSize.h;
+    let best: number | null = null;
+    objects.forEach((node, index) => {
+      if (node.kind !== 'photo' || node.visible === false) return;
+      const frame = objectFrameMm(node);
+      const inside =
+        x >= frame.x && x <= frame.x + frame.w && y >= frame.y && y <= frame.y + frame.h;
+      if (inside && (best === null || node.z >= (objects[best]?.z ?? 0))) best = index;
+    });
+    return best;
+  };
+
   const iconBtn = 'pcs-btn pcs-btn--ghost pcs-btn--icon';
+  const patchEditingText = (patch: Partial<TextNode>) => {
+    if (!editingText || editingTextIndex === null) return;
+    onPatch(pageIndex, editingTextIndex, editingText, { patch }, customIds.has(editingText.id));
+  };
   const zoomControls = (
     <div className="flex items-center gap-0.5">
       <button
@@ -397,14 +429,86 @@ export function ObjectEditor({
         className="relative flex min-h-[52px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2"
       >
         {editingTextIndex !== null ? (
-          <button
-            type="button"
-            className="pcs-btn pcs-btn--primary text-xs"
-            onClick={() => onEditText(null)}
-          >
-            <Check size={14} />
-            {t('objectEditor.done')}
-          </button>
+          <div data-testid="text-format-bar" className="flex min-w-0 flex-1 items-center gap-1">
+            {editingText ? (
+              <>
+                <select
+                  aria-label={t('objectEditor.font')}
+                  value={editingText.fontFamily}
+                  onChange={(event) => patchEditingText({ fontFamily: event.target.value })}
+                  className="h-8 min-w-0 max-w-[9rem] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-1.5 text-xs"
+                >
+                  {!EDITOR_FONTS.some((font) => font.value === editingText.fontFamily) ? (
+                    <option value={editingText.fontFamily}>—</option>
+                  ) : null}
+                  {EDITOR_FONTS.map((font) => (
+                    <option key={font.value} value={font.value}>
+                      {font.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  aria-label={t('objectEditor.sizePt')}
+                  min={4}
+                  max={400}
+                  step={1}
+                  value={Math.round(editingText.fontSizePt)}
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+                    if (Number.isFinite(value) && value > 0)
+                      patchEditingText({ fontSizePt: value });
+                  }}
+                  className="h-8 w-14 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-1.5 text-xs tabular-nums"
+                />
+                <input
+                  type="color"
+                  aria-label={t('objectEditor.colorAll')}
+                  value={editingText.color}
+                  onChange={(event) =>
+                    patchEditingText({ color: event.target.value, runs: undefined })
+                  }
+                  className="h-8 w-8 shrink-0 cursor-pointer rounded-lg border border-[var(--border)] bg-transparent p-0.5"
+                />
+                <button
+                  type="button"
+                  className={cn(
+                    iconBtn,
+                    editingText.bold && 'bg-[var(--surface-2)] text-[var(--primary)]',
+                  )}
+                  aria-label={t('objectEditor.bold')}
+                  title={t('objectEditor.bold')}
+                  aria-pressed={editingText.bold}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => patchEditingText({ bold: !editingText.bold })}
+                >
+                  <Bold size={14} />
+                </button>
+                <button
+                  type="button"
+                  className={cn(
+                    iconBtn,
+                    editingText.italic && 'bg-[var(--surface-2)] text-[var(--primary)]',
+                  )}
+                  aria-label={t('objectEditor.italic')}
+                  title={t('objectEditor.italic')}
+                  aria-pressed={editingText.italic}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => patchEditingText({ italic: !editingText.italic })}
+                >
+                  <Italic size={14} />
+                </button>
+              </>
+            ) : null}
+            <button
+              type="button"
+              className="pcs-btn pcs-btn--primary ml-auto shrink-0 text-xs"
+              onClick={() => onEditText(null)}
+            >
+              <Check size={14} />
+              {t('objectEditor.done')}
+            </button>
+          </div>
         ) : selectionTools ? (
           <div data-testid="selection-actions" className="flex items-center gap-0.5">
             {selectionTools}
@@ -444,7 +548,7 @@ export function ObjectEditor({
             ) : null}
           </div>
         )}
-        <div className="ml-auto shrink-0">{zoomControls}</div>
+        {editingTextIndex === null ? <div className="ml-auto shrink-0">{zoomControls}</div> : null}
         {helpOpen ? (
           <div
             role="note"
@@ -475,6 +579,25 @@ export function ObjectEditor({
               displayedWidth <= 0 && 'invisible',
             )}
             style={displayedWidth > 0 ? { width: displayedWidth } : undefined}
+            onDragOver={(event) => {
+              if (!onDropPhoto || !event.dataTransfer.types.includes(PHOTO_DRAG_TYPE)) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = 'copy';
+              const next = photoIndexAt(event.clientX, event.clientY);
+              if (next !== dropTarget) setDropTarget(next);
+            }}
+            onDragLeave={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                setDropTarget(undefined);
+              }
+            }}
+            onDrop={(event) => {
+              const photoId = event.dataTransfer.getData(PHOTO_DRAG_TYPE);
+              setDropTarget(undefined);
+              if (!onDropPhoto || !photoId) return;
+              event.preventDefault();
+              onDropPhoto(photoIndexAt(event.clientX, event.clientY), photoId);
+            }}
           >
             <img
               src={url}
@@ -674,6 +797,48 @@ export function ObjectEditor({
                     );
                   })()
                 : null}
+              {warnLowResolution
+                ? objects.map((node, index) => {
+                    if (node.kind !== 'photo' || node.visible === false) return null;
+                    const photo = doc.photos.find((item) => item.id === node.photoId);
+                    if (!photo) return null;
+                    const dpi = photoPrintDpi(node, photo);
+                    if (!isLowResolution(dpi)) return null;
+                    const box = normalize(node, pageSize);
+                    return (
+                      <span
+                        key={`lowres-${node.id}-${index}`}
+                        data-testid="low-res-badge"
+                        title={t('objectEditor.lowResHint', { dpi: Math.round(dpi) })}
+                        className="pointer-events-none absolute z-[99999] inline-flex items-center gap-1 rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-amber-950 shadow"
+                        style={{
+                          left: `${(box.x + box.w) * 100}%`,
+                          top: `${box.y * 100}%`,
+                          transform: 'translate(calc(-100% - 4px), 4px)',
+                        }}
+                      >
+                        <TriangleAlert size={11} />
+                        {t('objectEditor.lowRes', { dpi: Math.round(dpi) })}
+                      </span>
+                    );
+                  })
+                : null}
+              {dropTarget !== undefined ? (
+                <div
+                  data-testid="drop-target"
+                  className="pointer-events-none absolute z-[100002] rounded-md border-[3px] border-dashed border-[var(--primary)] bg-[var(--primary)]/15"
+                  style={(() => {
+                    const target = dropTarget !== null ? objects[dropTarget] : undefined;
+                    const box = target ? normalize(target, pageSize) : { x: 0, y: 0, w: 1, h: 1 };
+                    return {
+                      left: `${box.x * 100}%`,
+                      top: `${box.y * 100}%`,
+                      width: `${box.w * 100}%`,
+                      height: `${box.h * 100}%`,
+                    };
+                  })()}
+                />
+              ) : null}
               {editingText && editingTextIndex !== null && displayedWidth > 0 ? (
                 <CanvasTextEditor
                   node={editingText}
