@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { Locale } from '@/lib/locales';
 import type { ProjectDoc } from '@/types';
-import { getProfile } from '@/core/print/printProfiles';
+import { componentTrimMm, getProfile } from '@/core/print/printProfiles';
 import { renderPageToBlob } from '@/core/export/renderPages';
 import { loadPhotoImage, loadThumbPhotoImage } from '@/lib/photoImages';
 import { cn } from '@/lib/utils';
@@ -49,7 +49,7 @@ export function PageThumb({
 }: PageThumbProps) {
   const profile = getProfile(doc.printProfileId);
   const page = doc.pages[pageIndex];
-  const pageSize = profile.pageTrimMm;
+  const pageSize = page ? componentTrimMm(profile, page.components.kind) : profile.pageTrimMm;
   const key = `${doc.id}:${page?.id ?? pageIndex}:${widthPx}`;
   const [entry, setEntry] = useState<{ key: string; url: string } | null>(null);
   const [visible, setVisible] = useState(false);

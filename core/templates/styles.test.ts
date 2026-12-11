@@ -44,7 +44,7 @@ function build(
     weekStartsOn: 1,
     locale: 'ru',
     photos,
-    title: 'РўРµСЃС‚',
+    title: 'Тест',
     calendarLayout,
   });
 }
@@ -374,13 +374,13 @@ describe('styled calendar templates', () => {
         {
           id: 'e1',
           kind: 'birthday',
-          person: 'РњР°РјР°',
+          person: 'Мама',
           date: { month: 2, day: 8 },
           repeatYearly: true,
           display: 'label',
         },
       ],
-      captions: [{ text: 'РџРѕРµР·РґРєР° Рє РјРѕСЂСЋ', month: 2 }],
+      captions: [{ text: 'Поездка к морю', month: 2 }],
     });
 
     const monthTexts = (month: number): string[] =>
@@ -390,11 +390,9 @@ describe('styled calendar templates', () => {
         .filter((object) => object.kind === 'text')
         .map((object) => (object.kind === 'text' ? object.text : ''));
 
-    expect(monthTexts(2).some((text) => text.includes('РњР°РјР°') && text.includes('8'))).toBe(
-      true,
-    );
-    expect(monthTexts(2)).toContain('РџРѕРµР·РґРєР° Рє РјРѕСЂСЋ');
-    expect(monthTexts(3).some((text) => text.includes('РњР°РјР°'))).toBe(false);
+    expect(monthTexts(2).some((text) => text.includes('Мама') && text.includes('8'))).toBe(true);
+    expect(monthTexts(2)).toContain('Поездка к морю');
+    expect(monthTexts(3).some((text) => text.includes('Мама'))).toBe(false);
   });
 
   it('offers A6, A5, A4, A3 wall profiles', () => {
@@ -421,19 +419,19 @@ describe('styled calendar templates', () => {
         {
           id: 'e1',
           kind: 'birthday',
-          person: 'РњР°РјР°',
+          person: 'Мама',
           date: { month: 0, day: 12 },
           repeatYearly: true,
           display: 'label',
         },
       ],
-      captions: [{ text: 'Р“РѕРґ РІРјРµСЃС‚Рµ', month: 5 }],
+      captions: [{ text: 'Год вместе', month: 5 }],
     });
     const texts = pages[0]!.objects.flatMap((object) =>
       object.kind === 'text' ? [object.text] : [],
     );
-    expect(texts.some((text) => text.includes('РњР°РјР°') && text.includes('12'))).toBe(true);
-    expect(texts).toContain('Р“РѕРґ РІРјРµСЃС‚Рµ');
+    expect(texts.some((text) => text.includes('Мама') && text.includes('12'))).toBe(true);
+    expect(texts).toContain('Год вместе');
   });
 
   it('places explicit per-slot photos without shifting month order', () => {
@@ -841,5 +839,75 @@ describe('poster element offsets', () => {
     expect(photos[0]!.transform.y).toBeCloseTo(beforePhotos[0]!.transform.y + 6, 5);
     expect(calendars[0]!.transform.x).toBeCloseTo(beforeCalendars[0]!.transform.x - 3, 5);
     expect(calendars[0]!.transform.y).toBeCloseTo(beforeCalendars[0]!.transform.y + 4, 5);
+  });
+});
+
+describe('month badge placement', () => {
+  it('never covers the calendar grid on flip month pages', () => {
+    const photos = Array.from({ length: 13 }, (_, index) => photo(`p${index}`));
+    for (const style of CALENDAR_STYLES) {
+      const months = build(flip, style.id, photos).filter((item) => item.role === 'month');
+      for (const monthPage of months) {
+        const badge = monthPage.objects.find((object) => object.name === 'month-badge-fill');
+        const calendar = monthPage.objects.find((object) => object.kind === 'calendar');
+        if (!badge || !calendar) continue;
+        const badgeBottom = badge.transform.y + badge.transform.h;
+        const overlapsX =
+          badge.transform.x < calendar.transform.x + calendar.transform.w &&
+          calendar.transform.x < badge.transform.x + badge.transform.w;
+        if (overlapsX) {
+          expect(badgeBottom, `${style.id} month ${monthPage.month}`).toBeLessThanOrEqual(
+            calendar.transform.y + 0.01,
+          );
+        }
+      }
+    }
+  });
+});
+
+describe('binding zone', () => {
+  it('keeps text and calendars below the binding holes', () => {
+    const photos = Array.from({ length: 13 }, (_, index) => photo(`p${index}`));
+    const bound = PRINT_PROFILES.filter((profile) => (profile.bindingSafeMm ?? 0) > 0);
+    expect(bound.length).toBeGreaterThan(0);
+    for (const profile of bound) {
+      const limit = Math.max(profile.safeMm, profile.bindingSafeMm ?? 0) - 0.01;
+      for (const style of CALENDAR_STYLES) {
+        for (const item of build(profile, style.id, photos)) {
+          for (const object of item.objects) {
+            if (object.kind !== 'text' && object.kind !== 'calendar') continue;
+            if (object.visible === false) continue;
+            expect(
+              object.transform.y,
+              `${profile.id} ${style.id} ${item.role} ${object.name ?? object.kind}`,
+            ).toBeGreaterThanOrEqual(limit);
+          }
+        }
+      }
+    }
+  });
+});
+
+describe('component sizes', () => {
+  it('lays out each page inside the trim of its own component', () => {
+    const house = PRINT_PROFILES.find((profile) => profile.id === 'flip-desk-house-210x135')!;
+    const monthTrim = house.components.find((component) => component.kind === 'month')!.trimMm;
+    expect(monthTrim.h).toBeLessThan(house.pageTrimMm.h);
+    const photos = Array.from({ length: 13 }, (_, index) => photo(`p${index}`));
+    for (const style of CALENDAR_STYLES) {
+      for (const item of build(house, style.id, photos)) {
+        const trim = house.components.find(
+          (component) => component.kind === item.components.kind,
+        )!.trimMm;
+        for (const object of item.objects) {
+          if (object.kind !== 'calendar' && object.kind !== 'text') continue;
+          if (object.visible === false) continue;
+          expect(
+            object.transform.y + object.transform.h,
+            `${style.id} ${item.role} ${object.name ?? object.kind}`,
+          ).toBeLessThanOrEqual(trim.h + 0.01);
+        }
+      }
+    }
   });
 });

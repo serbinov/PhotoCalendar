@@ -65,3 +65,15 @@ describe('print profiles', () => {
     expect(popular[1]!.popularity).toBeGreaterThanOrEqual(popular[2]!.popularity);
   });
 });
+
+describe('wall flip components', () => {
+  it('keep the cover in the same orientation as the month pages', () => {
+    const wall = PRINT_PROFILES.filter((profile) => profile.construction.startsWith('wall'));
+    expect(wall.length).toBeGreaterThan(0);
+    for (const profile of wall) {
+      const cover = profile.components.find((component) => component.kind === 'cover');
+      if (!cover) continue;
+      expect(cover.trimMm, profile.id).toEqual(profile.pageTrimMm);
+    }
+  });
+});

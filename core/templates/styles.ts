@@ -9,7 +9,8 @@ import type {
 } from '@/types';
 import type { CalendarLayout, FamilyBlockLayout } from '@/types/calendar';
 import { DEFAULT_CALENDAR_LAYOUT } from '@/types/calendar';
-import type { PrintProfile } from '@/types/print';
+import type { PrintComponent, PrintProfile } from '@/types/print';
+import { componentTrimMm } from '@/core/print/printProfiles';
 import type { Locale } from '@/lib/locales';
 import {
   createCalendarNode,
@@ -17,46 +18,25 @@ import {
   createPhotoNode,
   createTextNode,
 } from '@/core/editor/nodeFactory';
+import { EMOJI_FONT } from '@/core/editor/fonts';
 import { monthNameCapitalized } from '@/lib/dateFormat';
 import { clamp, uid } from '@/lib/utils';
 
-export const STYLE_FONT = "Nunito, 'Segoe UI', Arial, 'PCS Emoji', sans-serif";
+import { FAMILY_HAND, FAMILY_SERIF, STYLE_FONT } from './presets/fonts';
+import {
+  CALENDAR_STYLES,
+  findStyle,
+  STYLE_LAYOUT_PRESETS,
+  type CoverVariant,
+  type DecorKind,
+  type MonthVariant,
+  type StyleDef,
+  type StyleId,
+  type StylePalette,
+} from './presets';
 
-export const FAMILY_SERIF = "'PCS Playfair', 'Times New Roman', serif";
-export const FAMILY_HAND = "'PCS Caveat', 'Comic Sans MS', cursive";
-
-/** Unicode glyph stack with a bundled monochrome emoji font (Noto Emoji, OFL), so glyphs never depend on the OS. */
-export const EMOJI_FONT = "'PCS Emoji', 'Noto Sans Symbols 2', 'Segoe UI Symbol', sans-serif";
-
-export type StyleId = 'classic' | 'warm' | 'family' | 'botanical' | 'bold' | 'mono' | 'pastel';
-
-export type CoverVariant = 'full' | 'split' | 'framed' | 'family';
-export type MonthVariant = 'photo-top' | 'photo-side' | 'framed' | 'calendar-top' | 'family';
-export type DecorKind = 'line' | 'sun' | 'leaves' | 'brush' | 'bar' | 'confetti' | 'none';
-
-export interface StylePalette {
-  bg: string;
-  surface: string;
-  ink: string;
-  muted: string;
-  accent: string;
-  accentSoft: string;
-  accent2: string;
-  line: string;
-  onAccent: string;
-}
-
-export interface StyleDef {
-  id: StyleId;
-  nameKey: string;
-  blurbKey: string;
-  emoji: string;
-  photo: string;
-  palette: StylePalette;
-  cover: CoverVariant;
-  month: MonthVariant;
-  decor: DecorKind;
-}
+export { CALENDAR_STYLES, EMOJI_FONT, FAMILY_HAND, FAMILY_SERIF, findStyle, STYLE_FONT };
+export type { CoverVariant, DecorKind, MonthVariant, StyleDef, StyleId, StylePalette };
 
 export const MONTH_EMOJI = [
   '❄️',
@@ -72,325 +52,6 @@ export const MONTH_EMOJI = [
   '🍁',
   '🎄',
 ] as const;
-
-export const CALENDAR_STYLES: StyleDef[] = [
-  {
-    id: 'classic',
-    nameKey: 'styleName.classic',
-    blurbKey: 'styleBlurb.classic',
-    emoji: '✨',
-    photo: '/photos/family.webp',
-    palette: {
-      bg: '#fffdf9',
-      surface: '#f6f1e8',
-      ink: '#1f2430',
-      muted: '#9aa1ac',
-      accent: '#1f2430',
-      accentSoft: '#efe9de',
-      accent2: '#c0392b',
-      line: '#e6e1d8',
-      onAccent: '#fffdf9',
-    },
-    cover: 'framed',
-    month: 'photo-top',
-    decor: 'line',
-  },
-  {
-    id: 'warm',
-    nameKey: 'styleName.warm',
-    blurbKey: 'styleBlurb.warm',
-    emoji: '☀️',
-    photo: '/photos/travel.webp',
-    palette: {
-      bg: '#fff6ec',
-      surface: '#fde9d6',
-      ink: '#3d2b22',
-      muted: '#a08a7a',
-      accent: '#d97742',
-      accentSoft: '#ffe3cf',
-      accent2: '#8a9a5b',
-      line: '#f0dccb',
-      onAccent: '#fff8f1',
-    },
-    cover: 'split',
-    month: 'photo-top',
-    decor: 'sun',
-  },
-  {
-    id: 'family',
-    nameKey: 'styleName.family',
-    blurbKey: 'styleBlurb.family',
-    emoji: '🧡',
-    photo: '/photos/family.webp',
-    palette: {
-      bg: '#fdf7ef',
-      surface: '#f6e7d7',
-      ink: '#4a3428',
-      muted: '#a08a78',
-      accent: '#8f5a45',
-      accentSoft: '#f0dccd',
-      accent2: '#c45a42',
-      line: '#e7d2bf',
-      onAccent: '#fff8f2',
-    },
-    cover: 'family',
-    month: 'family',
-    decor: 'leaves',
-  },
-  {
-    id: 'botanical',
-    nameKey: 'styleName.botanical',
-    blurbKey: 'styleBlurb.botanical',
-    emoji: '🌿',
-    photo: '/photos/minimal.webp',
-    palette: {
-      bg: '#f4f7f0',
-      surface: '#e7eedf',
-      ink: '#253528',
-      muted: '#8b9a86',
-      accent: '#5b7f5a',
-      accentSoft: '#dfe8d6',
-      accent2: '#c2703d',
-      line: '#dfe7d8',
-      onAccent: '#f7fbf3',
-    },
-    cover: 'framed',
-    month: 'photo-side',
-    decor: 'leaves',
-  },
-  {
-    id: 'bold',
-    nameKey: 'styleName.bold',
-    blurbKey: 'styleBlurb.bold',
-    emoji: '🎉',
-    photo: '/photos/art.webp',
-    palette: {
-      bg: '#fffdf7',
-      surface: '#ffe9df',
-      ink: '#171717',
-      muted: '#8f8a86',
-      accent: '#f2622a',
-      accentSoft: '#ffe0d1',
-      accent2: '#e11d48',
-      line: '#f2e3d8',
-      onAccent: '#ffffff',
-    },
-    cover: 'full',
-    month: 'photo-top',
-    decor: 'brush',
-  },
-  {
-    id: 'mono',
-    nameKey: 'styleName.mono',
-    blurbKey: 'styleBlurb.mono',
-    emoji: '⭐',
-    photo: '/photos/planner.webp',
-    palette: {
-      bg: '#ffffff',
-      surface: '#f2f2f2',
-      ink: '#111111',
-      muted: '#9ca3af',
-      accent: '#111111',
-      accentSoft: '#e8e8e8',
-      accent2: '#111111',
-      line: '#e5e7eb',
-      onAccent: '#ffffff',
-    },
-    cover: 'full',
-    month: 'calendar-top',
-    decor: 'bar',
-  },
-  {
-    id: 'pastel',
-    nameKey: 'styleName.pastel',
-    blurbKey: 'styleBlurb.pastel',
-    emoji: '🌸',
-    photo: '/photos/pet.webp',
-    palette: {
-      bg: '#fdf6fb',
-      surface: '#f6e7f1',
-      ink: '#3b3247',
-      muted: '#a99bb5',
-      accent: '#8b7bd8',
-      accentSoft: '#ebe4fa',
-      accent2: '#f08fb0',
-      line: '#efe4f3',
-      onAccent: '#ffffff',
-    },
-    cover: 'split',
-    month: 'framed',
-    decor: 'confetti',
-  },
-];
-
-export function findStyle(id: string): StyleDef {
-  return CALENDAR_STYLES.find((style) => style.id === id) ?? CALENDAR_STYLES[0]!;
-}
-
-const STYLE_LAYOUT_PRESETS: Record<StyleId, Partial<CalendarLayout>> = {
-  classic: {
-    scaleX: 1,
-    scaleY: 1,
-    offsetX: 0,
-    offsetY: 0,
-    fontFamily: "Georgia, 'Times New Roman', serif",
-    fontScale: 1,
-    fontBold: false,
-    fontItalic: false,
-    badgeStyle: 'pill',
-    badgeScaleX: 1,
-    badgeScaleY: 1,
-    badgeOffsetX: 0,
-    badgeOffsetY: 0,
-    badgeFontScale: 1,
-    badgeBold: true,
-    badgeItalic: false,
-    rowGapMm: 0,
-    columnGapMm: 0,
-    showGridLines: true,
-    numberAlign: 'center',
-  },
-  warm: {
-    scaleX: 1.02,
-    scaleY: 1.02,
-    offsetX: 0,
-    offsetY: 0.005,
-    fontFamily: STYLE_FONT,
-    fontScale: 1.05,
-    fontBold: false,
-    fontItalic: false,
-    badgeStyle: 'brush',
-    badgeScaleX: 0.96,
-    badgeScaleY: 1,
-    badgeOffsetX: 0,
-    badgeOffsetY: 0,
-    badgeFontScale: 1.05,
-    badgeBold: true,
-    badgeItalic: false,
-    rowGapMm: 1,
-    columnGapMm: 1,
-    showGridLines: false,
-    numberAlign: 'left',
-  },
-  family: {
-    scaleX: 1,
-    scaleY: 1,
-    offsetX: 0,
-    offsetY: 0,
-    fontFamily: "'PCS Lora', Georgia, serif",
-    fontScale: 0.98,
-    fontBold: false,
-    fontItalic: false,
-    badgeStyle: 'underline',
-    badgeScaleX: 1,
-    badgeScaleY: 1,
-    badgeOffsetX: 0,
-    badgeOffsetY: 0,
-    badgeFontFamily: "'PCS Playfair', 'Times New Roman', serif",
-    badgeFontScale: 1.06,
-    badgeBold: true,
-    badgeItalic: false,
-    badgeTextColor: '#8f5a45',
-    notesFontFamily: "'PCS Caveat', 'Comic Sans MS', cursive",
-    notesFontScale: 2.5,
-    notesColor: '#6a4a3a',
-    notesBold: false,
-    notesItalic: false,
-    outlineEvents: true,
-    rowGapMm: 0.8,
-    columnGapMm: 0.8,
-    showGridLines: true,
-    numberAlign: 'center',
-  },
-  botanical: {
-    scaleX: 0.98,
-    scaleY: 0.98,
-    offsetX: 0.01,
-    offsetY: 0,
-    fontFamily: "Georgia, 'Times New Roman', serif",
-    fontScale: 0.98,
-    fontBold: false,
-    fontItalic: false,
-    badgeStyle: 'pill',
-    badgeScaleX: 1,
-    badgeScaleY: 1,
-    badgeOffsetX: 0,
-    badgeOffsetY: 0,
-    badgeFontScale: 1,
-    badgeBold: true,
-    badgeItalic: false,
-    rowGapMm: 1.5,
-    columnGapMm: 1.5,
-    showGridLines: false,
-    numberAlign: 'center',
-  },
-  bold: {
-    scaleX: 1.05,
-    scaleY: 1.05,
-    offsetX: 0,
-    offsetY: -0.005,
-    fontFamily: "'Trebuchet MS', Helvetica, sans-serif",
-    fontScale: 1.15,
-    fontBold: true,
-    fontItalic: false,
-    badgeStyle: 'bar',
-    badgeScaleX: 1.04,
-    badgeScaleY: 1,
-    badgeOffsetX: 0,
-    badgeOffsetY: 0,
-    badgeFontScale: 1.1,
-    badgeBold: true,
-    badgeItalic: false,
-    rowGapMm: 0.5,
-    columnGapMm: 0.5,
-    showGridLines: false,
-    numberAlign: 'center',
-  },
-  mono: {
-    scaleX: 1,
-    scaleY: 1,
-    offsetX: 0,
-    offsetY: 0,
-    fontFamily: "'Courier New', monospace",
-    fontScale: 1,
-    fontBold: false,
-    fontItalic: false,
-    badgeStyle: 'bar',
-    badgeScaleX: 1,
-    badgeScaleY: 1,
-    badgeOffsetX: 0,
-    badgeOffsetY: 0,
-    badgeFontScale: 1,
-    badgeBold: true,
-    badgeItalic: false,
-    rowGapMm: 0,
-    columnGapMm: 0,
-    showGridLines: true,
-    numberAlign: 'left',
-  },
-  pastel: {
-    scaleX: 1.03,
-    scaleY: 1.03,
-    offsetX: 0,
-    offsetY: 0.005,
-    fontFamily: 'Verdana, Geneva, sans-serif',
-    fontScale: 1.08,
-    fontBold: false,
-    fontItalic: false,
-    badgeStyle: 'pill',
-    badgeScaleX: 1,
-    badgeScaleY: 1,
-    badgeOffsetX: 0,
-    badgeOffsetY: 0,
-    badgeFontScale: 1.02,
-    badgeBold: true,
-    badgeItalic: false,
-    rowGapMm: 1,
-    columnGapMm: 1,
-    showGridLines: false,
-    numberAlign: 'center',
-  },
-};
 
 export function styleCalendarLayout(styleId?: string | null): CalendarLayout {
   const style = findStyle(styleId ?? 'warm');
@@ -524,6 +185,11 @@ function placeCalendar(
     x: clamp(centerX - w / 2, -w * 0.4, page.w - w * 0.6),
     y: clamp(centerY - h / 2, -h * 0.4, page.h - h * 0.6),
   };
+}
+
+/** Top inset that keeps text clear of the binding holes. */
+function topInsetMm(profile: PrintProfile): number {
+  return Math.max(profile.safeMm, profile.bindingSafeMm ?? 0);
 }
 
 function photoAbove(base: LayoutRect, calendar: LayoutRect): LayoutRect | null {
@@ -887,6 +553,7 @@ function familyNoteCard(
 export function buildStyledCoverPage(ctx: StyledContext, style: StyleDef): Page {
   const size = ctx.profile.pageTrimMm;
   const pad = ctx.profile.safeMm;
+  const top = topInsetMm(ctx.profile);
   const result = page('cover', 'cover', style.palette.bg);
   const photo = ctx.slotPhotos ? ctx.slotPhotos.cover : coverPhoto(ctx);
   const title = ctx.title?.trim() || ctx.author?.trim() || '';
@@ -1004,7 +671,7 @@ export function buildStyledCoverPage(ctx: StyledContext, style: StyleDef): Page 
     addEmoji(
       result.objects,
       style.emoji,
-      { x: size.w - pad - 16, y: pad, w: 12, h: 12 },
+      { x: size.w - pad - 16, y: top, w: 12, h: 12 },
       size.h * 0.06,
     );
     return result;
@@ -1061,7 +728,7 @@ export function buildStyledCoverPage(ctx: StyledContext, style: StyleDef): Page 
       bold: true,
       align: 'center',
       letterSpacing: 6,
-      transform: box(pad, size.h * 0.02, size.w - pad * 2, size.h * 0.1),
+      transform: box(pad, Math.max(size.h * 0.02, top), size.w - pad * 2, size.h * 0.1),
     }),
   );
   addPhoto(
@@ -1381,6 +1048,7 @@ export function buildStyledMonthPage(
 ): Page {
   const size = ctx.profile.pageTrimMm;
   const pad = ctx.profile.safeMm;
+  const top = topInsetMm(ctx.profile);
   const result = page('month', 'month', style.palette.bg);
   result.month = month;
   const photo = ctx.slotPhotos ? ctx.slotPhotos.months[month] : photoAt(ctx, photoIndex);
@@ -1585,9 +1253,9 @@ export function buildStyledMonthPage(
     const notesY = size.h - pad - notesH;
     const calendarBase = {
       x: contentX,
-      y: pad + size.h * 0.12,
+      y: top + size.h * 0.12,
       w: contentW,
-      h: Math.max(20, notesY - (pad + size.h * 0.12) - 2),
+      h: Math.max(20, notesY - (top + size.h * 0.12) - 2),
     };
     const calendar = placeCalendar(calendarBase, pageBounds, ctx.calendarLayout);
     const baseCalendar = placeCalendar(calendarBase, pageBounds, styleCalendarLayout(style.id));
@@ -1600,7 +1268,7 @@ export function buildStyledMonthPage(
       name,
       keepInside(
         placeBadge(
-          { x: contentLeft, y: pad, w: contentWidth * 0.78, h: size.h * 0.09 },
+          { x: contentLeft, y: top, w: contentWidth * 0.78, h: size.h * 0.09 },
           size,
           ctx.calendarLayout,
         ),
@@ -1626,7 +1294,7 @@ export function buildStyledMonthPage(
   }
 
   if (style.month === 'calendar-top') {
-    const headerH = size.h * 0.1;
+    const headerH = Math.max(size.h * 0.1, top + size.h * 0.06);
     result.objects.push(
       createDecorNode({
         shape: 'rect',
@@ -1641,7 +1309,7 @@ export function buildStyledMonthPage(
         bold: true,
         align: 'center',
         verticalAlign: 'middle',
-        transform: box(pad, headerH * 0.1, size.w - pad * 2, headerH * 0.85),
+        transform: box(pad, top, size.w - pad * 2, headerH * 0.95 - top),
       }),
     );
     const calendarBase = {
@@ -1728,7 +1396,7 @@ export function buildStyledMonthPage(
             y: Math.max(
               pad,
               (photoFrame ? photoFrame.y + photoFrame.h : basePhoto.y + basePhoto.h) -
-                size.h * 0.035,
+                size.h * 0.085,
             ),
             w: size.w * 0.5,
             h: size.h * 0.07,
@@ -2068,11 +1736,15 @@ function buildStyledRibbonPage(ctx: StyledContext, style: StyleDef, month: numbe
   const photoNode = photo
     ? addPhoto(result.objects, photo, basePhoto, style, { placeholderEmoji: emoji })
     : undefined;
+  const pad = ctx.profile.safeMm;
+  const top = topInsetMm(ctx.profile);
+  const titleH = size.h * 0.12;
+  const calendarTop = top + titleH + size.h * 0.01;
   const calendarBase = {
-    x: basePhoto.w + 4,
-    y: size.h * 0.2,
-    w: size.w - basePhoto.w - 8,
-    h: size.h * 0.75,
+    x: basePhoto.w + pad,
+    y: calendarTop,
+    w: size.w - basePhoto.w - pad * 2,
+    h: Math.max(20, size.h - pad - calendarTop),
   };
   const calendar = placeCalendar(
     calendarBase,
@@ -2081,7 +1753,7 @@ function buildStyledRibbonPage(ctx: StyledContext, style: StyleDef, month: numbe
   );
   const fittedPhoto = photoLeft(basePhoto, calendar);
   placePhoto(photoNode, fittedPhoto);
-  const contentX = fittedPhoto ? fittedPhoto.w + 4 : 4;
+  const contentX = fittedPhoto ? fittedPhoto.w + pad : pad;
   result.objects.push(
     createTextNode({
       text: `${emoji} ${monthNameCapitalized(month, ctx.locale)}`,
@@ -2090,7 +1762,7 @@ function buildStyledRibbonPage(ctx: StyledContext, style: StyleDef, month: numbe
       color: style.palette.accent,
       bold: true,
       align: 'left',
-      transform: box(contentX, 4, size.w - contentX - 4, size.h * 0.12),
+      transform: box(contentX, top, size.w - contentX - pad, titleH),
     }),
     monthCalendar(ctx, style, month, calendar),
   );
@@ -2180,23 +1852,31 @@ export function buildStyledPages(ctx: StyledContext): Page[] {
     );
   }
 
+  const sized = (kind: PrintComponent['kind']): StyledContext => ({
+    ...pageCtx,
+    profile: { ...ctx.profile, pageTrimMm: componentTrimMm(ctx.profile, kind) },
+  });
+  const monthCtx = sized('month');
   const pages: Page[] = [];
-  if (ctx.profile.block.hasCover) pages.push(buildStyledCoverPage(pageCtx, style));
+  if (ctx.profile.block.hasCover) pages.push(buildStyledCoverPage(sized('cover'), style));
   for (let i = 0; i < 12; i += 1) {
-    const page = buildStyledMonthPage(pageCtx, style, (ctx.firstMonth + i) % 12, i);
-    pages.push(withCalendarAppearance(page, ctx.profile.pageTrimMm, layout));
+    const page = buildStyledMonthPage(monthCtx, style, (ctx.firstMonth + i) % 12, i);
+    pages.push(withCalendarAppearance(page, monthCtx.profile.pageTrimMm, layout));
   }
-  if (ctx.profile.block.hasFinal) pages.push(buildStyledFinalPage(pageCtx, style));
-  return withPageBackground(pages, layout, ctx.profile.pageTrimMm);
+  if (ctx.profile.block.hasFinal) pages.push(buildStyledFinalPage(sized('final'), style));
+  return withPageBackground(pages, layout, (page) =>
+    componentTrimMm(ctx.profile, page.components.kind),
+  );
 }
 
 function withPageBackground(
   pages: Page[],
   layout: CalendarLayout | undefined,
-  pageSize: { w: number; h: number },
+  pageSize: { w: number; h: number } | ((page: Page) => { w: number; h: number }),
 ): Page[] {
+  const sizeOf = typeof pageSize === 'function' ? pageSize : () => pageSize;
   const transformed = pages.map((page) =>
-    applyBlockOutlines(applyGroupTransform(page, layout, pageSize), layout),
+    applyBlockOutlines(applyGroupTransform(page, layout, sizeOf(page)), layout),
   );
   if (!layout) return transformed;
   if (layout.backgroundVisible === false) {

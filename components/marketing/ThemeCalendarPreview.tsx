@@ -294,7 +294,7 @@ function MonoPreview({
       <div className="relative h-[30%] shrink-0 overflow-hidden">
         <AssetImage
           src={photo.src}
-          alt={photo.alt}
+          alt={locale === 'ru' ? photo.alt : photo.altEn}
           className="h-full w-full object-cover grayscale"
         />
         <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[8px] font-bold text-[#111111]">
@@ -358,7 +358,7 @@ export function ThemeCalendarPreview({
         >
           <AssetImage
             src={photo.src}
-            alt={photo.alt}
+            alt={locale === 'ru' ? photo.alt : photo.altEn}
             className={cn('h-full w-full object-cover', styleId === 'bold' && 'saturate-150')}
           />
           <PhotoDecor styleId={styleId} palette={palette} />

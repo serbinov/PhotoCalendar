@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="154mm" height="276mm" viewBox="0 0 154 276">
+  <title>Настольный перекидной A6: подложка, раскрой 148×270 мм</title>
+  <desc>Вылет 3 мм. Биговка от верхнего края: 105, 135, 165 мм. Перфорация под пружину 15 мм сверху и снизу. Рекламное поле 245–270 мм, безопасная зона 248–265 мм.</desc>
+  <rect width="154" height="276" fill="#ffffff"/>
+  <g fill="#38bdf8" fill-opacity="0.14">
+    <rect x="3" y="3" width="148" height="15"/>
+    <rect x="3" y="258" width="148" height="15"/>
+  </g>
+  <rect x="3" y="3" width="148" height="270" fill="none" stroke="#111111" stroke-width="0.35"/>
+  <g stroke="#c026d3" stroke-width="0.35" stroke-dasharray="2 2">
+    <line x1="3" y1="108" x2="151" y2="108"/>
+    <line x1="3" y1="138" x2="151" y2="138"/>
+    <line x1="3" y1="168" x2="151" y2="168"/>
+  </g>
+  <rect x="3" y="248" width="148" height="25" fill="none" stroke="#f59e0b" stroke-width="0.35" stroke-dasharray="1.5 1.5"/>
+  <rect x="8" y="251" width="138" height="17" fill="none" stroke="#16a34a" stroke-width="0.35" stroke-dasharray="1 1"/>
+  <rect x="8" y="18" width="138" height="250" fill="none" stroke="#64748b" stroke-width="0.25" stroke-dasharray="1 1"/>
+</svg>

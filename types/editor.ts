@@ -66,10 +66,47 @@ export interface TextNode extends ObjectBase {
   underline?: boolean;
   lineHeight: number;
   letterSpacing: number;
+  /** Colored spans of the text; unlisted characters use `color`. */
+  runs?: TextRun[];
   /** Vertical alignment inside the text box. */
   verticalAlign?: 'top' | 'middle' | 'bottom';
   /** Template placeholders like `{year}`, `{author}` are resolved at render. */
   placeholders?: string[];
+}
+
+export interface TextRun {
+  /** Start offset in JavaScript string units, inclusive. */
+  start: number;
+  /** End offset, exclusive. */
+  end: number;
+  color: string;
+}
+
+export interface TableNode extends ObjectBase {
+  kind: 'table';
+  rows: number;
+  cols: number;
+  /** Row-major cell text, length rows × cols. */
+  cells: string[];
+  fontFamily: string;
+  fontSizePt: number;
+  color: string;
+  headerRow: boolean;
+  headerFill: string;
+  headerTextColor: string;
+  fill: string;
+  borderColor: string;
+  borderWidthMm: number;
+  cellPaddingMm: number;
+  align: 'left' | 'center' | 'right';
+  lineHeight: number;
+}
+
+export interface EmojiNode extends ObjectBase {
+  kind: 'emoji';
+  glyph: string;
+  fontSizePt: number;
+  color: string;
 }
 
 export type CalendarNodeLayout = 'month' | 'year';
@@ -182,6 +219,8 @@ export type ObjNode =
   | PhotoNode
   | TextNode
   | CalendarNode
+  | TableNode
+  | EmojiNode
   | DecorativeNode
   | BackgroundNode
   | BirthdayNode
@@ -191,6 +230,23 @@ export type ObjNode =
   | StickerNode;
 
 export type ObjKind = ObjNode['kind'];
+
+export type ObjectType = 'photo' | 'text' | 'calendar' | 'table' | 'shape' | 'emoji' | 'other';
+
+export type ObjectPatch = Partial<ObjNode>;
+
+export interface ObjectEdit {
+  transform?: ObjectTransform;
+  visible?: boolean;
+  locked?: boolean;
+  opacity?: number;
+  z?: number;
+  patch?: ObjectPatch;
+}
+
+export type ObjectEdits = Record<string, Record<string, ObjectEdit>>;
+
+export type CustomObjects = Record<string, ObjNode[]>;
 
 /** Object that supports the free transform tools (everything except background). */
 export type TransformableObject = Exclude<ObjNode, BackgroundNode>;

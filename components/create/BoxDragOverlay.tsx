@@ -4,6 +4,7 @@ import { lockPageScroll as setPageScrollLocked } from '@/lib/pageScroll';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { resizeRotatedBox } from '@/core/editor/rotatedResize';
 
 export interface DragBox {
   x: number;
@@ -22,6 +23,7 @@ interface DragState {
   boundsH: number;
   startScrollY: number;
   startRect: DragBox;
+  rotation: number;
 }
 
 export interface BoxDragOverlayProps {
@@ -31,6 +33,7 @@ export interface BoxDragOverlayProps {
   label: string;
   resizeLabel: string;
   onSelect?: () => void;
+  onDoubleClick?: () => void;
   onChange: (rect: DragBox) => void;
   /** Shown as a "return to the original spot" button while the block is active. */
   onReset?: () => void;
@@ -39,6 +42,14 @@ export interface BoxDragOverlayProps {
   onBoundary?: () => void;
   /** Only allow moving; resize handles are hidden. */
   moveOnly?: boolean;
+  /** Prevent moving and resizing; the object can still be selected. */
+  locked?: boolean;
+  /** Visual rotation in degrees, matching the object transform. */
+  rotation?: number;
+  /** Transform origin in percentages of the frame, so rotated text pivots around its layout box centre. */
+  rotationOrigin?: { x: number; y: number };
+  /** Custom clamp applied to every drag/resize step (e.g. rotated bounding box). */
+  clampRect?: (rect: DragBox) => DragBox;
 }
 
 const MIN_SIZE = 0.01;
@@ -81,11 +92,16 @@ export function BoxDragOverlay({
   label,
   resizeLabel,
   onSelect,
+  onDoubleClick,
   onChange,
   onReset,
   resetLabel,
   onBoundary,
   moveOnly = false,
+  locked = false,
+  rotation = 0,
+  rotationOrigin,
+  clampRect,
 }: BoxDragOverlayProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const movedRef = useRef(false);
@@ -94,9 +110,11 @@ export function BoxDragOverlay({
   const [drag, setDrag] = useState<DragState | null>(null);
   const [preview, setPreview] = useState<DragBox | null>(null);
   const handlersRef = useRef({ onChange, onSelect, onBoundary });
+  const clampRef = useRef(clampRect);
 
   useEffect(() => {
     handlersRef.current = { onChange, onSelect, onBoundary };
+    clampRef.current = clampRect;
   });
 
   const begin = (event: ReactPointerEvent<HTMLElement>, handle: Handle) => {
@@ -105,6 +123,7 @@ export function BoxDragOverlay({
       onSelect?.();
       return;
     }
+    if (locked) return;
     if (event.button !== 0) return;
     const bounds = boxRef.current?.getBoundingClientRect();
     if (!bounds) return;
@@ -123,6 +142,7 @@ export function BoxDragOverlay({
       boundsH: bounds.height,
       startRect: rect,
       startScrollY: window.scrollY,
+      rotation,
     });
   };
 
@@ -135,16 +155,36 @@ export function BoxDragOverlay({
       const dy = (event.clientY - drag.startY + scrolled) / drag.boundsH;
       if (Math.abs(dx) > 0.003 || Math.abs(dy) > 0.003) movedRef.current = true;
       let next: DragBox;
+      const rotated = drag.rotation % 360 !== 0;
       if (drag.handle === 'move') {
         const wantedX = drag.startRect.x + dx;
         const wantedY = drag.startRect.y + dy;
-        const x = clamp01(wantedX, 0, 1 - drag.startRect.w);
-        const y = clamp01(wantedY, 0, 1 - drag.startRect.h);
+        const x = rotated ? wantedX : clamp01(wantedX, 0, 1 - drag.startRect.w);
+        const y = rotated ? wantedY : clamp01(wantedY, 0, 1 - drag.startRect.h);
         if (wantedX !== x || wantedY !== y) boundaryRef.current = true;
         next = { ...drag.startRect, x, y };
+      } else if (rotated) {
+        next = resizeRotatedBox(
+          drag.startRect,
+          drag.handle,
+          { x: dx * drag.boundsW, y: dy * drag.boundsH },
+          { w: drag.boundsW, h: drag.boundsH },
+          drag.rotation,
+          MIN_SIZE,
+        );
       } else {
         next = resize(drag.startRect, drag.handle, dx, dy);
       }
+      const clamped = clampRef.current ? clampRef.current(next) : next;
+      if (
+        clamped.x !== next.x ||
+        clamped.y !== next.y ||
+        clamped.w !== next.w ||
+        clamped.h !== next.h
+      ) {
+        boundaryRef.current = true;
+      }
+      next = clamped;
       previewRef.current = next;
       setPreview(next);
     };
@@ -177,7 +217,7 @@ export function BoxDragOverlay({
       ref={boxRef}
       data-block-overlay
       className="pointer-events-none absolute inset-0 touch-none select-none"
-      style={{ zIndex: active ? 50 : zIndex }}
+      style={{ zIndex: active ? Math.max(zIndex, 50) : zIndex }}
     >
       {active ? null : (
         <div
@@ -188,17 +228,27 @@ export function BoxDragOverlay({
             event.stopPropagation();
             if (!movedRef.current) onSelect?.();
           }}
+          onDoubleClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            onDoubleClick?.();
+          }}
           className="pointer-events-auto absolute cursor-pointer border-2 border-transparent"
           style={{
             left: `${rect.x * 100}%`,
             top: `${rect.y * 100}%`,
             width: `${rect.w * 100}%`,
             height: `${rect.h * 100}%`,
+            transform: rotation ? `rotate(${rotation}deg)` : undefined,
+            transformOrigin: rotationOrigin
+              ? `${rotationOrigin.x}% ${rotationOrigin.y}%`
+              : 'center',
           }}
         />
       )}
       <div
         role={active ? 'button' : undefined}
+        data-testid={active ? 'active-frame' : undefined}
         aria-label={active ? label : undefined}
         onPointerDown={active ? (event) => begin(event, 'move') : undefined}
         onClick={
@@ -206,6 +256,15 @@ export function BoxDragOverlay({
             ? (event) => {
                 event.stopPropagation();
                 if (!movedRef.current) onSelect?.();
+              }
+            : undefined
+        }
+        onDoubleClick={
+          active
+            ? (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                onDoubleClick?.();
               }
             : undefined
         }
@@ -220,9 +279,11 @@ export function BoxDragOverlay({
           top: `${box.y * 100}%`,
           width: `${box.w * 100}%`,
           height: `${box.h * 100}%`,
+          transform: rotation ? `rotate(${rotation}deg)` : undefined,
+          transformOrigin: rotationOrigin ? `${rotationOrigin.x}% ${rotationOrigin.y}%` : 'center',
         }}
       >
-        {active && !moveOnly
+        {active && !moveOnly && !locked
           ? HANDLES.map((item) => (
               <span
                 key={item.handle}

@@ -68,6 +68,10 @@ export interface PrintProfile {
   /** Product width/height/depth for desk products (tent / pyramid). */
   productMm?: { w: number; h: number; d?: number };
   dielineRef?: string;
+  /** Cut/crease scheme for the flat folded backing (alternative construction). */
+  deskFlipSpecId?: string;
+  /** Desk tent construction: page block, stand front and depth. */
+  deskTentSpecId?: string;
   block: PrintBlockSpec;
   colorMode: 'rgb-preview' | 'cmyk';
   previewRef: string;

@@ -1,6 +1,8 @@
 import type {
   CoverPhotoSpec,
   CoverTextSpec,
+  CustomObjects,
+  ObjectEdits,
   PosterOffsets,
   EventItem,
   Page,
@@ -42,6 +44,8 @@ export interface DraftInput {
   coverTexts?: CoverTextSpec[];
   coverPhoto?: CoverPhotoSpec;
   posterOffsets?: PosterOffsets;
+  objectEdits?: ObjectEdits;
+  customObjects?: CustomObjects;
   calendarLayout?: CalendarLayout;
 }
 
@@ -126,6 +130,8 @@ export function createDraftProject(input: DraftInput): ProjectDoc {
       ...(input.coverTexts ? { coverTexts: input.coverTexts } : {}),
       ...(input.coverPhoto ? { coverPhoto: input.coverPhoto } : {}),
       ...(input.posterOffsets ? { posterOffsets: input.posterOffsets } : {}),
+      ...(input.objectEdits ? { objectEdits: input.objectEdits } : {}),
+      ...(input.customObjects ? { customObjects: input.customObjects } : {}),
     },
     calendar: {
       year: input.year,

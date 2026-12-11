@@ -2,10 +2,12 @@ import type {
   BirthdayNode,
   CalendarNode,
   DecorativeNode,
+  EmojiNode,
   ObjNode,
   ObjectTransform,
   PhotoNode,
   QrNode,
+  TableNode,
   TextNode,
 } from '@/types';
 import { uid } from '@/lib/utils';
@@ -47,6 +49,7 @@ export function createTextNode(input: Partial<TextNode> & { text: string }): Tex
     ...(rest.underline !== undefined ? { underline: rest.underline } : {}),
     lineHeight: rest.lineHeight ?? 1.2,
     letterSpacing: rest.letterSpacing ?? 0,
+    ...(rest.runs !== undefined ? { runs: rest.runs } : {}),
     ...commonOverrides(rest),
     ...(rest.verticalAlign !== undefined ? { verticalAlign: rest.verticalAlign } : {}),
     ...(rest.placeholders !== undefined ? { placeholders: rest.placeholders } : {}),
@@ -170,6 +173,59 @@ export function createDecorNode(input: Partial<DecorativeNode> = {}): Decorative
     ...(rest.radiusMm !== undefined ? { radiusMm: rest.radiusMm } : {}),
     ...commonOverrides(rest),
     ...(transform ? { transform: { ...base('decor', 0, 0, 0, 0).transform, ...transform } } : {}),
+  };
+}
+
+export function createTableNode(input: Partial<TableNode> = {}): TableNode {
+  const { transform, ...rest } = input;
+  const rows = Math.max(1, Math.round(rest.rows ?? 3));
+  const cols = Math.max(1, Math.round(rest.cols ?? 3));
+  const cells = rest.cells ?? Array.from({ length: rows * cols }, (_, index) => `${index + 1}`);
+  return {
+    ...base(
+      'table',
+      transform?.x ?? 30,
+      transform?.y ?? 60,
+      transform?.w ?? 120,
+      transform?.h ?? 50,
+    ),
+    kind: 'table',
+    rows,
+    cols,
+    cells: Array.from({ length: rows * cols }, (_, index) => cells[index] ?? ''),
+    fontFamily: rest.fontFamily ?? 'Inter, sans-serif',
+    fontSizePt: rest.fontSizePt ?? 10,
+    color: rest.color ?? '#111827',
+    headerRow: rest.headerRow ?? true,
+    headerFill: rest.headerFill ?? '#f1f5f9',
+    headerTextColor: rest.headerTextColor ?? '#111827',
+    fill: rest.fill ?? '#ffffff',
+    borderColor: rest.borderColor ?? '#cbd5e1',
+    borderWidthMm: rest.borderWidthMm ?? 0.2,
+    cellPaddingMm: rest.cellPaddingMm ?? 1.5,
+    align: rest.align ?? 'left',
+    lineHeight: rest.lineHeight ?? 1.2,
+    ...commonOverrides(rest),
+    ...(transform ? { transform: { ...base('table', 0, 0, 0, 0).transform, ...transform } } : {}),
+  };
+}
+
+export function createEmojiNode(input: Partial<EmojiNode> = {}): EmojiNode {
+  const { transform, ...rest } = input;
+  return {
+    ...base(
+      'emoji',
+      transform?.x ?? 40,
+      transform?.y ?? 40,
+      transform?.w ?? 24,
+      transform?.h ?? 24,
+    ),
+    kind: 'emoji',
+    glyph: rest.glyph ?? '✨',
+    fontSizePt: rest.fontSizePt ?? 72,
+    color: rest.color ?? '#111827',
+    ...commonOverrides(rest),
+    ...(transform ? { transform: { ...base('emoji', 0, 0, 0, 0).transform, ...transform } } : {}),
   };
 }
 

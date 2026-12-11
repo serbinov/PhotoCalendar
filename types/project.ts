@@ -1,5 +1,6 @@
 import type { PrintFamily } from './print';
 import type { CalendarLayout } from './calendar';
+import type { CustomObjects, ObjectEdits } from './editor';
 
 export interface PhotoRef {
   id: string;
@@ -107,6 +108,10 @@ export interface ProjectDoc {
     coverPhoto?: CoverPhotoSpec;
     /** Per-element offsets on the year poster (photo-0..11, calendar-0..11). */
     posterOffsets?: PosterOffsets;
+    /** Free object edits on top of generated template pages. */
+    objectEdits?: ObjectEdits;
+    /** User-created objects per page key. */
+    customObjects?: CustomObjects;
   };
   calendar: {
     year: number;

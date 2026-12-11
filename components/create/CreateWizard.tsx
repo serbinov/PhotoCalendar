@@ -1,27 +1,19 @@
 /* eslint-disable @next/next/no-img-element */
 'use client';
 
-import {
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
-} from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   ArrowRight,
   Check,
-  Crop,
   FileDown,
   Loader2,
   Maximize2,
   Minimize2,
   Minus,
   Move,
+  SlidersHorizontal,
   Redo2,
   Settings2,
   Undo2,
@@ -37,7 +29,10 @@ import {
 import type {
   CoverPhotoSpec,
   CoverTextSpec,
+  CustomObjects,
   ObjNode,
+  ObjectEdit,
+  ObjectEdits,
   Page,
   PhotoNode,
   PhotoRef,
@@ -50,16 +45,17 @@ import { useT } from '@/components/ui/I18nProvider';
 import {
   CALENDAR_STYLES,
   findStyle,
+  STYLE_FONT,
   styleCalendarLayout,
   type StyleDef,
 } from '@/core/templates/styles';
 import { daysInMonth } from '@/core/calendar/calendarEngine';
-import { PRINT_PROFILES, getProfile, mediaSize } from '@/core/print/printProfiles';
+import { PRINT_PROFILES, componentTrimMm, getProfile, mediaSize } from '@/core/print/printProfiles';
 import { formatLabel } from '@/core/print/formats';
 import { createDraftProject } from './draftProject';
 import { applyCoverEdits, coverTextId, coverTextsFromPage } from './coverEdits';
 import { applyPosterOffsets } from '@/core/templates/posterEdits';
-import { renderPageToBlob } from '@/core/export/renderPages';
+import { generateDesign } from '@/core/templates/designGenerator';
 import { photoManager } from '@/core/photos/photoManager';
 import { demoPhotoRefs, importDemoPhotos, isDemoPhotoId } from '@/lib/demoPhotos';
 import { DEMO_SOURCES } from '@/lib/photoLibrary';
@@ -67,6 +63,23 @@ import { analyzeDimensions, type FocusPoint } from '@/core/photo-analysis/photoA
 import type { ContentRect } from '@/core/photo-analysis/autoCrop';
 import { computeCrop, cropInsideContent } from '@/core/layout/cropEngine';
 import { defaultPhotoFilters } from '@/core/photos/imagePipeline';
+import {
+  createCalendarNode,
+  createDecorNode,
+  createEmojiNode,
+  createPhotoNode,
+  createTableNode,
+  createTextNode,
+  PLACEHOLDER_PHOTO_ID,
+} from '@/core/editor/nodeFactory';
+import {
+  applyObjectEdit,
+  applyObjectEdits,
+  clampTransformToPage,
+  maxZ,
+  objectKeyFor,
+  pageKeyFor,
+} from '@/core/editor/objectRules';
 import { detectPhotoContent } from '@/lib/photoContent';
 import { monthNameCapitalized } from '@/lib/dateFormat';
 import type { Locale } from '@/lib/locales';
@@ -75,11 +88,28 @@ import { assetPath } from '@/lib/asset';
 import { flags } from '@/lib/flags';
 import { cn, clamp, uid } from '@/lib/utils';
 import { PageThumb } from './PageThumb';
+import { effectiveCropAspect, refitCrop } from '@/core/photos/cropModel';
+import { PhotoEditorDialog, type PhotoEditValue } from './PhotoEditorDialog';
 import { BoxDragOverlay } from './BoxDragOverlay';
+import { ObjectEditor, type ObjectInsertType } from './ObjectEditor';
+import { ObjectInspector } from './ObjectInspector';
 
 const DRAFT_KEY = 'pcs.activeProject';
+const HISTORY_MERGE_MS = 1000;
 
 const DEMO_PHOTO_COUNT = 13;
+
+const PHOTO_PATCH_FIELDS = [
+  'photoId',
+  'crop',
+  'cropRect',
+  'cropAuto',
+  'contentRotation',
+  'panX',
+  'panY',
+  'zoom',
+  'filters',
+] as const;
 
 type TypeId = 'flip' | 'desk' | 'poster';
 
@@ -102,7 +132,13 @@ const TYPES: TypeDef[] = [
   {
     id: 'desk',
     family: 'desk',
-    profileIds: ['flip-desk-house-210x135', 'flip-slim-desk-297x102', 'pyramid-base-ribbon'],
+    profileIds: [
+      'flip-desk-a5-210x148',
+      'flip-desk-euro-210x99',
+      'flip-desk-a6-148x105',
+      'flip-desk-a4-210x110',
+      'flip-desk-classic-210x120',
+    ],
   },
   {
     id: 'poster',
@@ -162,11 +198,33 @@ interface EditorSnapshot {
   captions: CaptionDraft[];
   slotState: SlotStateMap;
   focusById: Record<string, FocusPoint>;
+  objectEdits?: ObjectEdits;
+  customObjects?: CustomObjects;
+  coverTexts?: CoverTextSpec[];
+  coverPhoto?: CoverPhotoSpec;
+  posterOffsets?: PosterOffsets;
 }
 
 type SlotRect = { x: number; y: number; w: number; h: number };
 
-/** Scrolls the sticky side panel only, so opening a block never jumps the page. */
+function structuralSignature(snapshot: EditorSnapshot): string {
+  const edits: ObjectEdits = snapshot.objectEdits ?? {};
+  const hiddenEdits = Object.entries(edits)
+    .flatMap(([pageKey, pageEdits]) =>
+      Object.entries(pageEdits)
+        .filter(([, edit]) => edit.visible === false)
+        .map(([objectKey]) => `${pageKey}/${objectKey}`),
+    )
+    .sort()
+    .join('|');
+  const customStates = Object.values(snapshot.customObjects ?? {})
+    .flat()
+    .map((node) => `${node.id}:${node.visible === false ? 0 : 1}`)
+    .sort()
+    .join('|');
+  return `${hiddenEdits}||${customStates}`;
+}
+
 function sameSnapshot(a: EditorSnapshot, b: EditorSnapshot): boolean {
   if (a.typeId !== b.typeId || a.profileId !== b.profileId || a.photoSource !== b.photoSource) {
     return false;
@@ -178,6 +236,9 @@ function sameSnapshot(a: EditorSnapshot, b: EditorSnapshot): boolean {
     return false;
   }
   if (a.slotState !== b.slotState || a.focusById !== b.focusById) return false;
+  if (a.objectEdits !== b.objectEdits || a.customObjects !== b.customObjects) return false;
+  if (a.coverTexts !== b.coverTexts || a.coverPhoto !== b.coverPhoto) return false;
+  if (a.posterOffsets !== b.posterOffsets) return false;
   return true;
 }
 
@@ -248,6 +309,10 @@ interface SlotConfig {
   brightness?: number;
   contrast?: number;
   saturation?: number;
+  blur?: number;
+  grayscale?: number;
+  sepia?: number;
+  hueRotate?: number;
 }
 
 type SlotStateMap = Record<string, SlotConfig>;
@@ -278,9 +343,13 @@ function slotEditsFromNode(node: PhotoNode): Partial<SlotConfig> {
   const filters = node.filters;
   const adjusted = Boolean(
     filters &&
-    ((filters.brightness !== 1 && filters.brightness !== undefined) ||
-      (filters.contrast !== 1 && filters.contrast !== undefined) ||
-      (filters.saturation !== 1 && filters.saturation !== undefined)),
+    ((filters.brightness ?? 1) !== 1 ||
+      (filters.contrast ?? 1) !== 1 ||
+      (filters.saturation ?? 1) !== 1 ||
+      (filters.blur ?? 0) !== 0 ||
+      (filters.grayscale ?? 0) !== 0 ||
+      (filters.sepia ?? 0) !== 0 ||
+      (filters.hueRotate ?? 0) !== 0),
   );
   return {
     ...(node.cropRect && !node.cropAuto ? { crop: { ...node.cropRect } } : {}),
@@ -290,9 +359,19 @@ function slotEditsFromNode(node: PhotoNode): Partial<SlotConfig> {
           brightness: filters.brightness,
           contrast: filters.contrast,
           saturation: filters.saturation,
+          blur: filters.blur,
+          grayscale: filters.grayscale,
+          sepia: filters.sepia,
+          hueRotate: filters.hueRotate,
         }
       : {}),
   };
+}
+
+function slotModeFromNode(node: PhotoNode): SlotMode {
+  if (node.crop === 'contain') return 'fit';
+  if (node.crop === 'stretch') return 'stretch';
+  return 'auto';
 }
 
 function slotsFromDoc(doc: ProjectDoc): SlotStateMap {
@@ -307,7 +386,7 @@ function slotsFromDoc(doc: ProjectDoc): SlotStateMap {
       photos.forEach((node, index) => {
         next[slotKeyForMonth(index)] = {
           photoId: node.photoId,
-          mode: 'auto',
+          mode: slotModeFromNode(node),
           ...slotEditsFromNode(node),
         };
       });
@@ -321,7 +400,7 @@ function slotsFromDoc(doc: ProjectDoc): SlotStateMap {
           ? slotKeyForMonth(page.month)
           : null;
     if (!key || !byId.has(node.photoId)) return;
-    next[key] = { photoId: node.photoId, mode: 'auto', ...slotEditsFromNode(node) };
+    next[key] = { photoId: node.photoId, mode: slotModeFromNode(node), ...slotEditsFromNode(node) };
   });
   return next;
 }
@@ -340,13 +419,23 @@ function applySlotCrops(
     if (!slot || node.kind !== 'photo') return node;
     const rotation = slot.rotation ?? 0;
     const adjusted =
-      slot.brightness !== undefined || slot.contrast !== undefined || slot.saturation !== undefined;
+      slot.brightness !== undefined ||
+      slot.contrast !== undefined ||
+      slot.saturation !== undefined ||
+      slot.blur !== undefined ||
+      slot.grayscale !== undefined ||
+      slot.sepia !== undefined ||
+      slot.hueRotate !== undefined;
     const filters = adjusted
       ? {
           ...defaultPhotoFilters(),
           brightness: slot.brightness ?? 1,
           contrast: slot.contrast ?? 1,
           saturation: slot.saturation ?? 1,
+          blur: slot.blur ?? 0,
+          grayscale: slot.grayscale ?? 0,
+          sepia: slot.sepia ?? 0,
+          hueRotate: slot.hueRotate ?? 0,
         }
       : node.filters;
     const base: PhotoNode = {
@@ -360,18 +449,20 @@ function applySlotCrops(
     if (slot.mode === 'stretch') {
       return { ...base, crop: 'stretch' as const, cropRect: undefined, panX: 0, panY: 0, zoom: 1 };
     }
+    const ref = byId.get(node.photoId);
+    const frameAspect = effectiveCropAspect(node.transform.w, node.transform.h, rotation);
     if (slot.crop) {
+      const imageAspect = ref && ref.height ? ref.width / ref.height : 0;
       return {
         ...base,
         crop: 'cover' as const,
-        cropRect: slot.crop,
+        cropRect: imageAspect ? refitCrop(slot.crop, imageAspect, frameAspect) : slot.crop,
         cropAuto: false,
         panX: 0,
         panY: 0,
         zoom: 1,
       };
     }
-    const ref = byId.get(node.photoId);
     if (!ref) return base;
     const content = contentRects[node.photoId];
     if (content) {
@@ -382,7 +473,7 @@ function applySlotCrops(
           imageWidth: ref.width,
           imageHeight: ref.height,
           content,
-          frameAspect: node.transform.w / node.transform.h,
+          frameAspect,
           focus: focusById[node.photoId],
         }),
         cropAuto: true,
@@ -394,7 +485,7 @@ function applySlotCrops(
     const analysis = analyzeDimensions(node.photoId, ref.width, ref.height);
     const crop = computeCrop({
       photo: analysis,
-      frameAspect: node.transform.w / node.transform.h,
+      frameAspect,
       frameWidthMm: node.transform.w,
       frameHeightMm: node.transform.h,
       focus: focusById[node.photoId],
@@ -487,70 +578,6 @@ function pageLabel(page: Page, locale: 'ru' | 'en', t: (key: string) => string):
   if (page.role === 'backing') return t('create.backing');
   if (page.role === 'ribbon') return monthNameCapitalized(page.month ?? 0, locale);
   return t('create.page');
-}
-
-function PageCanvas({
-  doc,
-  pageIndex,
-  locale,
-  zoomed,
-}: {
-  doc: ProjectDoc;
-  pageIndex: number;
-  locale: 'ru' | 'en';
-  zoomed: boolean;
-}) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const page = doc.pages[pageIndex];
-    if (!page) return;
-    let cancelled = false;
-    let created: string | null = null;
-    const run = async () => {
-      try {
-        const profile = getProfile(doc.printProfileId);
-        const rendered = await renderPageToBlob(page, profile, doc.calendar.year, locale, {
-          dpi: zoomed ? 150 : 72,
-          loadImage: loadPhotoImage,
-        });
-        if (cancelled) return;
-        created = URL.createObjectURL(rendered.blob);
-        setUrl(created);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-    void run();
-    return () => {
-      cancelled = true;
-      if (created) URL.revokeObjectURL(created);
-    };
-  }, [doc, pageIndex, locale, zoomed]);
-
-  return (
-    <div className="relative flex min-h-[320px] items-center justify-center overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
-      {url ? (
-        <img
-          src={url}
-          alt=""
-          data-testid="page-preview"
-          className={cn(
-            'w-auto rounded-lg shadow-[var(--shadow)]',
-            zoomed ? 'max-h-[92vh]' : 'max-h-[62vh]',
-          )}
-        />
-      ) : (
-        <div className="flex items-center gap-2 text-sm text-[var(--muted)]">
-          {loading ? <Loader2 size={16} className="animate-spin" /> : null}
-        </div>
-      )}
-      {loading && url ? (
-        <Loader2 size={18} className="absolute right-4 top-4 animate-spin text-[var(--muted)]" />
-      ) : null}
-    </div>
-  );
 }
 
 function RangeField({
@@ -653,6 +680,7 @@ function SelectField({
     <label className="block">
       <span className="pcs-label">{label}</span>
       <select
+        aria-label={label}
         className="pcs-input mt-1"
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -663,121 +691,24 @@ function SelectField({
   );
 }
 
-function focusFromEvent(
-  event: React.MouseEvent<HTMLButtonElement>,
-  photo: PhotoRef,
-  mode: SlotMode,
-): FocusPoint {
-  const rect = event.currentTarget.getBoundingClientRect();
-  const x0 = event.clientX - rect.left;
-  const y0 = event.clientY - rect.top;
-  const aspect = photo.width && photo.height ? photo.width / photo.height : 1;
-  if (mode === 'stretch') {
-    return {
-      x: Math.max(0, Math.min(1, x0 / rect.width)),
-      y: Math.max(0, Math.min(1, y0 / rect.height)),
-    };
-  }
-  const containerAspect = rect.width / rect.height;
-  const cover = mode === 'auto';
-  let drawnW: number;
-  let drawnH: number;
-  if (cover) {
-    const scale = Math.max(rect.width / (aspect || 1), rect.height);
-    drawnW = (aspect || 1) * scale;
-    drawnH = scale;
-  } else if (aspect > containerAspect) {
-    drawnW = rect.width;
-    drawnH = rect.width / aspect;
-  } else {
-    drawnH = rect.height;
-    drawnW = rect.height * aspect;
-  }
-  const offsetX = (rect.width - drawnW) / 2;
-  const offsetY = (rect.height - drawnH) / 2;
-  return {
-    x: Math.max(0, Math.min(1, (x0 - offsetX) / drawnW)),
-    y: Math.max(0, Math.min(1, (y0 - offsetY) / drawnH)),
-  };
-}
-
-function defaultCropRect(aspect: number): PhotoCropRect {
-  const safe = Math.max(0.2, Math.min(5, aspect || 1));
-  let w = 1;
-  let h = 1 / safe;
-  if (h > 1) {
-    h = 1;
-    w = safe;
-  }
-  return { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
-}
-
-function resizeCropRect(
-  start: PhotoCropRect,
-  corner: 'nw' | 'ne' | 'sw' | 'se',
-  dx: number,
-  dy: number,
-  aspect: number,
-): PhotoCropRect {
-  const safe = Math.max(0.2, Math.min(5, aspect || 1));
-  const minW = 0.08;
-  const right = start.x + start.w;
-  const bottom = start.y + start.h;
-  if (corner === 'se') {
-    let w = clamp(start.w + dx, minW, 1 - start.x);
-    let h = w / safe;
-    if (start.y + h > 1) {
-      h = 1 - start.y;
-      w = h * safe;
-    }
-    return { x: start.x, y: start.y, w, h };
-  }
-  if (corner === 'nw') {
-    const w = clamp(start.w - dx, minW, right);
-    const h = w / safe;
-    const y = Math.max(0, bottom - h);
-    const height = bottom - y;
-    return { x: right - w, y, w: height * safe, h: height };
-  }
-  if (corner === 'ne') {
-    const w = clamp(start.w + dx, minW, 1 - start.x);
-    const h = w / safe;
-    const y = Math.max(0, bottom - h);
-    const height = bottom - y;
-    return { x: start.x, y, w: height * safe, h: height };
-  }
-  const w = clamp(start.w - dx, minW, right);
-  const x = Math.max(0, right - w);
-  const width = right - x;
-  return { x, y: start.y, w: width, h: width / safe };
-}
-
 function SlotPhoto({
   photo,
   mode,
-  focus,
   cropRect,
-  onFocus,
   emptyLabel,
   compact = false,
-  cropEditing = false,
-  cropAspect = 1,
-  onCropChange,
+  openLabel,
+  onOpen,
 }: {
   photo?: PhotoRef;
   mode: SlotMode;
-  focus?: FocusPoint;
   cropRect?: { x: number; y: number; w: number; h: number };
-  onFocus: (focus: FocusPoint) => void;
   emptyLabel: string;
   compact?: boolean;
-  cropEditing?: boolean;
-  cropAspect?: number;
-  onCropChange?: (rect: PhotoCropRect) => void;
+  openLabel?: string;
+  onOpen?: () => void;
 }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [preview, setPreview] = useState<PhotoCropRect | null>(null);
-  const imgRef = useRef<HTMLImageElement>(null);
+  const [thumb, setThumb] = useState<{ id: string; url: string } | null>(null);
   const previewW = compact ? 96 : 140;
   const previewH = compact ? 120 : 180;
 
@@ -785,12 +716,14 @@ function SlotPhoto({
     if (!photo) return;
     let cancelled = false;
     void photoThumbUrl(photo.id).then((next) => {
-      if (!cancelled && next) setUrl(next);
+      if (!cancelled && next) setThumb({ id: photo.id, url: next });
     });
     return () => {
       cancelled = true;
     };
   }, [photo]);
+
+  const url = photo && thumb?.id === photo.id ? thumb.url : null;
 
   const aspect = photo && photo.width && photo.height ? photo.width / photo.height : 1;
   const containerAspect = previewW / previewH;
@@ -798,142 +731,25 @@ function SlotPhoto({
   const drawnH = aspect > containerAspect ? previewW / aspect : previewH;
   const offsetX = (previewW - drawnW) / 2;
   const offsetY = (previewH - drawnH) / 2;
-  const focusLeft = focus ? offsetX + focus.x * drawnW : 0;
-  const focusTop = focus ? offsetY + focus.y * drawnH : 0;
-  const safeAspect = Math.max(0.2, Math.min(5, cropAspect || 1));
-  const baseCrop = cropRect && cropRect.w > 0.01 ? cropRect : defaultCropRect(safeAspect);
-  const shownCrop = preview ?? baseCrop;
-  const frame = {
-    left: offsetX + shownCrop.x * drawnW,
-    top: offsetY + shownCrop.y * drawnH,
-    width: shownCrop.w * drawnW,
-    height: shownCrop.h * drawnH,
-  };
-
-  const beginCropDrag =
-    (corner: 'move' | 'nw' | 'ne' | 'sw' | 'se') => (event: ReactPointerEvent<HTMLElement>) => {
-      if (!cropEditing) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const start = preview ?? baseCrop;
-      const startX = event.clientX;
-      const startY = event.clientY;
-      let latest: PhotoCropRect | null = null;
-      const onMove = (moveEvent: PointerEvent) => {
-        const dx = drawnW ? (moveEvent.clientX - startX) / drawnW : 0;
-        const dy = drawnH ? (moveEvent.clientY - startY) / drawnH : 0;
-        latest =
-          corner === 'move'
-            ? {
-                ...start,
-                x: clamp(start.x + dx, 0, 1 - start.w),
-                y: clamp(start.y + dy, 0, 1 - start.h),
-              }
-            : resizeCropRect(start, corner, dx, dy, safeAspect);
-        setPreview(latest);
-      };
-      const onUp = () => {
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        setPreview(null);
-        if (latest) onCropChange?.(latest);
-      };
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-    };
-
-  if (cropEditing) {
-    const handles: Array<{
-      corner: 'nw' | 'ne' | 'sw' | 'se';
-      cursor: string;
-      left: number;
-      top: number;
-    }> = [
-      { corner: 'nw', cursor: 'nwse-resize', left: frame.left, top: frame.top },
-      { corner: 'ne', cursor: 'nesw-resize', left: frame.left + frame.width, top: frame.top },
-      { corner: 'sw', cursor: 'nesw-resize', left: frame.left, top: frame.top + frame.height },
-      {
-        corner: 'se',
-        cursor: 'nwse-resize',
-        left: frame.left + frame.width,
-        top: frame.top + frame.height,
-      },
-    ];
-    return (
-      <div
-        className="relative shrink-0 touch-none select-none overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-2)]"
-        style={{ width: previewW, height: previewH }}
-      >
-        {photo && url ? (
-          <img
-            ref={imgRef}
-            src={url}
-            alt=""
-            draggable={false}
-            className="pointer-events-none h-full w-full"
-            style={{ objectFit: 'contain' }}
-          />
-        ) : (
-          <span className="flex h-full w-full items-center justify-center px-2 text-center text-xs text-[var(--muted)]">
-            {emptyLabel}
-          </span>
-        )}
-        {photo && url ? (
-          <>
-            <div
-              role="button"
-              tabIndex={0}
-              aria-label="crop-frame"
-              className="absolute cursor-move touch-none rounded-[2px] border-2 border-[var(--primary)] bg-[var(--primary)]/10"
-              style={{
-                left: frame.left,
-                top: frame.top,
-                width: frame.width,
-                height: frame.height,
-                boxShadow: '0 0 0 9999px rgba(17, 24, 39, 0.5)',
-              }}
-              onPointerDown={beginCropDrag('move')}
-            />
-            {handles.map((handle) => (
-              <span
-                key={handle.corner}
-                role="button"
-                tabIndex={-1}
-                aria-label="crop-handle"
-                data-corner={handle.corner}
-                className="pcs-handle absolute z-10 h-3 w-3 touch-none rounded-sm border border-[var(--primary)] bg-white shadow-sm"
-                style={{
-                  left: handle.left,
-                  top: handle.top,
-                  cursor: handle.cursor,
-                  transform: 'translate(-50%, -50%)',
-                }}
-                onPointerDown={beginCropDrag(handle.corner)}
-              />
-            ))}
-          </>
-        ) : null}
-      </div>
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={(event) => {
-        if (photo) onFocus(focusFromEvent(event, photo, 'fit'));
-      }}
-      className="relative shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-2)]"
-      style={{ width: previewW, height: previewH }}
-      aria-label={emptyLabel}
-    >
+  const frame = cropRect
+    ? {
+        left: offsetX + cropRect.x * drawnW,
+        top: offsetY + cropRect.y * drawnH,
+        width: cropRect.w * drawnW,
+        height: cropRect.h * drawnH,
+      }
+    : null;
+  const className =
+    'relative shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-2)]';
+  const content = (
+    <>
       {photo && url ? (
         <img
-          ref={imgRef}
           src={url}
           alt=""
           loading="lazy"
           decoding="async"
+          draggable={false}
           className="h-full w-full"
           style={{ objectFit: 'contain' }}
         />
@@ -942,20 +758,33 @@ function SlotPhoto({
           {emptyLabel}
         </span>
       )}
-      {mode === 'auto' ? (
+      {photo && url && mode === 'auto' && frame ? (
         <span
           aria-hidden
+          data-testid="slot-crop-frame"
           className="pointer-events-none absolute rounded-[3px] border-2 border-white/90"
           style={{ ...frame, boxShadow: '0 0 0 9999px rgba(17, 24, 39, 0.28)' }}
         />
       ) : null}
-      {photo && focus ? (
-        <span
-          aria-hidden
-          className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white bg-[var(--primary)] shadow"
-          style={{ left: focusLeft, top: focusTop }}
-        />
-      ) : null}
+    </>
+  );
+  if (!photo || !onOpen) {
+    return (
+      <div className={className} style={{ width: previewW, height: previewH }}>
+        {content}
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cn(className, 'transition hover:ring-2 hover:ring-[var(--primary)]/50')}
+      style={{ width: previewW, height: previewH }}
+      aria-label={openLabel}
+      title={openLabel}
+    >
+      {content}
     </button>
   );
 }
@@ -1011,13 +840,12 @@ interface PosterEditorProps {
   slotState: SlotStateMap;
   photos: PhotoRef[];
   locale: Locale;
-  focusById: Record<string, FocusPoint>;
   posterKey: string;
   busy: boolean;
   modeLabel: (mode: SlotMode) => string;
   modeIcon: (mode: SlotMode) => ReactNode;
   cropRectFor: (key: string) => { x: number; y: number; w: number; h: number } | undefined;
-  onFocus: (photoId: string, focus: FocusPoint) => void;
+  onEditPhoto: (key: string) => void;
   onSelectPoster: (key: string) => void;
   onUpload: (key: string) => void;
   onMode: (key: string, mode: SlotMode) => void;
@@ -1034,13 +862,12 @@ function PosterEditor({
   slotState,
   photos,
   locale,
-  focusById,
   posterKey,
   busy,
   modeLabel,
   modeIcon,
   cropRectFor,
-  onFocus,
+  onEditPhoto,
   onSelectPoster,
   onUpload,
   onMode,
@@ -1133,11 +960,7 @@ function PosterEditor({
                   compact
                   photo={photo}
                   mode={slot?.mode ?? 'auto'}
-                  focus={photo ? focusById[photo.id] : undefined}
                   cropRect={cropRectFor(key)}
-                  onFocus={(focus) => {
-                    if (photo) onFocus(photo.id, focus);
-                  }}
                   emptyLabel={t('create.noPhoto')}
                 />
                 <div className="mt-1 flex min-w-0 items-center justify-between gap-1">
@@ -1169,6 +992,13 @@ function PosterEditor({
               {modeIcon(option)}
             </IconButton>
           ))}
+          <IconButton
+            label={t('create.photoEdit')}
+            disabled={!activeSlot?.photoId}
+            onClick={() => onEditPhoto(posterKey)}
+          >
+            <SlidersHorizontal size={14} />
+          </IconButton>
           <span className="mx-1 h-5 w-px bg-[var(--border)]" />
           <IconButton label={t('create.removePhoto')} danger onClick={() => onRemove(posterKey)}>
             <Trash2 size={14} />
@@ -1291,6 +1121,12 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const [posterOffsets, setPosterOffsets] = useState<PosterOffsets | undefined>(
     initialProject?.meta.posterOffsets,
   );
+  const [objectEdits, setObjectEdits] = useState<ObjectEdits | undefined>(
+    initialProject?.meta.objectEdits,
+  );
+  const [customObjects, setCustomObjects] = useState<CustomObjects | undefined>(
+    initialProject?.meta.customObjects,
+  );
   const [photos, setPhotos] = useState<PhotoRef[]>(() =>
     initialProject ? initialProject.photos : demoPhotoRefs(DEMO_SOURCES.slice(0, DEMO_PHOTO_COUNT)),
   );
@@ -1344,10 +1180,14 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const [hint, setHint] = useState<string | null>(null);
   const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
-  const [previewZoomed, setPreviewZoomed] = useState(false);
+  const [previewZoom, setPreviewZoom] = useState(1);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [expandedSlot, setExpandedSlot] = useState<string | null>(null);
-  const [cropKey, setCropKey] = useState<string | null>(null);
+  const [photoEditorKey, setPhotoEditorKey] = useState<string | null>(null);
+  const [objectPhotoEdit, setObjectPhotoEdit] = useState<{
+    pageIndex: number;
+    objectIndex: number;
+  } | null>(null);
   const [posterFocusKey, setPosterFocusKey] = useState('month-0');
   const [selectedElement, setSelectedElement] = useState<
     'calendar' | 'badge' | 'notes' | 'holidays' | 'familyText' | 'photo' | 'text' | null
@@ -1355,6 +1195,12 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const [selectedFamilyId, setSelectedFamilyId] = useState<string | null>(null);
   const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
+  const [objectSelection, setObjectSelection] = useState<number | null>(null);
+  const [editingTextIndex, setEditingTextIndex] = useState<number | null>(null);
+  const [textSelection, setTextSelection] = useState<{ start: number; end: number }>({
+    start: 0,
+    end: 0,
+  });
   const [demoLoaded, setDemoLoaded] = useState(true);
   const [focusById, setFocusById] = useState<Record<string, FocusPoint>>({});
   const [year, setYear] = useState(initialProject?.calendar.year ?? 2027);
@@ -1371,6 +1217,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const [future, setFuture] = useState<EditorSnapshot[]>([]);
   const snapshotRef = useRef<EditorSnapshot | null>(null);
   const historyGuard = useRef(false);
+  const lastHistoryPush = useRef<{ at: number; keys: string }>({ at: 0, keys: '' });
 
   const fileRef = useRef<HTMLInputElement>(null);
   const uploadTarget = useRef<string | 'all' | null>(null);
@@ -1379,6 +1226,22 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const profileIdRef = useRef<string | null>(profileId);
   const demoPromiseRef = useRef<Promise<PhotoRef[]> | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+
+  const selectObject = (index: number | null) => {
+    setObjectSelection(index);
+    setEditingTextIndex(null);
+    setTextSelection({ start: 0, end: 0 });
+  };
+
+  const editTextObject = (index: number | null) => {
+    if (index === null) {
+      setEditingTextIndex(null);
+      return;
+    }
+    setObjectSelection(index);
+    setEditingTextIndex(index);
+    setTextSelection({ start: 0, end: 0 });
+  };
 
   useEffect(() => {
     profileIdRef.current = profileId;
@@ -1467,8 +1330,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
 
   const generatedDoc = useMemo(() => {
     if (!profileId || !styleId) return null;
+    const buildProfile = getProfile(profileId);
     const base = createDraftProject({
-      profile: getProfile(profileId),
+      profile: buildProfile,
       year,
       firstMonth: 0,
       weekStartsOn: 1,
@@ -1485,8 +1349,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       events: draftEvents,
       captions: draftCaptions,
       calendarLayout,
+      objectEdits,
+      customObjects,
     });
-    return applyPosterOffsets(
+    const composed = applyPosterOffsets(
       applyCoverEdits(
         applySlotCrops({ ...base, id: draftId }, slotState, photos, focusById, contentRects),
         coverTexts,
@@ -1494,6 +1360,15 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         { year, title: title.trim() },
       ),
       posterOffsets,
+    );
+    return applyObjectEdits(
+      composed,
+      buildProfile.pageTrimMm,
+      objectEdits,
+      customObjects,
+      (page) =>
+        buildProfile.components.find((component) => component.kind === page.components.kind)
+          ?.trimMm ?? buildProfile.pageTrimMm,
     );
   }, [
     profileId,
@@ -1514,6 +1389,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     coverTexts,
     coverPhoto,
     posterOffsets,
+    objectEdits,
+    customObjects,
   ]);
 
   const doc = loadedDoc ?? generatedDoc;
@@ -1568,7 +1445,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     }).rect;
   };
 
-  const pageSize = () => profile?.pageTrimMm ?? { w: 1, h: 1 };
+  const pageSize = (page: Page) =>
+    profile ? componentTrimMm(profile, page.components.kind) : { w: 1, h: 1 };
 
   const calendarRectForSlot = (key: string) => {
     const page = pageForSlot(key);
@@ -1581,7 +1459,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
           ? page.objects.find((object) => object.kind === 'calendar')
           : undefined;
     if (!node || node.kind !== 'calendar' || !node.visible) return null;
-    const size = pageSize();
+    const size = pageSize(page);
     const left = clamp(node.transform.x / size.w, 0, 1);
     const top = clamp(node.transform.y / size.h, 0, 1);
     const right = clamp((node.transform.x + node.transform.w) / size.w, 0, 1);
@@ -1592,7 +1470,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const pageRulerSizeForSlot = (key: string) => {
     const page = pageForSlot(key);
     if (!profile || !page) return null;
-    return pageSize();
+    return pageSize(page);
   };
 
   const badgeRectForSlot = (key: string) => {
@@ -1602,7 +1480,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       (object) => object.kind === 'decor' && object.name === 'month-badge-fill',
     );
     if (!node || node.kind !== 'decor' || !node.visible) return null;
-    const size = pageSize();
+    const size = pageSize(page);
     const left = clamp(node.transform.x / size.w, 0, 1);
     const top = clamp(node.transform.y / size.h, 0, 1);
     const right = clamp((node.transform.x + node.transform.w) / size.w, 0, 1);
@@ -1617,7 +1495,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     if (!page || !profile) return null;
     const nodes = page.objects.filter((object) => object.name === 'month-note');
     if (!nodes.length) return null;
-    const size = profile.pageTrimMm;
+    const size = pageSize(page);
     const minX = Math.min(...nodes.map((node) => node.transform.x));
     const minY = Math.min(...nodes.map((node) => node.transform.y));
     const maxX = Math.max(...nodes.map((node) => node.transform.x + node.transform.w));
@@ -1634,7 +1512,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     if (!page || !profile) return null;
     const nodes = page.objects.filter((object) => object.name === 'month-holiday-note');
     if (!nodes.length) return null;
-    const size = profile.pageTrimMm;
+    const size = pageSize(page);
     const minX = Math.min(...nodes.map((node) => node.transform.x));
     const minY = Math.min(...nodes.map((node) => node.transform.y));
     const maxX = Math.max(...nodes.map((node) => node.transform.x + node.transform.w));
@@ -1650,6 +1528,243 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setHint(message);
     if (hintTimer.current) clearTimeout(hintTimer.current);
     hintTimer.current = setTimeout(() => setHint(null), 2600);
+  };
+
+  const objectPageSize = profile?.pageTrimMm ?? { w: 1, h: 1 };
+  const objectPageSizeFor = (pageIndex: number) => {
+    const page = doc?.pages[pageIndex];
+    if (!profile || !page) return objectPageSize;
+    return (
+      profile.components.find((component) => component.kind === page.components.kind)?.trimMm ??
+      objectPageSize
+    );
+  };
+
+  const applyGeneratedDesign = () => {
+    if (!profile) return;
+    const landscapePhotoShare = photos.length
+      ? photos.filter((photo) => photo.width >= photo.height).length / photos.length
+      : 0;
+    const design = generateDesign({
+      profile,
+      seed: Math.floor(Math.random() * 1_000_000_000),
+      landscapePhotoShare,
+      photoCount: photos.length,
+    });
+    setStyleId(design.styleId);
+    setCalendarLayout(design.calendarLayout);
+    setObjectEdits(undefined);
+    setCustomObjects(undefined);
+    selectObject(null);
+    setSelectedElement(null);
+    showHint(t('create.aiDesignDone', { name: t(`styleName.${design.styleId}`) }));
+  };
+
+  const patchObject = (
+    pageIndex: number,
+    objectIndex: number,
+    node: ObjNode,
+    edit: ObjectEdit,
+    custom: boolean,
+  ) => {
+    if (!doc) return;
+    const key = pageKeyFor(doc, pageIndex);
+    const pageSize = objectPageSizeFor(pageIndex);
+    if (custom) {
+      setCustomObjects((current) => {
+        const next = current ?? {};
+        const list = next[key] ?? [];
+        return {
+          ...next,
+          [key]: list.map((item) => {
+            if (item.id !== node.id) return item;
+            const patched = edit.patch as { photoId?: string } | undefined;
+            const photoId = item.kind === 'photo' ? (patched?.photoId ?? item.photoId) : undefined;
+            const ref = photoId ? photos.find((photo) => photo.id === photoId) : undefined;
+            return applyObjectEdit(
+              item,
+              edit,
+              pageSize,
+              ref && ref.height > 0 ? ref.width / ref.height : undefined,
+            );
+          }),
+        };
+      });
+      return;
+    }
+    const objectKey = objectKeyFor(node, objectIndex);
+    setObjectEdits((current) => {
+      const next = current ?? {};
+      const pageEdits = next[key] ?? {};
+      const previous = pageEdits[objectKey] ?? {};
+      return {
+        ...next,
+        [key]: {
+          ...pageEdits,
+          [objectKey]: {
+            ...previous,
+            ...(edit.transform ? { transform: edit.transform } : {}),
+            ...(edit.visible !== undefined ? { visible: edit.visible } : {}),
+            ...(edit.locked !== undefined ? { locked: edit.locked } : {}),
+            ...(edit.opacity !== undefined ? { opacity: edit.opacity } : {}),
+            ...(edit.z !== undefined ? { z: edit.z } : {}),
+            ...(edit.patch ? { patch: { ...(previous.patch ?? {}), ...edit.patch } } : {}),
+          },
+        },
+      };
+    });
+  };
+
+  const deleteObject = (pageIndex: number, objectIndex: number, node: ObjNode, custom: boolean) => {
+    if (!doc) return;
+    const key = pageKeyFor(doc, pageIndex);
+    if (custom) {
+      setCustomObjects((current) => {
+        const next = current ?? {};
+        return { ...next, [key]: (next[key] ?? []).filter((item) => item.id !== node.id) };
+      });
+    } else {
+      const objectKey = objectKeyFor(node, objectIndex);
+      setObjectEdits((current) => {
+        const next = current ?? {};
+        const pageEdits = next[key] ?? {};
+        return {
+          ...next,
+          [key]: {
+            ...pageEdits,
+            [objectKey]: { ...(pageEdits[objectKey] ?? {}), visible: false },
+          },
+        };
+      });
+    }
+    selectObject(null);
+  };
+
+  const deleteObjectAt = (objectIndex: number) => {
+    if (!doc) return;
+    const page = doc.pages[pageIndex];
+    const node = page?.objects[objectIndex];
+    if (!page || !node) return;
+    const custom = Object.values(doc.meta.customObjects ?? {})
+      .flat()
+      .some((item) => item.id === node.id);
+    deleteObject(pageIndex, objectIndex, node, custom);
+  };
+
+  const duplicateObjectAt = (objectIndex: number) => {
+    if (!doc) return;
+    const page = doc.pages[pageIndex];
+    const node = page?.objects[objectIndex];
+    if (!page || !node || node.kind === 'background') return;
+    const pageSize = objectPageSizeFor(pageIndex);
+    const clone = structuredClone(node);
+    const dx = node.transform.x + node.transform.w + 5 <= pageSize.w ? 5 : -5;
+    const dy = node.transform.y + node.transform.h + 5 <= pageSize.h ? 5 : -5;
+    const duplicate: ObjNode = {
+      ...clone,
+      id: uid(clone.kind),
+      locked: false,
+      visible: true,
+      z: maxZ(page.objects) + 1,
+      transform: clampTransformToPage(
+        { ...clone.transform, x: clone.transform.x + dx, y: clone.transform.y + dy },
+        pageSize,
+      ),
+    };
+    const key = pageKeyFor(doc, pageIndex);
+    setCustomObjects((current) => {
+      const next = current ?? {};
+      return { ...next, [key]: [...(next[key] ?? []), duplicate] };
+    });
+    selectObject(page.objects.length);
+    showHint(t('objectEditor.duplicated'));
+  };
+
+  const insertObject = (pageIndex: number, type: ObjectInsertType) => {
+    if (!doc) return;
+    const page = doc.pages[pageIndex];
+    if (!page) return;
+    const key = pageKeyFor(doc, pageIndex);
+    const pageSize = objectPageSizeFor(pageIndex);
+    const z = maxZ(page.objects) + 1;
+    const centered = (w: number, h: number, yRatio: number) => ({
+      x: Math.max(0, (pageSize.w - w) / 2),
+      y: Math.max(0, Math.min(pageSize.h - h, pageSize.h * yRatio)),
+      w,
+      h,
+      rotation: 0,
+    });
+    let node: ObjNode;
+    if (type === 'text') {
+      node = createTextNode({
+        text: t('objectEditor.newText'),
+        fontFamily: STYLE_FONT,
+        fontSizePt: 20,
+        color: style?.palette.ink ?? '#111827',
+        align: 'center',
+        z,
+        transform: centered(Math.min(100, pageSize.w * 0.5), 18, 0.4),
+      });
+    } else if (type === 'calendar') {
+      node = createCalendarNode({
+        layout: 'month',
+        month: page.month ?? 0,
+        fontFamily: STYLE_FONT,
+        color: style?.palette.ink ?? '#111827',
+        headerColor: style?.palette.ink ?? '#111827',
+        weekendColor: style?.palette.accent2 ?? '#e11d48',
+        gridLineColor: style?.palette.line ?? '#e5e7eb',
+        showGridLines: false,
+        z,
+        transform: centered(
+          Math.min(160, pageSize.w * 0.85),
+          Math.min(120, pageSize.h * 0.4),
+          0.55,
+        ),
+      });
+    } else if (type === 'shape') {
+      node = createDecorNode({
+        shape: 'rect',
+        fill: style?.palette.accentSoft ?? '#fde68a',
+        radiusMm: 3,
+        z,
+        transform: centered(Math.min(70, pageSize.w * 0.4), 40, 0.25),
+      });
+    } else if (type === 'emoji') {
+      node = createEmojiNode({
+        glyph: '✨',
+        fontSizePt: 72,
+        color: style?.palette.accent ?? '#111827',
+        z,
+        transform: centered(30, 30, 0.3),
+      });
+    } else if (type === 'table') {
+      node = createTableNode({
+        rows: 3,
+        cols: 3,
+        fontFamily: STYLE_FONT,
+        fontSizePt: 10,
+        color: style?.palette.ink ?? '#111827',
+        headerFill: style?.palette.accentSoft ?? '#f1f5f9',
+        borderColor: style?.palette.line ?? '#cbd5e1',
+        fill: style?.palette.bg ?? '#ffffff',
+        z,
+        transform: centered(Math.min(120, pageSize.w * 0.65), 60, 0.5),
+      });
+    } else {
+      node = createPhotoNode({
+        photoId: photos[0]?.id ?? PLACEHOLDER_PHOTO_ID,
+        crop: 'cover',
+        border: { widthMm: 0, color: '#ffffff', radiusMm: 2 },
+        z,
+        transform: centered(Math.min(100, pageSize.w * 0.5), 70, 0.2),
+      });
+    }
+    node = { ...node, transform: clampTransformToPage(node.transform, pageSize) };
+    setCustomObjects((current) => {
+      const next = current ?? {};
+      return { ...next, [key]: [...(next[key] ?? []), node] };
+    });
   };
 
   useEffect(
@@ -1727,7 +1842,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const familyTextRectForSlot = (key: string, name: string) => {
     const node = familyTextNodeForSlot(key, name);
     if (!node || !profile) return null;
-    const size = profile.pageTrimMm;
+    const page = pageForSlot(key);
+    const size = page ? pageSize(page) : profile.pageTrimMm;
     return {
       x: clamp(node.transform.x / size.w, 0, 1),
       y: clamp(node.transform.y / size.h, 0, 1),
@@ -1774,7 +1890,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       (object) => object.kind === 'photo' && object.name === 'month-photo',
     );
     if (!node || node.kind !== 'photo' || !node.visible) return null;
-    const size = profile.pageTrimMm;
+    const size = pageSize(page);
     const left = clamp(node.transform.x / size.w, 0, 1);
     const top = clamp(node.transform.y / size.h, 0, 1);
     const right = clamp((node.transform.x + node.transform.w) / size.w, 0, 1);
@@ -1806,7 +1922,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const currentCoverTexts = (): CoverTextSpec[] => {
     if (coverTexts) return coverTexts;
     const page = coverPage();
-    return page && profile ? coverTextsFromPage(page, profile.pageTrimMm) : [];
+    return page && profile ? coverTextsFromPage(page, pageSize(page)) : [];
   };
 
   const updateCoverText = (id: string, patch: Partial<CoverTextSpec>) => {
@@ -1872,7 +1988,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const coverTextRects = () => {
     const page = coverPage();
     if (!page || !profile) return [];
-    const size = profile.pageTrimMm;
+    const size = pageSize(page);
     return page.objects
       .filter((object) => object.kind === 'text' && coverTextId(object.name) !== null)
       .map((object) => ({
@@ -1891,7 +2007,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     if (!page || !profile) return null;
     const node = page.objects.find((object) => object.kind === 'photo' && object.visible);
     if (!node || node.kind !== 'photo') return null;
-    const size = profile.pageTrimMm;
+    const size = pageSize(page);
     return {
       x: clamp(node.transform.x / size.w, 0, 1),
       y: clamp(node.transform.y / size.h, 0, 1),
@@ -2086,6 +2202,11 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       captions,
       slotState,
       focusById,
+      objectEdits,
+      customObjects,
+      coverTexts,
+      coverPhoto,
+      posterOffsets,
     };
     const previous = snapshotRef.current;
     snapshotRef.current = next;
@@ -2094,6 +2215,17 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       historyGuard.current = false;
       return;
     }
+    const keys = (Object.keys(next) as Array<keyof EditorSnapshot>)
+      .filter((key) => previous[key] !== next[key])
+      .join(',');
+    const now = Date.now();
+    const structural = structuralSignature(previous) !== structuralSignature(next);
+    const burst =
+      !structural &&
+      keys === lastHistoryPush.current.keys &&
+      now - lastHistoryPush.current.at < HISTORY_MERGE_MS;
+    lastHistoryPush.current = structural ? { at: 0, keys: '' } : { at: now, keys };
+    if (burst) return;
     setPast((items) => [...items.slice(-29), previous]);
     setFuture([]);
   }, [
@@ -2110,10 +2242,16 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     captions,
     slotState,
     focusById,
+    objectEdits,
+    customObjects,
+    coverTexts,
+    coverPhoto,
+    posterOffsets,
   ]);
 
   const applySnapshot = (snapshot: EditorSnapshot) => {
     historyGuard.current = true;
+    lastHistoryPush.current = { at: 0, keys: '' };
     snapshotRef.current = snapshot;
     setTypeId(snapshot.typeId);
     setProfileId(snapshot.profileId);
@@ -2128,6 +2266,13 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setCaptions(snapshot.captions);
     setSlotState(snapshot.slotState);
     setFocusById(snapshot.focusById);
+    setObjectEdits(snapshot.objectEdits);
+    setCustomObjects(snapshot.customObjects);
+    setCoverTexts(snapshot.coverTexts);
+    setCoverPhoto(snapshot.coverPhoto);
+    setPosterOffsets(snapshot.posterOffsets);
+    setEditingTextIndex(null);
+    setTextSelection({ start: 0, end: 0 });
   };
 
   const stepBack = () => {
@@ -2151,16 +2296,74 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const historyBack = useEffectEvent(stepBack);
   const historyForward = useEffectEvent(stepForward);
 
-  useEffect(() => {
-    if (step === 1) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') return;
-      const target = event.target as HTMLElement | null;
-      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+  const editorKey = useEffectEvent((event: KeyboardEvent) => {
+    if (photoEditorKey || objectPhotoEdit) return;
+    const target = event.target as HTMLElement | null;
+    if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)))
+      return;
+    const modifier = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+    if (modifier && key === 'z') {
       event.preventDefault();
       if (event.shiftKey) historyForward();
       else historyBack();
+      return;
+    }
+    if (modifier && key === 'y') {
+      event.preventDefault();
+      historyForward();
+      return;
+    }
+    if (step !== 3 || !doc) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (editingTextIndex !== null) editTextObject(null);
+      else selectObject(null);
+      return;
+    }
+    if (objectSelection === null || editingTextIndex !== null) return;
+    const page = doc.pages[pageIndex];
+    const node = page?.objects[objectSelection];
+    if (!page || !node || node.kind === 'background') return;
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      deleteObjectAt(objectSelection);
+      return;
+    }
+    if (modifier && key === 'd') {
+      event.preventDefault();
+      duplicateObjectAt(objectSelection);
+      return;
+    }
+    const moves: Record<string, [number, number]> = {
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
     };
+    const move = moves[event.key];
+    if (!move || node.locked) return;
+    event.preventDefault();
+    const pageSize = objectPageSizeFor(pageIndex);
+    const amount = event.shiftKey ? 10 : 1;
+    const transform = clampTransformToPage(
+      {
+        ...node.transform,
+        x: node.transform.x + move[0] * amount,
+        y: node.transform.y + move[1] * amount,
+      },
+      pageSize,
+    );
+    if (transform.x === node.transform.x && transform.y === node.transform.y) return;
+    const custom = Object.values(doc.meta.customObjects ?? {})
+      .flat()
+      .some((item) => item.id === node.id);
+    patchObject(pageIndex, objectSelection, node, { transform }, custom);
+  });
+
+  useEffect(() => {
+    if (step === 1) return;
+    const onKey = (event: KeyboardEvent) => editorKey(event);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [step]);
@@ -2179,6 +2382,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setTypeId(next);
     setProfileId(nextProfileId);
     setStyleId((current) => current || PREVIEW_STYLE);
+    setObjectEdits(undefined);
+    setCustomObjects(undefined);
+    selectObject(null);
     setBanner(null);
     assignDemoSlots(nextProfileId, photos);
   };
@@ -2187,6 +2393,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     const parent = TYPES.find((type) => type.profileIds.includes(next.id));
     if (parent && typeId !== parent.id) chooseType(parent.id);
     setProfileId(next.id);
+    setObjectEdits(undefined);
+    setCustomObjects(undefined);
+    selectObject(null);
     setBanner(null);
   };
 
@@ -2194,6 +2403,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setStyleId(next.id);
     setCalendarLayout(styleCalendarLayout(next.id));
     setSelectedElement(null);
+    setObjectEdits(undefined);
+    setCustomObjects(undefined);
+    selectObject(null);
   };
 
   const openUpload = (target: string | 'all') => {
@@ -2231,6 +2443,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
             if (!isDemoPhotoId(photo.id)) await photoManager.removePhoto(photo.id);
           }
         })();
+        slotKeys.forEach((key) => clearSlotPhotoEdits(key));
         setPhotos(result.added);
         setPhotoSource('own');
         setSlotState(
@@ -2238,12 +2451,18 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         );
       } else {
         const picked = result.added[0]!;
+        clearSlotPhotoEdits(target);
         setPhotos((current) =>
           current.some((photo) => photo.id === picked.id) ? current : [...current, picked],
         );
         setSlotState((current) => ({
           ...current,
-          [target]: { ...(current[target] ?? { mode: 'auto' as const }), photoId: picked.id },
+          [target]: {
+            ...(current[target] ?? { mode: 'auto' as const }),
+            photoId: picked.id,
+            crop: undefined,
+            rotation: undefined,
+          },
         }));
       }
     } catch {
@@ -2253,7 +2472,40 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     }
   };
 
+  const clearSlotPhotoEdits = (key: string) => {
+    const pageIndex = pageIndexForSlot(key);
+    const node = photoNodeForSlot(key);
+    if (!doc || pageIndex < 0 || !node) return;
+    const page = doc.pages[pageIndex];
+    const objectIndex = page ? page.objects.indexOf(node) : -1;
+    if (!page || objectIndex < 0) return;
+    const pageKey = pageKeyFor(doc, pageIndex);
+    const objectKey = objectKeyFor(node, objectIndex);
+    setObjectEdits((current) => {
+      const pageEdits = current?.[pageKey];
+      const edit = pageEdits?.[objectKey];
+      if (!pageEdits || !edit?.patch) return current;
+      const patch = { ...edit.patch } as Record<string, unknown>;
+      let changed = false;
+      for (const field of PHOTO_PATCH_FIELDS) {
+        if (field in patch) {
+          delete patch[field];
+          changed = true;
+        }
+      }
+      if (!changed) return current;
+      const nextPage = { ...pageEdits };
+      const nextEdit: ObjectEdit = { ...edit };
+      if (Object.keys(patch).length) nextEdit.patch = patch as ObjectEdit['patch'];
+      else delete nextEdit.patch;
+      if (Object.keys(nextEdit).length) nextPage[objectKey] = nextEdit;
+      else delete nextPage[objectKey];
+      return { ...current, [pageKey]: nextPage };
+    });
+  };
+
   const updateSlot = (key: string, patch: Partial<SlotConfig>) => {
+    clearSlotPhotoEdits(key);
     setSlotState((current) => ({
       ...current,
       [key]: { ...(current[key] ?? { mode: 'auto' as const }), ...patch },
@@ -2261,13 +2513,161 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   };
 
   const setSlotMode = (key: string, mode: SlotMode) => {
+    clearSlotPhotoEdits(key);
     setSlotState((current) => ({
       ...current,
-      [key]: { ...(current[key] ?? { mode }), mode },
+      [key]: {
+        ...(current[key] ?? { mode }),
+        mode,
+        ...(mode === 'auto' ? { crop: undefined } : {}),
+      },
     }));
   };
 
+  const resetSlotPhoto = (key: string) => {
+    const photoId = slotState[key]?.photoId;
+    updateSlot(key, {
+      mode: 'auto',
+      crop: undefined,
+      rotation: undefined,
+      brightness: undefined,
+      contrast: undefined,
+      saturation: undefined,
+      blur: undefined,
+      grayscale: undefined,
+      sepia: undefined,
+      hueRotate: undefined,
+    });
+    if (photoId) {
+      setFocusById((current) => {
+        if (!current[photoId]) return current;
+        const next = { ...current };
+        delete next[photoId];
+        return next;
+      });
+    }
+  };
+
+  const openPhotoEditor = (key: string) => {
+    if (slotState[key]?.photoId) setPhotoEditorKey(key);
+  };
+
+  const openObjectPhotoEditor = (index: number) => {
+    if (doc) setObjectPhotoEdit({ pageIndex, objectIndex: index });
+  };
+  const applyObjectPhotoEdit = (value: PhotoEditValue) => {
+    if (!doc || !objectPhotoEdit) return;
+    const page = doc.pages[objectPhotoEdit.pageIndex];
+    const node = page?.objects[objectPhotoEdit.objectIndex];
+    if (!page || !node || node.kind !== 'photo') return;
+    const neutral = (amount: number) => (Math.abs(amount - 1) < 0.001 ? undefined : amount);
+    const neutralZero = (amount: number) => (Math.abs(amount) < 0.001 ? undefined : amount);
+    const turned = ((((value.rotation + 180) % 360) + 360) % 360) - 180;
+    const adjusted =
+      value.brightness !== 1 ||
+      value.contrast !== 1 ||
+      value.saturation !== 1 ||
+      value.blur !== 0 ||
+      value.grayscale !== 0 ||
+      value.sepia !== 0 ||
+      value.hueRotate !== 0;
+    const filters = adjusted
+      ? {
+          ...defaultPhotoFilters(),
+          brightness: value.brightness,
+          contrast: value.contrast,
+          saturation: value.saturation,
+          blur: value.blur,
+          grayscale: value.grayscale,
+          sepia: value.sepia,
+          hueRotate: value.hueRotate,
+        }
+      : undefined;
+    const photoIndex =
+      page.objects.slice(0, objectPhotoEdit.objectIndex + 1).filter((item) => item.kind === 'photo')
+        .length - 1;
+    const slotKey =
+      page.role === 'poster'
+        ? `month-${photoIndex}`
+        : page.role === 'cover' && photoIndex === 0
+          ? 'cover'
+          : (page.role === 'month' || page.role === 'ribbon') &&
+              page.month !== undefined &&
+              photoIndex === 0
+            ? `month-${page.month}`
+            : null;
+    if (slotKey && slotState[slotKey]?.photoId === node.photoId) {
+      setSlotState((current) => {
+        const slot = current[slotKey];
+        if (!slot || slot.photoId !== node.photoId) return current;
+        return {
+          ...current,
+          [slotKey]: {
+            ...slot,
+            mode: value.crop ? 'auto' : slot.mode,
+            crop: value.crop,
+            rotation: Math.abs(turned) < 0.001 ? undefined : turned,
+            brightness: neutral(value.brightness),
+            contrast: neutral(value.contrast),
+            saturation: neutral(value.saturation),
+            blur: neutralZero(value.blur),
+            grayscale: neutralZero(value.grayscale),
+            sepia: neutralZero(value.sepia),
+            hueRotate: neutralZero(value.hueRotate),
+          },
+        };
+      });
+    }
+    const custom = Object.values(doc.meta.customObjects ?? {})
+      .flat()
+      .some((item) => item.id === node.id);
+    patchObject(
+      objectPhotoEdit.pageIndex,
+      objectPhotoEdit.objectIndex,
+      node,
+      {
+        patch: {
+          ...(value.crop
+            ? { crop: 'cover' as const, cropRect: value.crop, cropAuto: false }
+            : { cropRect: undefined, cropAuto: false }),
+          contentRotation: Math.abs(turned) < 0.001 ? undefined : turned,
+          filters,
+        },
+      },
+      custom,
+    );
+    setObjectPhotoEdit(null);
+  };
+
+  const applyPhotoEdit = (key: string, value: PhotoEditValue) => {
+    const neutral = (amount: number) => (Math.abs(amount - 1) < 0.001 ? undefined : amount);
+    const neutralZero = (amount: number) => (Math.abs(amount) < 0.001 ? undefined : amount);
+    const turned = ((((value.rotation + 180) % 360) + 360) % 360) - 180;
+    clearSlotPhotoEdits(key);
+    setSlotState((current) => {
+      const slot = current[key] ?? { mode: 'auto' as const };
+      return {
+        ...current,
+        [key]: {
+          ...slot,
+          mode: value.crop ? 'auto' : slot.mode,
+          crop: value.crop,
+          rotation: Math.abs(turned) < 0.001 ? undefined : turned,
+          brightness: neutral(value.brightness),
+          contrast: neutral(value.contrast),
+          saturation: neutral(value.saturation),
+          blur: neutralZero(value.blur),
+          grayscale: neutralZero(value.grayscale),
+          sepia: neutralZero(value.sepia),
+          hueRotate: neutralZero(value.hueRotate),
+        },
+      };
+    });
+    setPhotoEditorKey(null);
+  };
+
   const clearSlot = (key: string) => {
+    clearSlotPhotoEdits(key);
     setSlotState((current) => {
       const next = { ...current };
       delete next[key];
@@ -2276,6 +2676,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   };
 
   const applyModeToAll = (mode: SlotMode) => {
+    slotKeys.forEach((key) => clearSlotPhotoEdits(key));
     setSlotState((current) => {
       const next = { ...current };
       slotKeys.forEach((key) => {
@@ -2352,6 +2753,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setProfileId(null);
     setStyleId(PREVIEW_STYLE);
     setCalendarLayout(styleCalendarLayout(PREVIEW_STYLE));
+    setObjectEdits(undefined);
+    setCustomObjects(undefined);
+    selectObject(null);
     setBirthdays([]);
     setCaptions([]);
     setPhotoSource('demo');
@@ -2374,7 +2778,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setCoverPhoto(undefined);
     setPosterOffsets(undefined);
     setSelectedTextId(null);
-    setPreviewZoomed(false);
+    setPreviewZoom(1);
     snapshotRef.current = null;
     historyGuard.current = true;
   };
@@ -2418,6 +2822,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     return doc.id;
   };
 
+  /** Scrolls the sticky side panel only, so opening a block never jumps the page. */
   const toggleExpanded = (key: string) => {
     const next = expandedSlot === key ? null : key;
     setExpandedSlot(next);
@@ -2445,14 +2850,19 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const goTo = (target: number) => {
     if (!canVisit(target)) return;
     if (target < 3) setLoadedDoc(null);
-    if (target === 3) setPageIndex(0);
+    if (target === 3) {
+      setPageIndex(0);
+      selectObject(null);
+    }
     setSettingsOpen(false);
     setStep(target);
   };
   const nextFromPhotos = () => {
     saveDraft();
     setPageIndex(0);
+    selectObject(null);
     setSettingsOpen(false);
+    setPreviewZoom(1);
     setStep(3);
   };
 
@@ -2462,10 +2872,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const canRedo = future.length > 0;
 
   const selectedEdit = selectedSlot ? slotState[selectedSlot] : undefined;
-  const selectedRotation = selectedEdit?.rotation ?? 0;
-  const selectedBrightness = selectedEdit?.brightness ?? 1;
-  const selectedContrast = selectedEdit?.contrast ?? 1;
-  const selectedSaturation = selectedEdit?.saturation ?? 1;
   const selectedSlotLabel = selectedSlot
     ? selectedSlot === 'cover'
       ? t('create.cover')
@@ -2555,7 +2961,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   >
                     {done ? <Check size={12} /> : item.n}
                   </span>
-                  {t(item.key)}
+                  <span className={cn(!active && 'hidden sm:inline')}>{t(item.key)}</span>
                 </button>
               </li>
             );
@@ -2651,6 +3057,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                             <span className="min-w-0">
                               <span className="block text-sm font-bold">{t(item.nameKey)}</span>
                               <span className="mt-0.5 block text-xs text-[var(--muted)]">
+                                {item.construction === 'desk-tent'
+                                  ? `${t('create.printBlock')}: `
+                                  : ''}
                                 {formatLabel(item.pageTrimMm)} {t('common.mm')}
                               </span>
                               <span className="mt-0.5 block text-xs leading-snug text-[var(--muted)]">
@@ -2660,7 +3069,11 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                 })}
                                 {item.bindingEdgeMm
                                   ? ' · ' +
-                                    t('create.printSpine') +
+                                    t(
+                                      item.construction === 'desk-tent'
+                                        ? 'create.printSpring'
+                                        : 'create.printSpine',
+                                    ) +
                                     '\u00A0' +
                                     item.bindingEdgeMm +
                                     '\u00A0' +
@@ -2681,6 +3094,16 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                 {t('create.printPdf')}: {formatLabel(mediaSize(item))}{' '}
                                 {t('common.mm')}
                               </span>
+                              {item.construction === 'desk-tent' && item.productMm ? (
+                                <span className="block text-xs text-[var(--muted)]">
+                                  {t('create.printStand')}:{' '}
+                                  {formatLabel({
+                                    w: item.productMm.w,
+                                    h: item.productMm.h,
+                                  })}
+                                  ×{item.productMm.d} {t('common.mm')}
+                                </span>
+                              ) : null}
                             </span>
                             {selected ? (
                               <Check size={16} className="ml-auto shrink-0 text-[var(--primary)]" />
@@ -2779,6 +3202,14 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   </button>
                 ))}
               </div>
+              <button
+                type="button"
+                className="pcs-btn mt-3 w-full text-xs"
+                onClick={applyGeneratedDesign}
+                title={t('create.aiDesignHint')}
+              >
+                <Sparkles size={14} /> {t('create.aiDesign')}
+              </button>
               <p className="mt-2 text-xs leading-snug text-[var(--muted)]">
                 {t('create.styleSubtitle')}
               </p>
@@ -2801,7 +3232,11 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                       }) +
                       (profile.bindingEdgeMm
                         ? ' · ' +
-                          t('create.printSpine') +
+                          t(
+                            profile.construction === 'desk-tent'
+                              ? 'create.printSpring'
+                              : 'create.printSpine',
+                          ) +
                           '\u00A0' +
                           profile.bindingEdgeMm +
                           '\u00A0' +
@@ -2918,7 +3353,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     slotState={slotState}
                     photos={photos}
                     locale={locale}
-                    focusById={focusById}
                     posterKey={
                       slotKeys.includes(posterFocusKey)
                         ? posterFocusKey
@@ -2928,9 +3362,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     modeLabel={modeLabel}
                     modeIcon={modeIcon}
                     cropRectFor={slotCropRect}
-                    onFocus={(photoId, focus) =>
-                      setFocusById((current) => ({ ...current, [photoId]: focus }))
-                    }
+                    onEditPhoto={openPhotoEditor}
                     onSelectPoster={setPosterFocusKey}
                     onUpload={(key) => openUpload(key)}
                     onMode={setSlotMode}
@@ -2960,12 +3392,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   const photoRect = photoRectForSlot(key);
                   const rulerSize = pageRulerSizeForSlot(key);
                   const mode = slot?.mode ?? 'auto';
-                  const frameNode = photoNodeForSlot(key);
-                  const imageAspect =
-                    photo && photo.width && photo.height ? photo.width / photo.height : 1;
-                  const cropAspect = frameNode
-                    ? frameNode.transform.w / frameNode.transform.h / imageAspect
-                    : 1;
                   const isExpanded = expandedSlot === key;
                   return (
                     <div
@@ -2983,24 +3409,17 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                           <SlotPhoto
                             photo={photo}
                             mode={mode}
-                            focus={photo ? focusById[photo.id] : undefined}
                             cropRect={cropRect}
-                            cropEditing={cropKey === key}
-                            cropAspect={cropAspect}
-                            onCropChange={(rect) => updateSlot(key, { crop: rect })}
-                            onFocus={(focus) => {
-                              if (photo)
-                                setFocusById((current) => ({ ...current, [photo.id]: focus }));
-                            }}
                             emptyLabel={t('create.noPhoto')}
+                            openLabel={t('create.photoEdit')}
+                            onOpen={() => openPhotoEditor(key)}
                           />
                           <span className="text-sm font-bold">{label}</span>
-                          <span className="text-xs text-[var(--muted)]">{modeLabel(mode)}</span>
-                          {cropKey === key ? (
-                            <span className="text-center text-xs leading-snug text-[var(--primary)]">
-                              {t('create.photoCropHint')}
-                            </span>
-                          ) : null}
+                          <span className="text-xs text-[var(--muted)]">
+                            {mode === 'auto' && slot?.crop
+                              ? t('create.photoModeManual')
+                              : modeLabel(mode)}
+                          </span>
                         </div>
                       ) : null}
 
@@ -3049,21 +3468,29 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                         className="absolute inset-x-0 top-0 bg-[var(--muted)]/10"
                                         style={{
                                           height:
-                                            (bindingEdgeMm / profile.pageTrimMm.h) * 100 + '%',
+                                            (bindingEdgeMm / (rulerSize ?? profile.pageTrimMm).h) *
+                                              100 +
+                                            '%',
                                         }}
                                       />
                                     ) : null}
                                     <div
                                       className="absolute border border-dashed border-[var(--muted)]/50"
                                       style={{
-                                        left: (safeMm / profile.pageTrimMm.w) * 100 + '%',
-                                        right: (safeMm / profile.pageTrimMm.w) * 100 + '%',
+                                        left:
+                                          (safeMm / (rulerSize ?? profile.pageTrimMm).w) * 100 +
+                                          '%',
+                                        right:
+                                          (safeMm / (rulerSize ?? profile.pageTrimMm).w) * 100 +
+                                          '%',
                                         top:
                                           ((bindingEdgeMm > 0 ? bindingSafeMm : safeMm) /
-                                            profile.pageTrimMm.h) *
+                                            (rulerSize ?? profile.pageTrimMm).h) *
                                             100 +
                                           '%',
-                                        bottom: (safeMm / profile.pageTrimMm.h) * 100 + '%',
+                                        bottom:
+                                          (safeMm / (rulerSize ?? profile.pageTrimMm).h) * 100 +
+                                          '%',
                                       }}
                                     />
                                   </div>
@@ -3265,21 +3692,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                               {modeIcon(option)}
                             </IconButton>
                           ))}
-                          <IconButton
-                            label={t('create.photoCrop')}
-                            active={cropKey === key}
-                            disabled={!photo}
-                            onClick={() => {
-                              setExpandedSlot(null);
-                              setCropKey((current) => (current === key ? null : key));
-                            }}
-                          >
-                            <Crop size={15} />
-                          </IconButton>
                           {photoRect ? (
                             <IconButton
                               label={t('create.photoMove')}
-                              active={selectedElement === 'photo'}
+                              active={selectedElement === 'photo' && selectedSlot === key}
                               onClick={() => selectElement('photo', key)}
                             >
                               <Move size={15} />
@@ -3304,6 +3720,34 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                 })
               )}
             </div>
+            {(() => {
+              if (!photoEditorKey) return null;
+              const slot = slotState[photoEditorKey];
+              const photo = photos.find((item) => item.id === slot?.photoId);
+              const node = photoNodeForSlot(photoEditorKey);
+              if (!slot || !photo || !node) return null;
+              return (
+                <PhotoEditorDialog
+                  key={photoEditorKey + ':' + photo.id}
+                  photo={photo}
+                  frameMm={{ w: node.transform.w, h: node.transform.h }}
+                  value={{
+                    crop: slot.crop,
+                    rotation: slot.rotation ?? 0,
+                    brightness: slot.brightness ?? 1,
+                    contrast: slot.contrast ?? 1,
+                    saturation: slot.saturation ?? 1,
+                    blur: slot.blur ?? 0,
+                    grayscale: slot.grayscale ?? 0,
+                    sepia: slot.sepia ?? 0,
+                    hueRotate: slot.hueRotate ?? 0,
+                  }}
+                  startCrop={slotCropRect(photoEditorKey)}
+                  onApply={(value) => applyPhotoEdit(photoEditorKey, value)}
+                  onCancel={() => setPhotoEditorKey(null)}
+                />
+              );
+            })()}
             {settingsOpen ? (
               <button
                 type="button"
@@ -3348,74 +3792,18 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     {t('create.blockGlobalHint')}
                   </p>
                   <div className="space-y-2 border-t border-[var(--border)] pt-3">
-                    <p className="pcs-label">{t('create.sectionPhotoAdjust')}</p>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <RangeField
-                        label={t('create.photoHorizon')}
-                        value={Number(selectedRotation.toFixed(1))}
-                        min={-15}
-                        max={15}
-                        step={0.5}
-                        suffix="°"
-                        onChange={(value) => updateSlot(selectedSlot, { rotation: value })}
-                      />
-                      <RangeField
-                        label={t('create.photoBrightness')}
-                        value={Math.round(selectedBrightness * 100)}
-                        min={60}
-                        max={150}
-                        step={1}
-                        suffix="%"
-                        onChange={(value) => updateSlot(selectedSlot, { brightness: value / 100 })}
-                      />
-                      <RangeField
-                        label={t('create.photoContrast')}
-                        value={Math.round(selectedContrast * 100)}
-                        min={60}
-                        max={150}
-                        step={1}
-                        suffix="%"
-                        onChange={(value) => updateSlot(selectedSlot, { contrast: value / 100 })}
-                      />
-                      <RangeField
-                        label={t('create.photoSaturation')}
-                        value={Math.round(selectedSaturation * 100)}
-                        min={0}
-                        max={200}
-                        step={1}
-                        suffix="%"
-                        onChange={(value) => updateSlot(selectedSlot, { saturation: value / 100 })}
-                      />
-                    </div>
-                  </div>
-                  <div className="space-y-2 border-t border-[var(--border)] pt-3">
                     <button
                       type="button"
-                      className="pcs-btn w-full text-xs"
-                      onClick={() => {
-                        setCropKey(selectedSlot);
-                        setExpandedSlot(null);
-                        requestAnimationFrame(() => {
-                          document
-                            .querySelector('[data-slot-row="' + selectedSlot + '"]')
-                            ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-                        });
-                      }}
+                      className="pcs-btn pcs-btn--primary w-full text-xs"
+                      disabled={!selectedEdit?.photoId}
+                      onClick={() => openPhotoEditor(selectedSlot)}
                     >
-                      <Crop size={14} /> {t('create.photoCrop')}
+                      <SlidersHorizontal size={14} /> {t('create.photoEdit')}
                     </button>
                     <button
                       type="button"
                       className="pcs-btn w-full text-xs"
-                      onClick={() =>
-                        updateSlot(selectedSlot, {
-                          crop: undefined,
-                          rotation: undefined,
-                          brightness: undefined,
-                          contrast: undefined,
-                          saturation: undefined,
-                        })
-                      }
+                      onClick={() => resetSlotPhoto(selectedSlot)}
                     >
                       {t('create.photoAdjustReset')}
                     </button>
@@ -4205,7 +4593,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
             <Settings2 size={16} /> {t('create.settings')}
           </button>
 
-          <div className="sticky bottom-0 z-10 -mx-4 mt-5 flex items-center gap-2 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
+          <div className="sticky bottom-0 z-20 -mx-4 mt-5 flex items-center gap-2 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border sm:px-4">
             <button
               type="button"
               className="pcs-btn"
@@ -4237,22 +4625,46 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
           </h2>
           <p className="mt-1 text-sm text-[var(--muted)]">{t('create.previewSubtitle')}</p>
 
-          <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_240px]">
-            <div className="relative">
-              <PageCanvas doc={doc} pageIndex={pageIndex} locale={locale} zoomed={previewZoomed} />
-              <button
-                type="button"
-                onClick={() => setPreviewZoomed((value) => !value)}
-                aria-label={previewZoomed ? t('common.zoomOut') : t('common.zoomIn')}
-                title={previewZoomed ? t('common.zoomOut') : t('common.zoomIn')}
-                className="pcs-zoom absolute right-3 top-3 z-10 inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--surface)]/90 text-[var(--text)] shadow-sm ring-1 ring-[var(--border)] transition hover:bg-[var(--surface-2)]"
-              >
-                {previewZoomed ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-              </button>
-            </div>
+          <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <ObjectEditor
+              doc={doc}
+              pageIndex={pageIndex}
+              locale={locale}
+              zoom={previewZoom}
+              selectedIndex={objectSelection}
+              editingTextIndex={editingTextIndex}
+              textSelection={textSelection}
+              onSelect={selectObject}
+              onEditText={editTextObject}
+              onEditPhoto={openObjectPhotoEditor}
+              onTextSelection={setTextSelection}
+              onPatch={patchObject}
+              onInsert={insertObject}
+              onDuplicate={duplicateObjectAt}
+              onDelete={deleteObjectAt}
+              onZoomChange={setPreviewZoom}
+              onBoundary={() => showHint(t('objectEditor.boundary'))}
+              onGenerateDesign={applyGeneratedDesign}
+            />
 
             <div className="flex flex-col gap-3">
-              <div className="pcs-card flex max-h-[46vh] flex-col p-3">
+              <div className="pcs-card p-3">
+                <SelectField
+                  label={t('create.yearLabel')}
+                  value={String(year)}
+                  onChange={(value) => {
+                    setYear(Number(value));
+                    selectObject(null);
+                  }}
+                >
+                  {[2024, 2025, 2026, 2027, 2028, 2029, 2030].map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
+              <div className="pcs-card flex max-h-[32vh] flex-col p-3">
                 <p className="px-1 pb-2 text-xs font-semibold text-[var(--muted)]">
                   {t('create.page', { current: pageIndex + 1, total: totalPages })}
                 </p>
@@ -4261,7 +4673,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     <li key={item.id}>
                       <button
                         type="button"
-                        onClick={() => setPageIndex(index)}
+                        onClick={() => {
+                          setPageIndex(index);
+                          selectObject(null);
+                        }}
                         className={cn(
                           'w-full rounded-lg px-2 py-1.5 text-left text-sm',
                           index === pageIndex
@@ -4275,10 +4690,55 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   ))}
                 </ul>
               </div>
+              <ObjectInspector
+                doc={doc}
+                pageIndex={pageIndex}
+                selectedIndex={objectSelection}
+                selection={textSelection}
+                onSelectionChange={setTextSelection}
+                onEditText={editTextObject}
+                onSelect={selectObject}
+                onEditPhoto={openObjectPhotoEditor}
+                onPatch={patchObject}
+                onDelete={deleteObject}
+              />
             </div>
           </div>
 
-          <div className="sticky bottom-0 z-10 -mx-4 mt-5 flex flex-wrap items-center gap-2 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
+          {(() => {
+            if (!objectPhotoEdit) return null;
+            const page = doc.pages[objectPhotoEdit.pageIndex];
+            const node = page?.objects[objectPhotoEdit.objectIndex];
+            if (!page || !node || node.kind !== 'photo') return null;
+            const photo = photos.find((item) => item.id === node.photoId);
+            if (!photo) return null;
+            return (
+              <PhotoEditorDialog
+                key={`object:${node.id}:${photo.id}`}
+                photo={photo}
+                frameMm={{ w: node.transform.w, h: node.transform.h }}
+                value={{
+                  crop: node.cropRect && !node.cropAuto ? node.cropRect : undefined,
+                  rotation: node.contentRotation ?? 0,
+                  brightness: node.filters?.brightness ?? 1,
+                  contrast: node.filters?.contrast ?? 1,
+                  saturation: node.filters?.saturation ?? 1,
+                  blur: node.filters?.blur ?? 0,
+                  grayscale: node.filters?.grayscale ?? 0,
+                  sepia: node.filters?.sepia ?? 0,
+                  hueRotate: node.filters?.hueRotate ?? 0,
+                }}
+                startCrop={node.cropRect}
+                onApply={applyObjectPhotoEdit}
+                onCancel={() => setObjectPhotoEdit(null)}
+              />
+            );
+          })()}
+
+          <div
+            data-testid="step3-footer"
+            className="sticky bottom-0 z-10 -mx-4 mt-5 flex flex-wrap items-center gap-2 border-t border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none"
+          >
             <button
               type="button"
               className="pcs-btn"
@@ -4289,14 +4749,17 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
             >
               <ArrowLeft size={15} /> {t('create.back')}
             </button>
-            <span className="ml-auto text-xs text-[var(--muted)]">
+            <span className="ml-auto hidden text-xs text-[var(--muted)] sm:inline">
               {flags.paymentsEnabled ? t('create.exportPrintHint') : t('create.exportProofHint')}
             </span>
             <button
               type="button"
-              className="pcs-btn pcs-btn--primary"
+              className="pcs-btn pcs-btn--primary ml-auto sm:ml-0"
               onClick={() => void onExport()}
               disabled={busy}
+              title={
+                flags.paymentsEnabled ? t('create.exportPrintHint') : t('create.exportProofHint')
+              }
             >
               {busy ? <Loader2 size={15} className="animate-spin" /> : <FileDown size={15} />}
               {t('create.export')}

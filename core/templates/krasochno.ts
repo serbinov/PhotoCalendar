@@ -283,7 +283,7 @@ export function buildKrasochnoPosterPage(ctx: KrasochnoContext): Page {
   const footerY = size.h - footerHeight;
   result.objects.push(
     createTextNode({
-      text: ctx.studio ?? 'КРАСОЧНО',
+      text: ctx.studio ?? (ctx.locale === 'ru' ? 'КРАСОЧНО' : 'VIVID'),
       fontFamily: KRASOCHNO_DISPLAY,
       fontSizePt: Math.round(size.h * 0.03),
       color: KRASOCHNO_ORANGE,
@@ -347,7 +347,7 @@ export function buildKrasochnoPages(ctx: KrasochnoContext): Page[] {
     );
     final.objects.push(
       createTextNode({
-        text: ctx.studio ?? 'КРАСОЧНО',
+        text: ctx.studio ?? (ctx.locale === 'ru' ? 'КРАСОЧНО' : 'VIVID'),
         fontFamily: KRASOCHNO_DISPLAY,
         fontSizePt: Math.round(size.h * 0.04),
         color: KRASOCHNO_INK,

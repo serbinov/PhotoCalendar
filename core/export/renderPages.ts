@@ -4,8 +4,12 @@ import type { Locale } from '@/lib/locales';
 import { generateCalendar } from '@/core/calendar/calendarEngine';
 import { buildYearGrid, monthTitle } from '@/core/calendar/calendarLayout';
 import { brushPolygon } from '@/core/editor/brushPath';
+import { EMOJI_FONT } from '@/core/editor/fonts';
+import { stripVariationSelectors, wrapTextWithRuns } from '@/core/editor/textRuns';
 import { qrBit, qrMatrix } from '@/core/qr/qr';
 import { weekdayShort } from '@/lib/dateFormat';
+import { componentTrimMm } from '@/core/print/printProfiles';
+import { extendIntoBleed } from './prepress';
 
 export interface RenderOptions {
   /** Target DPI, clamped for very large formats. */
@@ -79,21 +83,13 @@ function drawText(
   ctx.textBaseline = 'top';
   const maxWidth = node.transform.w * pxPerMm;
   const lineHeight = fontSize * node.lineHeight;
-  const lines: string[] = [];
-  const text = node.text.replace(/\uFE0F/g, '');
-  for (const paragraph of text.split('\n')) {
-    let line = '';
-    for (const word of paragraph.split(' ')) {
-      const test = line ? `${line} ${word}` : word;
-      if (ctx.measureText(test).width > maxWidth && line) {
-        lines.push(line);
-        line = word;
-      } else {
-        line = test;
-      }
-    }
-    lines.push(line);
-  }
+  const lines = wrapTextWithRuns(
+    node.text,
+    node.runs,
+    maxWidth,
+    (value) => ctx.measureText(stripVariationSelectors(value)).width,
+    node.color,
+  );
   const totalHeight = lines.length * lineHeight;
   const boxHeight = node.transform.h * pxPerMm;
   const verticalAlign = node.verticalAlign ?? 'top';
@@ -104,22 +100,125 @@ function drawText(
         ? Math.max(0, boxHeight - totalHeight)
         : 0;
   lines.forEach((line, index) => {
-    const width = ctx.measureText(line).width;
-    let x = 0;
-    if (node.align === 'center') x = (maxWidth - width) / 2;
-    else if (node.align === 'right') x = maxWidth - width;
+    const x =
+      node.align === 'center'
+        ? (maxWidth - line.width) / 2
+        : node.align === 'right'
+          ? maxWidth - line.width
+          : 0;
     const y = offsetY + index * lineHeight;
-    ctx.fillText(line, x, y);
-    if (node.underline) {
+    let cursor = x;
+    for (const segment of line.segments) {
+      ctx.fillStyle = segment.color ?? node.color;
+      const glyphs = stripVariationSelectors(segment.text);
+      ctx.fillText(glyphs, cursor, y);
+      cursor += ctx.measureText(glyphs).width;
+    }
+    if (node.underline && line.text) {
       ctx.strokeStyle = node.color;
       ctx.lineWidth = Math.max(1, fontSize * 0.05);
       ctx.beginPath();
       ctx.moveTo(x, y + fontSize * 0.98);
-      ctx.lineTo(x + width, y + fontSize * 0.98);
+      ctx.lineTo(x + line.width, y + fontSize * 0.98);
       ctx.stroke();
     }
   });
-  void totalHeight;
+}
+
+function drawTable(
+  ctx: CanvasRenderingContext2D,
+  node: Extract<ObjNode, { kind: 'table' }>,
+  pxPerMm: number,
+  dpi: number,
+): void {
+  const w = node.transform.w * pxPerMm;
+  const h = node.transform.h * pxPerMm;
+  const cols = Math.max(1, node.cols);
+  const rows = Math.max(1, node.rows);
+  const cellW = w / cols;
+  const cellH = h / rows;
+  const padding = Math.max(0, node.cellPaddingMm * pxPerMm);
+  const fontPx = Math.max(1, node.fontSizePt * (dpi / 72));
+  const lineHeight = fontPx * node.lineHeight;
+
+  ctx.fillStyle = node.fill;
+  ctx.fillRect(0, 0, w, h);
+  if (node.headerRow && rows > 0) {
+    ctx.fillStyle = node.headerFill;
+    ctx.fillRect(0, 0, w, cellH);
+  }
+
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      const text = node.cells[row * cols + col] ?? '';
+      if (!text) continue;
+      const header = node.headerRow && row === 0;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(col * cellW, row * cellH, cellW, cellH);
+      ctx.clip();
+      ctx.font = `${header ? '700' : '400'} ${fontPx}px ${node.fontFamily}`;
+      ctx.fillStyle = header ? node.headerTextColor : node.color;
+      ctx.textBaseline = 'top';
+      const innerW = Math.max(1, cellW - padding * 2);
+      const lines = wrapTextWithRuns(
+        text,
+        undefined,
+        innerW,
+        (value) => ctx.measureText(stripVariationSelectors(value)).width,
+        header ? node.headerTextColor : node.color,
+      );
+      const maxLines = Math.max(1, Math.floor((cellH - padding * 2) / lineHeight));
+      lines.slice(0, maxLines).forEach((line, index) => {
+        const x =
+          node.align === 'center'
+            ? col * cellW + (cellW - line.width) / 2
+            : node.align === 'right'
+              ? col * cellW + cellW - padding - line.width
+              : col * cellW + padding;
+        ctx.fillText(
+          stripVariationSelectors(line.text),
+          x,
+          row * cellH + padding + index * lineHeight,
+        );
+      });
+      ctx.restore();
+    }
+  }
+
+  if (node.borderWidthMm > 0) {
+    ctx.strokeStyle = node.borderColor;
+    ctx.lineWidth = node.borderWidthMm * pxPerMm;
+    ctx.beginPath();
+    for (let col = 0; col <= cols; col += 1) {
+      const x = col * cellW;
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+    }
+    for (let row = 0; row <= rows; row += 1) {
+      const y = row * cellH;
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+    }
+    ctx.stroke();
+  }
+}
+
+function drawEmoji(
+  ctx: CanvasRenderingContext2D,
+  node: Extract<ObjNode, { kind: 'emoji' }>,
+  pxPerMm: number,
+  dpi: number,
+): void {
+  const w = node.transform.w * pxPerMm;
+  const h = node.transform.h * pxPerMm;
+  const fontSize = Math.max(1, Math.min(node.fontSizePt * (dpi / 72), w * 0.98, h * 0.98));
+  ctx.font = `${fontSize}px ${EMOJI_FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = node.color;
+  ctx.fillText(stripVariationSelectors(node.glyph), w / 2, h / 2);
+  ctx.textAlign = 'left';
 }
 
 function drawYearCalendar(
@@ -226,11 +325,13 @@ function drawMonthCalendar(
   const headers = Array.from({ length: 7 }, (_, i) =>
     weekdayShort((i + node.weekStartsOn) % 7, locale),
   );
+  const cellInsetX = Math.max(0.4 * pxPerMm, cellW * 0.08);
+  const cellInsetY = Math.max(0.3 * pxPerMm, Math.min(cellInsetX, cellH * 0.08));
   headers.forEach((label, i) => {
     const dow = (i + node.weekStartsOn) % 7;
     const weekendHeader = dow === 0 || dow === 6;
     ctx.fillStyle = minimal ? (weekendHeader ? node.weekendColor : node.color) : node.mutedColor;
-    const headerX = numberAlign === 'center' ? columnX(i) + cellW / 2 : columnX(i) + 0.4 * pxPerMm;
+    const headerX = numberAlign === 'center' ? columnX(i) + cellW / 2 : columnX(i) + cellInsetX;
     ctx.fillText(label, headerX, gridTop + weekdayPx / 2);
   });
 
@@ -294,8 +395,8 @@ function drawMonthCalendar(
     ctx.fillStyle = color;
     const cellX = columnX(col);
     const cellY = rowY(row);
-    const x = numberAlign === 'center' ? cellX + cellW / 2 : cellX + 0.4 * pxPerMm;
-    const y = minimal ? cellY + cellH / 2 : cellY + 0.3 * pxPerMm;
+    const x = numberAlign === 'center' ? cellX + cellW / 2 : cellX + cellInsetX;
+    const y = minimal ? cellY + cellH / 2 : cellY + cellInsetY;
     ctx.fillText(String(day.date), x, y);
 
     if (!minimal && day.isCurrentMonth) {
@@ -358,14 +459,28 @@ function drawCroppedPhoto(
   const sin = Math.abs(Math.sin(radians));
   const coverWidth = w * cos + h * sin;
   const coverHeight = w * sin + h * cos;
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate(radians);
+  if (node.crop === 'stretch') {
+    ctx.drawImage(
+      image,
+      sx,
+      sy,
+      sw,
+      sh,
+      -coverWidth / 2,
+      -coverHeight / 2,
+      coverWidth,
+      coverHeight,
+    );
+    return;
+  }
   const scale =
     node.crop === 'contain'
-      ? Math.min(coverWidth / sw, coverHeight / sh)
+      ? Math.min(w / (sw * cos + sh * sin), h / (sw * sin + sh * cos))
       : Math.max(coverWidth / sw, coverHeight / sh);
   const dw = sw * scale;
   const dh = sh * scale;
-  ctx.translate(w / 2, h / 2);
-  ctx.rotate(radians);
   ctx.drawImage(image, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
 }
 
@@ -406,10 +521,12 @@ function drawObject(
             node.crop === 'contain' ? Math.min(w / iw, h / ih) : Math.max(w / iw, h / ih);
           const dw = node.crop === 'stretch' ? w : iw * scale;
           const dh = node.crop === 'stretch' ? h : ih * scale;
+          const spareX = Math.max(0, (dw - w) / 2);
+          const spareY = Math.max(0, (dh - h) / 2);
           ctx.drawImage(
             image,
-            (w - dw) / 2 + node.panX * w * 0.5,
-            (h - dh) / 2 + node.panY * h * 0.5,
+            (w - dw) / 2 + Math.max(-spareX, Math.min(spareX, node.panX * w * 0.5)),
+            (h - dh) / 2 + Math.max(-spareY, Math.min(spareY, node.panY * h * 0.5)),
             dw,
             dh,
           );
@@ -429,6 +546,10 @@ function drawObject(
     }
   } else if (node.kind === 'text') {
     drawText(ctx, node, pxPerMm, dpi);
+  } else if (node.kind === 'table') {
+    drawTable(ctx, node, pxPerMm, dpi);
+  } else if (node.kind === 'emoji') {
+    drawEmoji(ctx, node, pxPerMm, dpi);
   } else if (node.kind === 'calendar') {
     if (node.layout === 'year') drawYearCalendar(ctx, node, year, locale, pxPerMm, dpi);
     else drawMonthCalendar(ctx, node, year, locale, pxPerMm, dpi, w, h);
@@ -576,6 +697,7 @@ function neededFontFamilies(page: Page, skipEmoji = false): string[] {
     }
     const text = node['text'];
     if (typeof text === 'string' && EMOJI_TEXT.test(text)) hasEmoji = true;
+    if (node['kind'] === 'emoji' && !skipEmoji) families.add('PCS Emoji');
     for (const key of Object.keys(node)) {
       if (key !== 'fontFamily' && key !== 'text') visit(node[key], depth + 1);
     }
@@ -616,7 +738,7 @@ export async function renderPageToBlob(
     );
   }
   const requested = options.dpi ?? 300;
-  const trim = options.trimMm ?? profile.pageTrimMm;
+  const trim = options.trimMm ?? componentTrimMm(profile, page.components.kind);
   const bleed = options.bleedMm ?? profile.bleedMm;
   const { dpi, clamped } = effectiveDpi(
     profile,
@@ -658,7 +780,8 @@ export async function renderPageToBlob(
     if (options.skipEmoji && node.kind === 'text' && isDedicatedEmojiFont(node.fontFamily)) {
       continue;
     }
-    drawObject(ctx, node, year, locale, pxPerMm, dpi, images);
+    if (options.skipEmoji && node.kind === 'emoji') continue;
+    drawObject(ctx, bleedReady(node, trim, bleed), year, locale, pxPerMm, dpi, images);
   }
   ctx.restore();
 
@@ -670,6 +793,14 @@ export async function renderPageToBlob(
   });
 
   return { pageId: page.id, blob, widthPx, heightPx, dpi, clamped };
+}
+
+function bleedReady(node: ObjNode, trim: SizeMm, bleed: number): ObjNode {
+  const edgeArt =
+    (node.kind === 'photo' && !node.border?.radiusMm) ||
+    (node.kind === 'decor' && node.shape === 'rect' && !node.radiusMm);
+  if (!edgeArt) return node;
+  return { ...node, transform: extendIntoBleed(node.transform, trim, bleed) };
 }
 
 export async function renderPagesToBlobs(

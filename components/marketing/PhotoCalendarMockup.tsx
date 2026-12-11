@@ -49,7 +49,7 @@ export function PhotoCalendarMockup({
       <div className={cn('relative overflow-hidden', PHOTO_FLEX[variant])}>
         <AssetImage
           src={photo.src}
-          alt={photo.alt}
+          alt={locale === 'ru' ? photo.alt : photo.altEn}
           eager={eager}
           className="h-full w-full object-cover"
         />

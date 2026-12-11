@@ -1,5 +1,6 @@
 import { PAGE_FORMATS } from './formats';
-import type { PrintComponent, PrintProfile } from '@/types/print';
+import { DESK_TENT_RULES, DESK_TENT_SPECS, type DeskTentSpec } from './deskTentSpecs';
+import type { PrintComponent, PrintProfile, SizeMm } from '@/types/print';
 
 function months(size: { w: number; h: number }): PrintComponent {
   return { kind: 'month', labelKey: 'print.component.month', trimMm: size, copies: 1 };
@@ -13,8 +14,14 @@ function final(size: { w: number; h: number }): PrintComponent {
   return { kind: 'final', labelKey: 'print.component.final', trimMm: size, copies: 1 };
 }
 
-function backing(size: { w: number; h: number }): PrintComponent {
-  return { kind: 'backing', labelKey: 'print.component.backing', trimMm: size, copies: 1 };
+function backing(size: { w: number; h: number }, dielineRef?: string): PrintComponent {
+  return {
+    kind: 'backing',
+    labelKey: 'print.component.backing',
+    trimMm: size,
+    copies: 1,
+    ...(dielineRef ? { dielineRef } : {}),
+  };
 }
 
 const FLIP_BLOCK = {
@@ -31,6 +38,44 @@ const POSTER_BLOCK = {
   hasFinal: false,
   hasBacking: false,
 } as const;
+
+const DESK_TENT_BLOCK = {
+  months: 12,
+  sided: 1,
+  hasCover: true,
+  hasFinal: false,
+  hasBacking: true,
+} as const;
+
+function deskTentProfile(spec: DeskTentSpec): PrintProfile {
+  return {
+    id: spec.id,
+    family: 'desk',
+    nameKey: `print.profile.${spec.id}`,
+    construction: 'desk-tent',
+    components: [cover(spec.blockMm), months(spec.blockMm), backing(spec.frontMm)],
+    pageTrimMm: spec.blockMm,
+    bleedMm: DESK_TENT_RULES.bleedMm,
+    safeMm: DESK_TENT_RULES.safeMm,
+    bindingEdgeMm: DESK_TENT_RULES.springMm,
+    bindingSafeMm: DESK_TENT_RULES.springMm,
+    productMm: { w: spec.frontMm.w, h: spec.frontMm.h, d: spec.depthMm },
+    padAreaMm: {
+      w: spec.blockMm.w,
+      h: spec.blockMm.h,
+      x: 0,
+      y: DESK_TENT_RULES.lipMm,
+    },
+    deskTentSpecId: spec.id,
+    block: { ...DESK_TENT_BLOCK },
+    colorMode: 'rgb-preview',
+    previewRef: `/templates/previews/${spec.id}.svg`,
+    mockup: 'wire-desk',
+    popularity: 90,
+    paperWeightGsm: [DESK_TENT_RULES.backingPaperGsm[0], DESK_TENT_RULES.backingPaperGsm[1]],
+    mvp: true,
+  };
+}
 
 export const PRINT_PROFILES: PrintProfile[] = [
   {
@@ -89,7 +134,7 @@ export const PRINT_PROFILES: PrintProfile[] = [
     nameKey: 'print.profile.flip-a4-portrait-wall',
     construction: 'wall-rigel',
     components: [
-      cover(PAGE_FORMATS['a4-landscape']),
+      cover(PAGE_FORMATS['a4-portrait']),
       months(PAGE_FORMATS['a4-portrait']),
       final(PAGE_FORMATS['a4-portrait']),
       backing(PAGE_FORMATS['a4-portrait']),
@@ -139,7 +184,7 @@ export const PRINT_PROFILES: PrintProfile[] = [
     nameKey: 'print.profile.flip-a3-portrait-wall',
     construction: 'wall-rigel',
     components: [
-      cover(PAGE_FORMATS['a3-landscape']),
+      cover(PAGE_FORMATS['a3-portrait']),
       months(PAGE_FORMATS['a3-portrait']),
       final(PAGE_FORMATS['a3-portrait']),
       backing(PAGE_FORMATS['a3-portrait']),
@@ -308,6 +353,7 @@ export const PRINT_PROFILES: PrintProfile[] = [
     paperWeightGsm: [250, 300],
     mvp: true,
   },
+  ...DESK_TENT_SPECS.map(deskTentProfile),
   {
     id: 'pyramid-base-ribbon',
     family: 'desk',
@@ -485,6 +531,13 @@ export const PRINT_PROFILES: PrintProfile[] = [
 ];
 
 export const DEFAULT_PROFILE_ID = 'flip-a4-portrait-wall';
+
+/** Trim size of the component a page belongs to; falls back to the page trim. */
+export function componentTrimMm(profile: PrintProfile, kind: PrintComponent['kind']): SizeMm {
+  return (
+    profile.components.find((component) => component.kind === kind)?.trimMm ?? profile.pageTrimMm
+  );
+}
 
 export function getProfile(id: string): PrintProfile {
   const profile = PRINT_PROFILES.find((p) => p.id === id);

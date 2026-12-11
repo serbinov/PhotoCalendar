@@ -299,3 +299,31 @@ export function validateForPrint(profile: PrintProfile, component: PrintComponen
 
   return warnings;
 }
+
+export interface FrameMm {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rotation: number;
+}
+
+const EDGE_TOLERANCE_MM = 0.5;
+
+/**
+ * Extends a frame that touches the trim edge into the bleed on that side, so
+ * edge-to-edge art leaves no background sliver after cutting.
+ */
+export function extendIntoBleed<T extends FrameMm>(frame: T, trim: SizeMm, bleedMm: number): T {
+  if (bleedMm <= 0 || frame.rotation % 360 !== 0) return frame;
+  const left = frame.x <= EDGE_TOLERANCE_MM;
+  const top = frame.y <= EDGE_TOLERANCE_MM;
+  const right = frame.x + frame.w >= trim.w - EDGE_TOLERANCE_MM;
+  const bottom = frame.y + frame.h >= trim.h - EDGE_TOLERANCE_MM;
+  if (!left && !top && !right && !bottom) return frame;
+  const x = left ? -bleedMm : frame.x;
+  const y = top ? -bleedMm : frame.y;
+  const endX = right ? trim.w + bleedMm : frame.x + frame.w;
+  const endY = bottom ? trim.h + bleedMm : frame.y + frame.h;
+  return { ...frame, x, y, w: endX - x, h: endY - y };
+}

@@ -39,6 +39,39 @@ function crc32(buffer: Buffer): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
+type SavedDraft = {
+  updatedAt?: string;
+  pages?: Array<{
+    objects?: Array<{
+      kind?: string;
+      text?: string;
+    }>;
+  }>;
+};
+
+async function latestDraftText(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const keys = Object.keys(localStorage).filter((key) => key.startsWith('pcs.activeProject.'));
+    const docs: SavedDraft[] = [];
+    for (const key of keys) {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(key) ?? '{}') as SavedDraft;
+        if (parsed.pages) docs.push(parsed);
+      } catch {
+        /* ignore broken drafts */
+      }
+    }
+    docs.sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
+    const doc = docs[0];
+    if (!doc?.pages) return '';
+    return doc.pages
+      .flatMap((item) => item.objects ?? [])
+      .filter((object) => object.kind === 'text')
+      .map((object) => object.text ?? '')
+      .join(' | ');
+  });
+}
+
 async function openPhotosStep(page: Page): Promise<void> {
   await page.goto('/gallery/');
   await page
@@ -74,9 +107,11 @@ const PROFILES = [
   ['flip-a4-portrait-wall', 'Перекидной A4, вертикальный, на стену'],
   ['flip-a4-landscape-wall', 'Перекидной A4, горизонтальный, на стену'],
   ['flip-a3-portrait-wall', 'Перекидной A3, вертикальный, на стену'],
-  ['flip-desk-house-210x135', 'Настольный перекидной «домик» 210×135'],
-  ['flip-slim-desk-297x102', 'Настольный перекидной узкий 297×102'],
-  ['pyramid-base-ribbon', 'Пирамидка с лентой месяцев'],
+  ['flip-desk-classic-210x120', 'Настольный перекидной 210×120'],
+  ['flip-desk-a5-210x148', 'Настольный перекидной A5'],
+  ['flip-desk-euro-210x99', 'Настольный перекидной Евро (1/3 A4)'],
+  ['flip-desk-a6-148x105', 'Настольный перекидной A6'],
+  ['flip-desk-a4-210x110', 'Настольный перекидной из листа A4'],
   ['poster-a3-year', 'Годовой постер A3'],
   ['poster-a2-year', 'Годовой постер A2'],
   ['poster-a0-year', 'Годовой постер A0'],
@@ -105,6 +140,17 @@ test('cover photo reset stays clickable', async ({ page }) => {
   const reset = page.getByTestId('block-reset').first();
   await expect(reset).toBeVisible();
   await reset.click();
+});
+
+test('year selector updates the saved calendar', async ({ page }) => {
+  await openPhotosStep(page);
+  await page.getByLabel('Год', { exact: true }).selectOption('2028');
+  await page.getByRole('button', { name: 'Далее' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Проверьте результат' })).toBeVisible();
+  await expect(page.getByTestId('page-preview')).toBeVisible({ timeout: 45_000 });
+  await expect.poll(() => latestDraftText(page)).toContain('2028');
+  await page.getByLabel('Год', { exact: true }).selectOption('2029');
+  await expect.poll(() => latestDraftText(page)).toContain('2029');
 });
 
 test('wizard goes through type, size, photos and preview', async ({ page }) => {
@@ -137,6 +183,71 @@ test('wizard goes through type, size, photos and preview', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Проверьте результат' })).toBeVisible();
   await expect(page.getByText(/Страница 1 из 14/)).toBeVisible();
   await expect(page.getByTestId('page-preview')).toBeVisible({ timeout: 45_000 });
+});
+
+test('object editor inserts a text object and edits its size', async ({ page }) => {
+  await openPhotosStep(page);
+  await page.getByRole('button', { name: 'Далее' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Проверьте результат' })).toBeVisible();
+  await expect(page.getByTestId('page-preview')).toBeVisible({ timeout: 45_000 });
+
+  const objects = page.getByLabel('Выбрать объект');
+  await expect(objects).toBeVisible();
+  const before = await objects.locator('option').count();
+  await page.getByRole('button', { name: 'Добавить', exact: true }).click();
+  await page.getByRole('button', { name: 'Текст', exact: true }).first().click();
+  await expect.poll(async () => objects.locator('option').count()).toBeGreaterThan(before);
+  await expect(page.getByLabel(/Ширина/).first()).toBeVisible();
+  await page
+    .getByLabel(/^Размер/)
+    .first()
+    .fill('24');
+  await expect(page.getByTestId('page-preview')).toBeVisible();
+});
+
+test('text selection on the canvas updates the color range', async ({ page }) => {
+  await openPhotosStep(page);
+  await page.getByRole('button', { name: 'Далее' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Проверьте результат' })).toBeVisible();
+  await expect(page.getByTestId('page-preview')).toBeVisible({ timeout: 45_000 });
+
+  const objects = page.getByLabel('Выбрать объект');
+  const options = await objects.locator('option').evaluateAll((items) =>
+    items.map((item) => ({
+      value: (item as HTMLOptionElement).value,
+      label: item.textContent ?? '',
+    })),
+  );
+  const textOption = options.find((item) => item.value !== '' && item.label.includes('Текст'));
+  expect(textOption).toBeTruthy();
+  await objects.selectOption(textOption!.value);
+  await page.getByRole('button', { name: 'Редактировать текст на листе' }).click();
+  const editor = page.locator('[contenteditable="true"]').last();
+  await expect(editor).toBeVisible();
+  await editor.evaluate((element) => {
+    const node = element.querySelector('span')?.firstChild ?? element.firstChild;
+    if (!node) return;
+    const length = Math.min(3, node.textContent?.length ?? 0);
+    if (!length) return;
+    const range = document.createRange();
+    range.setStart(node, 0);
+    range.setEnd(node, length);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    element.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+  });
+  await expect(page.getByText(/Выделено [0-9]/)).toBeVisible();
+  await page.getByRole('button', { name: 'Применить к выделению' }).click();
+  await page.getByRole('button', { name: 'Готово', exact: true }).click();
+  await expect(page.locator('[contenteditable="true"]')).toHaveCount(0);
+});
+
+test('auto design picks a style and reports it', async ({ page }) => {
+  await openPhotosStep(page);
+  await page.getByRole('button', { name: 'Сгенерировать дизайн' }).click();
+  await expect(page.getByText(/Дизайн обновлён:/)).toBeVisible();
+  await expect(page.locator('button[aria-pressed="true"]').first()).toBeVisible();
 });
 
 test('wizard exports a valid multi-page PDF with trim boxes', async ({ page }) => {
@@ -243,24 +354,175 @@ test('photo block keeps its size when dragged repeatedly', async ({ page }) => {
   expect(pageBox).toBeTruthy();
 });
 
-test('crop tool changes the visible part of the photo', async ({ page }) => {
+test('photo editor changes the visible part of the photo', async ({ page }) => {
   await openPhotosStep(page);
   const row = page.locator('[data-slot-row="month-0"]');
   await row.scrollIntoViewIfNeeded();
   await page.waitForTimeout(1200);
-  const image = row.locator('img.object-contain').first();
-  const before = await image.getAttribute('src');
-  await row.getByRole('button', { name: 'Кадрировать' }).click();
-  const handle = row.locator('[aria-label="crop-handle"][data-corner="se"]');
-  const box = await handle.boundingBox();
-  expect(box).toBeTruthy();
-  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box!.x + box!.width / 2 - 18, box!.y + box!.height / 2 - 18, {
-    steps: 6,
+  const frame = row.getByTestId('slot-crop-frame');
+  await expect(frame).toBeVisible({ timeout: 15_000 });
+  const before = await frame.boundingBox();
+  expect(before).toBeTruthy();
+  await row.getByRole('button', { name: 'Редактировать фото' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Редактор фото' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Увеличить' }).click();
+  await dialog.getByRole('button', { name: 'Увеличить' }).click();
+  await dialog.getByRole('button', { name: 'Применить' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row.getByText('Свой кадр')).toBeVisible({ timeout: 15_000 });
+  await expect
+    .poll(async () => (await frame.boundingBox())?.width ?? before!.width)
+    .toBeLessThan(before!.width * 0.95);
+});
+
+test('step 3 photo editor saves a custom crop', async ({ page }) => {
+  await openPhotosStep(page);
+  await page.getByRole('button', { name: 'Далее' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Проверьте результат' })).toBeVisible();
+  const select = page.getByRole('combobox', { name: 'Выбрать объект' });
+  const photoIndex = await select.evaluate((element) => {
+    const options = Array.from((element as HTMLSelectElement).options);
+    return options.find((option) => (option.textContent ?? '').includes('Фото'))?.value;
   });
-  await page.mouse.up();
-  await expect.poll(async () => image.getAttribute('src'), { timeout: 15_000 }).not.toBe(before);
+  expect(photoIndex).toBeTruthy();
+  await select.selectOption(photoIndex!);
+  await page.getByRole('button', { name: 'Редактировать фото' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Редактор фото' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Увеличить' }).click();
+  await dialog.getByRole('button', { name: 'Увеличить' }).click();
+  await dialog.getByRole('button', { name: 'Применить' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Свой кадр')).toBeVisible();
+});
+
+test('step 3 layers and keyboard shortcuts', async ({ page }) => {
+  await openPhotosStep(page);
+  await page.getByRole('button', { name: 'Далее' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Проверьте результат' })).toBeVisible();
+  const rows = page.locator('[data-layer-row]');
+  const initial = await rows.count();
+  expect(initial).toBeGreaterThan(0);
+  const select = page.getByRole('combobox', { name: 'Выбрать объект' });
+  const photoIndex = await select.evaluate((element) => {
+    const options = Array.from((element as HTMLSelectElement).options);
+    return options.find((option) => (option.textContent ?? '').includes('Фото'))?.value;
+  });
+  expect(photoIndex).toBeTruthy();
+  await select.selectOption(photoIndex!);
+  await expect(page.getByText('Выбрано: Фото', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Дублировать' }).click();
+  await expect.poll(async () => rows.count()).toBe(initial + 1);
+  await page.waitForTimeout(250);
+  const y = page.getByRole('spinbutton', { name: 'Y, мм' });
+  const before = Number(await y.inputValue());
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(async () => Number(await y.inputValue())).toBeCloseTo(before + 1, 1);
+  await page.keyboard.press('Control+d');
+  await expect.poll(async () => rows.count()).toBe(initial + 2);
+  await page.waitForTimeout(250);
+  await page.keyboard.press('Delete');
+  await expect.poll(async () => rows.count()).toBe(initial + 1);
+  await page.waitForTimeout(250);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => rows.count()).toBe(initial + 2);
+  await page.keyboard.press('Control+y');
+  await expect.poll(async () => rows.count()).toBe(initial + 1);
+  await rows.first().locator('button').first().click();
+  await page.keyboard.press('Escape');
+  await expect(select).toHaveValue('');
+});
+
+test('step 3 layers toggle visibility and lock', async ({ page }) => {
+  await openPhotosStep(page);
+  await page.getByRole('button', { name: 'Далее' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Проверьте результат' })).toBeVisible();
+  await page.getByRole('button', { name: 'Скрыть', exact: true }).first().click();
+  await expect(page.getByRole('button', { name: 'Показать', exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Показать', exact: true }).first().click();
+  await expect(page.getByRole('button', { name: 'Скрыть', exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Закрепить', exact: true }).first().click();
+  await expect(page.getByRole('button', { name: 'Открепить', exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Открепить', exact: true }).first().click();
+  await expect(page.getByRole('button', { name: 'Закрепить', exact: true }).first()).toBeVisible();
+});
+
+test('photo filter preset persists', async ({ page }) => {
+  await openPhotosStep(page);
+  const row = page.locator('[data-slot-row="month-0"]');
+  await row.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(1200);
+  const openButton = row.getByRole('button', { name: 'Редактировать фото' });
+  await openButton.click();
+  const dialog = page.getByRole('dialog', { name: 'Редактор фото' });
+  await expect(dialog).toBeVisible();
+  const bw = dialog.getByRole('button', { name: 'Ч/Б', exact: true });
+  await bw.click();
+  await expect(bw).toHaveAttribute('aria-pressed', 'true');
+  await dialog.getByRole('button', { name: 'Применить' }).click();
+  await expect(dialog).toBeHidden();
+  await openButton.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Ч/Б', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await dialog.getByRole('button', { name: 'Отмена' }).click();
+});
+
+test('selected text frame hugs the glyphs', async ({ page }) => {
+  await page.goto('/gallery/');
+  await page
+    .getByRole('button', { name: /Настольный/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: /Евро/ }).first().click();
+  await page.getByRole('button', { name: 'Далее' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Ваши фотографии' })).toBeVisible();
+  await page
+    .getByRole('button', { name: /Семейный/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Далее' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Проверьте результат' })).toBeVisible();
+  const preview = page.getByTestId('page-preview');
+  await expect(preview).toBeVisible({ timeout: 45_000 });
+  const pageBox = await preview.boundingBox();
+  expect(pageBox).toBeTruthy();
+  let yearIndex = -1;
+  await expect
+    .poll(async () => {
+      yearIndex = await page.evaluate(() => {
+        const key = Object.keys(localStorage).find((item) => item.startsWith('pcs.activeProject.'));
+        if (!key) return -1;
+        const doc = JSON.parse(localStorage.getItem(key) ?? '') as {
+          pages?: Array<{ objects?: Array<{ kind?: string; name?: string }> }>;
+        };
+        for (const item of doc.pages ?? []) {
+          const index = (item.objects ?? []).findIndex(
+            (node) => node.kind === 'text' && node.name === 'cover-year',
+          );
+          if (index >= 0) return index;
+        }
+        return -1;
+      });
+      return yearIndex;
+    })
+    .toBeGreaterThanOrEqual(0);
+  const select = page.getByRole('combobox', { name: 'Выбрать объект' });
+  await select.selectOption(String(yearIndex));
+  const frame = page.getByTestId('active-frame');
+  await expect(frame).toBeVisible();
+  await expect
+    .poll(async () => (await frame.boundingBox())?.width ?? pageBox!.width)
+    .toBeLessThan(pageBox!.width * 0.3);
+  const rotation = page.getByRole('spinbutton', { name: 'Поворот, °' });
+  await rotation.fill('15');
+  await rotation.blur();
+  await expect
+    .poll(async () => (await frame.boundingBox())?.width ?? pageBox!.width)
+    .toBeLessThan(pageBox!.width * 0.3);
 });
 
 test('preview shows no mojibake separators', async ({ page }) => {
@@ -315,11 +577,16 @@ test('step 3 preview zooms in and out', async ({ page }) => {
   const preview = page.getByTestId('page-preview');
   await expect(preview).toBeVisible({ timeout: 15_000 });
   const before = (await preview.boundingBox())?.width ?? 0;
+  const percent = page.getByTestId('page-zoom-percent');
+  const beforePercent = Number((await percent.innerText()).replace('%', ''));
   await page.getByRole('button', { name: 'Приблизить', exact: true }).first().click();
   await expect(page.getByRole('button', { name: 'Отдалить', exact: true })).toBeVisible();
   await expect
     .poll(async () => (await preview.boundingBox())?.width ?? 0, { timeout: 15_000 })
     .toBeGreaterThan(before + 5);
+  await expect
+    .poll(async () => Number((await percent.innerText()).replace('%', '')))
+    .toBeGreaterThan(beforePercent);
 });
 
 test('restart asks for confirmation', async ({ page }) => {

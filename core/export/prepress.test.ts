@@ -7,6 +7,7 @@ import {
   DEFAULT_CROP_LENGTH_MM,
   bleedRectMm,
   componentFileName,
+  extendIntoBleed,
   cropMarks,
   markMarginMm,
   markSheetMm,
@@ -235,5 +236,31 @@ describe('validateForPrint — warnings, never throws', () => {
     };
     const warnings = validateForPrint(profile, invalid);
     expect(warnings[0]?.code).toBe('invalid-size');
+  });
+});
+
+describe('extendIntoBleed', () => {
+  const trim = { w: 210, h: 297 };
+
+  it('pushes edge-to-edge art into the bleed on every touching side', () => {
+    const photo = { x: 0, y: 0, w: 210, h: 160, rotation: 0 };
+    expect(extendIntoBleed(photo, trim, 3)).toEqual({ x: -3, y: -3, w: 216, h: 163, rotation: 0 });
+    const footer = { x: 0, y: 200, w: 210, h: 97, rotation: 0 };
+    expect(extendIntoBleed(footer, trim, 3)).toEqual({
+      x: -3,
+      y: 200,
+      w: 216,
+      h: 100,
+      rotation: 0,
+    });
+  });
+
+  it('leaves inner, rotated or bleed-less frames alone', () => {
+    const inner = { x: 10, y: 10, w: 50, h: 50, rotation: 0 };
+    expect(extendIntoBleed(inner, trim, 3)).toBe(inner);
+    const rotated = { x: 0, y: 0, w: 210, h: 100, rotation: 5 };
+    expect(extendIntoBleed(rotated, trim, 3)).toBe(rotated);
+    const edge = { x: 0, y: 0, w: 210, h: 100, rotation: 0 };
+    expect(extendIntoBleed(edge, trim, 0)).toBe(edge);
   });
 });

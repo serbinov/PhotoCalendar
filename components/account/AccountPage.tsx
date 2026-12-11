@@ -31,23 +31,25 @@ export function AccountPage() {
         </section>
       )}
 
-      <section className="pcs-card mt-4 p-5">
-        <h2 className="text-base font-semibold">{t('account.orderHistory')}</h2>
-        {entitlements.length === 0 ? (
-          <p className="mt-1 text-sm text-[var(--muted)]">{t('account.noOrders')}</p>
-        ) : (
-          <ul className="mt-2 space-y-1 text-sm">
-            {entitlements.map((item) => (
-              <li key={item.orderId} className="flex justify-between">
-                <span>{item.sku}</span>
-                <span className="text-[var(--muted)]">
-                  {dateFormat.format(new Date(item.issuedAt * 1000))}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {flags.paymentsEnabled || entitlements.length > 0 ? (
+        <section className="pcs-card mt-4 p-5">
+          <h2 className="text-base font-semibold">{t('account.orderHistory')}</h2>
+          {entitlements.length === 0 ? (
+            <p className="mt-1 text-sm text-[var(--muted)]">{t('account.noOrders')}</p>
+          ) : (
+            <ul className="mt-2 space-y-1 text-sm">
+              {entitlements.map((item) => (
+                <li key={item.orderId} className="flex justify-between">
+                  <span>{item.sku}</span>
+                  <span className="text-[var(--muted)]">
+                    {dateFormat.format(new Date(item.issuedAt * 1000))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
     </div>
   );
 }

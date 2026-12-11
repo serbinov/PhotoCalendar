@@ -174,7 +174,7 @@ export function LandingPage() {
         <div className="absolute inset-0">
           <AssetImage
             src={PHOTO_LIBRARY.celebration.src}
-            alt={PHOTO_LIBRARY.celebration.alt}
+            alt={locale === 'ru' ? PHOTO_LIBRARY.celebration.alt : PHOTO_LIBRARY.celebration.altEn}
             className="h-full w-full object-cover"
           />
           <div

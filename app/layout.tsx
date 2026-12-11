@@ -15,6 +15,7 @@ const nunito = localFont({
   display: 'swap',
   variable: '--font-nunito',
   fallback: ['Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif'],
+  declarations: [{ prop: 'font-family', value: 'Nunito' }],
 });
 
 const emoji = localFont({

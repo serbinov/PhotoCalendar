@@ -1,0 +1,48 @@
+import { STYLE_FONT } from './fonts';
+import type { StylePreset } from './types';
+
+export const warmPreset: StylePreset = {
+  style: {
+    id: 'warm',
+    nameKey: 'styleName.warm',
+    blurbKey: 'styleBlurb.warm',
+    emoji: '☀️',
+    photo: '/photos/travel.webp',
+    palette: {
+      bg: '#fff6ec',
+      surface: '#fde9d6',
+      ink: '#3d2b22',
+      muted: '#a08a7a',
+      accent: '#d97742',
+      accentSoft: '#ffe3cf',
+      accent2: '#6b7a3f',
+      line: '#f0dccb',
+      onAccent: '#fff8f1',
+    },
+    cover: 'split',
+    month: 'photo-top',
+    decor: 'sun',
+  },
+  layout: {
+    scaleX: 1.02,
+    scaleY: 1.02,
+    offsetX: 0,
+    offsetY: 0.005,
+    fontFamily: STYLE_FONT,
+    fontScale: 1.05,
+    fontBold: false,
+    fontItalic: false,
+    badgeStyle: 'brush',
+    badgeScaleX: 0.96,
+    badgeScaleY: 1,
+    badgeOffsetX: 0,
+    badgeOffsetY: 0,
+    badgeFontScale: 1.05,
+    badgeBold: true,
+    badgeItalic: false,
+    rowGapMm: 1,
+    columnGapMm: 1,
+    showGridLines: false,
+    numberAlign: 'left',
+  },
+};
