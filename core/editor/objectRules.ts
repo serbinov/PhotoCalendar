@@ -143,8 +143,24 @@ export function pageKeyFor(doc: ProjectDoc, pageIndex: number): string {
   return pageKeyForPages(doc.pages, pageIndex);
 }
 
-export function objectKeyFor(node: ObjNode, objectIndex: number): string {
+export function legacyObjectKeyFor(node: ObjNode, objectIndex: number): string {
   return `${node.kind}:${objectIndex}`;
+}
+
+export function objectKeyFor(node: ObjNode, objectIndex: number, objects: ObjNode[]): string {
+  const base = node.name ? `${node.kind}@${node.name}` : `${node.kind}#`;
+  let occurrence = 0;
+  for (let index = 0; index < objectIndex; index += 1) {
+    const other = objects[index];
+    if (other && other.kind === node.kind && (other.name ?? '') === (node.name ?? '')) {
+      occurrence += 1;
+    }
+  }
+  return node.name ? (occurrence ? `${base}#${occurrence}` : base) : `${base}${occurrence}`;
+}
+
+export function findObjectByKey(objects: ObjNode[], key: string): number {
+  return objects.findIndex((node, index) => objectKeyFor(node, index, objects) === key);
 }
 
 export function maxZ(objects: ObjNode[]): number {
@@ -176,7 +192,9 @@ export function applyObjectEdits(
     const size = pageSizeFor?.(page, pageIndex) ?? pageSize;
     const pageEdits = edits?.[key];
     const objects = page.objects.map((object, objectIndex) => {
-      const edit = pageEdits?.[objectKeyFor(object, objectIndex)];
+      const edit =
+        pageEdits?.[objectKeyFor(object, objectIndex, page.objects)] ??
+        pageEdits?.[legacyObjectKeyFor(object, objectIndex)];
       if (!edit) {
         const photoId = object.kind === 'photo' ? object.photoId : undefined;
         return applyObjectEdit(object, {}, size, photoId ? aspectById.get(photoId) : undefined);

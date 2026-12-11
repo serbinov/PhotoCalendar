@@ -8,6 +8,7 @@ import {
   CalendarDays,
   Check,
   Copy,
+  CopyCheck,
   HelpCircle,
   ImagePlus,
   ImageUp,
@@ -15,6 +16,7 @@ import {
   Lock,
   Maximize2,
   Minus,
+  Palette,
   Pencil,
   Plus,
   Shapes,
@@ -70,6 +72,10 @@ export interface ObjectEditorProps {
   onZoomChange: (zoom: number) => void;
   onBoundary?: () => void;
   onReplacePhoto?: (index: number) => void;
+  canApplyToAll?: boolean;
+  onApplyToAll?: () => void;
+  onConfigureCalendar?: () => void;
+  tall?: boolean;
 }
 
 function displayFrameMm(node: ObjNode): ObjectTransform {
@@ -116,6 +122,10 @@ export function ObjectEditor({
   onZoomChange,
   onBoundary,
   onReplacePhoto,
+  canApplyToAll,
+  onApplyToAll,
+  onConfigureCalendar,
+  tall,
 }: ObjectEditorProps) {
   const { t } = useT();
   const [url, setUrl] = useState<string | null>(null);
@@ -271,7 +281,7 @@ export function ObjectEditor({
       </button>
       <button
         type="button"
-        className={iconBtn}
+        className={cn(iconBtn, 'hidden xl:inline-flex')}
         onClick={() => onZoomChange(1)}
         disabled={!canZoomOut}
         aria-label={t('objectEditor.fit')}
@@ -385,7 +395,7 @@ export function ObjectEditor({
             {t('objectEditor.done')}
           </button>
         ) : selectionTools ? (
-          <div data-testid="selection-actions" className="flex flex-wrap items-center gap-1">
+          <div data-testid="selection-actions" className="flex items-center gap-0.5">
             {selectionTools}
           </div>
         ) : (
@@ -423,7 +433,7 @@ export function ObjectEditor({
             ) : null}
           </div>
         )}
-        <div className="ml-auto">{zoomControls}</div>
+        <div className="ml-auto shrink-0">{zoomControls}</div>
         {helpOpen ? (
           <div
             role="note"
@@ -438,7 +448,10 @@ export function ObjectEditor({
       <div
         ref={containerRef}
         className={cn(
-          'relative flex h-[clamp(380px,calc(100dvh-25rem),1000px)] overflow-auto rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-4',
+          'relative flex overflow-auto rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-4',
+          tall
+            ? 'h-[clamp(420px,calc(100dvh-17rem),1200px)]'
+            : 'h-[clamp(380px,calc(100dvh-25rem),1000px)]',
           zoom > 1.001 ? 'items-start justify-start' : 'items-center justify-center',
         )}
       >
@@ -544,6 +557,11 @@ export function ObjectEditor({
                 ? (() => {
                     const box = normalize(selectedNode, pageSize);
                     const below = box.y < 0.09;
+                    const center = box.x + box.w / 2;
+                    const align = center < 0.3 ? 'start' : center > 0.7 ? 'end' : 'center';
+                    const anchorX =
+                      align === 'start' ? box.x : align === 'end' ? box.x + box.w : center;
+                    const shiftX = align === 'start' ? '0%' : align === 'end' ? '-100%' : '-50%';
                     return (
                       <div
                         role="toolbar"
@@ -552,11 +570,11 @@ export function ObjectEditor({
                         onPointerDown={(event) => event.stopPropagation()}
                         className="absolute z-[100001] flex items-center gap-0.5 whitespace-nowrap rounded-xl bg-[#1e1b2e] p-1 text-white shadow-[var(--shadow-lift)]"
                         style={{
-                          left: `${Math.min(92, Math.max(8, (box.x + box.w / 2) * 100))}%`,
+                          left: `${anchorX * 100}%`,
                           top: `${(below ? box.y + box.h : box.y) * 100}%`,
                           transform: below
-                            ? 'translate(-50%, 10px)'
-                            : 'translate(-50%, calc(-100% - 10px))',
+                            ? `translate(${shiftX}, 10px)`
+                            : `translate(${shiftX}, calc(-100% - 10px))`,
                         }}
                       >
                         {selectedNode.kind === 'photo' && onReplacePhoto && !selectedCustom ? (
@@ -589,15 +607,37 @@ export function ObjectEditor({
                             {t('objectEditor.editText')}
                           </button>
                         ) : null}
-                        <button
-                          type="button"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#ffb4a3] hover:bg-white/15"
-                          aria-label={t('common.delete')}
-                          title={t('common.delete')}
-                          onClick={() => onDelete(selectedIndex)}
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        {selectedNode.kind === 'calendar' && onConfigureCalendar ? (
+                          <button
+                            type="button"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold hover:bg-white/15"
+                            onClick={onConfigureCalendar}
+                          >
+                            <Palette size={14} />
+                            {t('objectEditor.calendarLook')}
+                          </button>
+                        ) : null}
+                        {canApplyToAll && onApplyToAll ? (
+                          <button
+                            type="button"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold hover:bg-white/15"
+                            onClick={onApplyToAll}
+                          >
+                            <CopyCheck size={14} />
+                            {t('objectEditor.allMonths')}
+                          </button>
+                        ) : null}
+                        {selectedNode.kind === 'calendar' && !selectedCustom ? null : (
+                          <button
+                            type="button"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#ffb4a3] hover:bg-white/15"
+                            aria-label={t('common.delete')}
+                            title={t('common.delete')}
+                            onClick={() => onDelete(selectedIndex)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                       </div>
                     );
                   })()

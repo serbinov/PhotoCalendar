@@ -9,6 +9,7 @@ import {
   EyeOff,
   Image as ImageIcon,
   Lock,
+  Palette,
   Pencil,
   Shapes,
   SlidersHorizontal,
@@ -33,7 +34,7 @@ import type {
 import { useT } from '@/components/ui/I18nProvider';
 import { getProfile } from '@/core/print/printProfiles';
 import { applyColorToRange, selectionColor, shiftRuns } from '@/core/editor/textRuns';
-import { clampTransformToPage, maxZ, minZ, objectType } from '@/core/editor/objectRules';
+import { clampTransformToPage, objectType } from '@/core/editor/objectRules';
 import { cn } from '@/lib/utils';
 
 const FIELD =
@@ -216,6 +217,7 @@ export interface ObjectInspectorProps {
     custom: boolean,
   ) => void;
   onDelete: (pageIndex: number, objectIndex: number, node: ObjNode, custom: boolean) => void;
+  onConfigureCalendar?: () => void;
 }
 
 export function ObjectInspector({
@@ -229,6 +231,7 @@ export function ObjectInspector({
   onEditPhoto,
   onPatch,
   onDelete,
+  onConfigureCalendar,
 }: ObjectInspectorProps) {
   const { t } = useT();
   const page = doc.pages[pageIndex];
@@ -439,7 +442,25 @@ export function ObjectInspector({
             />
           ) : null}
 
-          {node.kind === 'calendar' ? <CalendarSection node={node} patch={patch} /> : null}
+          {node.kind === 'calendar' ? (
+            customIds.has(node.id) || !onConfigureCalendar ? (
+              <CalendarSection node={node} patch={patch} />
+            ) : (
+              <div
+                data-testid="calendar-look-note"
+                className="space-y-2 rounded-xl border border-[var(--border)] p-2.5 text-xs"
+              >
+                <p className="text-[var(--muted)]">{t('objectEditor.calendarLookHint')}</p>
+                <button
+                  type="button"
+                  className="pcs-btn w-full text-xs"
+                  onClick={onConfigureCalendar}
+                >
+                  <Palette size={13} /> {t('objectEditor.calendarLook')}
+                </button>
+              </div>
+            )
+          ) : null}
           {node.kind === 'table' ? <TableSection node={node} patch={patch} /> : null}
           {node.kind === 'decor' ? <ShapeSection node={node} patch={patch} /> : null}
           {node.kind === 'emoji' ? <EmojiSection node={node} patch={patch} /> : null}
@@ -453,27 +474,6 @@ export function ObjectInspector({
               <ChevronDown size={13} className="transition group-open:rotate-180" />
             </summary>
             <div className="mt-2 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-semibold">
-                  {t(`objectEditor.type.${objectType(node)}`)}
-                </span>
-                <div className="flex gap-1">
-                  <button
-                    type="button"
-                    className="pcs-btn text-[11px]"
-                    onClick={() => patch({ z: maxZ(objects) + 1 })}
-                  >
-                    {t('objectEditor.front')}
-                  </button>
-                  <button
-                    type="button"
-                    className="pcs-btn text-[11px]"
-                    onClick={() => patch({ z: minZ(objects) - 1 })}
-                  >
-                    {t('objectEditor.back')}
-                  </button>
-                </div>
-              </div>
               <input
                 value={node.name ?? ''}
                 onChange={(event) => patch({ patch: { name: event.target.value } })}

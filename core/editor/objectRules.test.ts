@@ -13,6 +13,8 @@ import {
   minZ,
   objectBoundsMm,
   objectFrameMm,
+  findObjectByKey,
+  legacyObjectKeyFor,
   objectKeyFor,
   objectType,
   pageKeyForPages,
@@ -134,8 +136,21 @@ describe('object metadata', () => {
     const pages = [page(), { ...page(), id: 'page-2', month: 1 }];
     expect(pageKeyForPages(pages, 0)).toBe('month:0:0');
     expect(pageKeyForPages(pages, 1)).toBe('month:1:0');
-    const node = createDecorNode({ name: 'accent' });
-    expect(objectKeyFor(node, 3)).toBe('decor:3');
+    const accent = createDecorNode({ name: 'accent' });
+    const plain = createTextNode({ text: 'a' });
+    const objects = [plain, accent, createTextNode({ text: 'b' }), accent];
+    expect(objectKeyFor(accent, 1, objects)).toBe('decor@accent');
+    expect(objectKeyFor(accent, 3, objects)).toBe('decor@accent#1');
+    expect(objectKeyFor(objects[2]!, 2, objects)).toBe('text#1');
+    expect(findObjectByKey(objects, 'text#1')).toBe(2);
+    expect(legacyObjectKeyFor(accent, 3)).toBe('decor:3');
+  });
+
+  it('keeps an object key when other kinds are inserted before it', () => {
+    const calendar = doc().pages[0]!.objects.find((node) => node.kind !== 'text')!;
+    const before = [calendar];
+    const after = [createDecorNode({}), createTextNode({ text: 'x' }), calendar];
+    expect(objectKeyFor(calendar, 0, before)).toBe(objectKeyFor(calendar, 2, after));
   });
 
   it('finds min and max z-order', () => {
@@ -149,7 +164,7 @@ describe('applyObjectEdits', () => {
   it('applies transforms, property patches and custom objects', () => {
     const base = doc();
     const first = base.pages[0]!.objects[0]!;
-    const key = objectKeyFor(first, 0);
+    const key = objectKeyFor(first, 0, base.pages[0]!.objects);
     const edits: ObjectEdits = {
       'month:0:0': {
         [key]: {
@@ -216,7 +231,7 @@ describe('applyObjectEdits', () => {
     base.pages[0]!.objects = [photo];
     const edits: ObjectEdits = {
       'month:0:0': {
-        [objectKeyFor(photo, 0)]: {
+        [objectKeyFor(photo, 0, [photo])]: {
           transform: { x: 10, y: 10, w: 100, h: 100, rotation: 0 },
         },
       },

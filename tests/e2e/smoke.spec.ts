@@ -211,7 +211,10 @@ test('calendar position applies to all months', async ({ page }) => {
     .click();
   await waitForCanvas(page);
   await selectObjectByLabel(page, 'Календарь');
-  await page.getByRole('button', { name: 'Поставить так же на всех месяцах' }).click();
+  await page
+    .getByTestId('floating-actions')
+    .getByRole('button', { name: 'На всех месяцах' })
+    .click();
   await expect(page.getByText('Положение применено ко всем месяцам.')).toBeVisible();
 });
 
@@ -697,4 +700,59 @@ test('marginless export yields a trim-only PDF page', async ({ page }) => {
   expect(Math.round(trim.width)).toBe(Math.round(media.width));
   expect(Math.round(trim.height)).toBe(Math.round(media.height));
   expect(Math.round(bleed.width)).toBe(Math.round(media.width));
+});
+
+test('changing the style keeps manual edits', async ({ page }) => {
+  await openEditor(page);
+  await page
+    .getByTestId('page-strip')
+    .getByRole('button', { name: /Январь/ })
+    .click();
+  await waitForCanvas(page);
+  await selectObjectByLabel(page, 'Календарь');
+  const y = page.getByRole('spinbutton', { name: 'Y, мм' });
+  await y.fill('40');
+  await y.blur();
+  await expect.poll(async () => Number(await y.inputValue())).toBeCloseTo(40, 0);
+  await openTab(page, 'Дизайн');
+  await page.getByRole('button', { name: /Классика/ }).click();
+  await expect(
+    page.getByText('Стиль применён. Ваши перемещения и правки сохранены.'),
+  ).toBeVisible();
+  await selectObjectByLabel(page, 'Календарь');
+  await expect.poll(async () => Number(await y.inputValue())).toBeCloseTo(40, 0);
+});
+
+test('template calendar is protected and opens its look settings', async ({ page }) => {
+  await openEditor(page);
+  await page
+    .getByTestId('page-strip')
+    .getByRole('button', { name: /Январь/ })
+    .click();
+  await waitForCanvas(page);
+  await selectObjectByLabel(page, 'Календарь');
+  const floating = page.getByTestId('floating-actions');
+  await expect(floating.getByRole('button', { name: 'Удалить' })).toHaveCount(0);
+  await expect(page.getByTestId('calendar-look-note')).toBeVisible();
+  await floating.getByRole('button', { name: 'Вид календаря' }).click();
+  await expect(page.getByRole('tab', { name: 'Дизайн' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('design-calendar')).toHaveAttribute('open', '');
+  page.once('dialog', (dialog) => void dialog.dismiss());
+  await page.keyboard.press('Delete');
+  await expect(page.getByRole('combobox', { name: 'Выбрать объект' })).toContainText('Календарь');
+});
+
+test('poster uses the object editor and the tray fills the selected photo', async ({ page }) => {
+  await page.goto('/gallery/');
+  await page.getByRole('button').filter({ hasText: 'Годовой постер A3' }).first().click();
+  await page.getByRole('button', { name: 'Далее', exact: true }).first().click();
+  await waitForCanvas(page);
+  await expect(page.getByTestId('page-strip')).toHaveCount(0);
+  const tray = page.getByTestId('photo-tray');
+  await expect(tray.getByRole('button').first()).toBeDisabled();
+  await selectObjectByLabel(page, 'Фото');
+  const last = tray.getByRole('button').last();
+  await expect(last).toBeEnabled();
+  await last.click();
+  await expect(last).toHaveAttribute('aria-pressed', 'true');
 });

@@ -9,16 +9,11 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Copy,
   FileDown,
   Loader2,
-  Minus,
-  SlidersHorizontal,
   Redo2,
   Undo2,
-  MoveHorizontal,
   Plus,
-  Shrink,
   Shuffle,
   Sparkles,
   Trash2,
@@ -75,12 +70,12 @@ import {
   applyObjectEdits,
   clampTransformToPage,
   maxZ,
+  findObjectByKey,
   objectKeyFor,
   pageKeyFor,
 } from '@/core/editor/objectRules';
 import { detectPhotoContent } from '@/lib/photoContent';
 import { monthNameCapitalized } from '@/lib/dateFormat';
-import type { Locale } from '@/lib/locales';
 import { loadPhotoImage, photoThumbUrl } from '@/lib/photoImages';
 import { assetPath } from '@/lib/asset';
 import { flags } from '@/lib/flags';
@@ -88,7 +83,6 @@ import { cn, uid } from '@/lib/utils';
 import { PageThumb } from './PageThumb';
 import { effectiveCropAspect, refitCrop } from '@/core/photos/cropModel';
 import { PhotoEditorDialog, type PhotoEditValue } from './PhotoEditorDialog';
-import { BoxDragOverlay } from './BoxDragOverlay';
 import { ObjectEditor, type ObjectInsertType } from './ObjectEditor';
 import { ObjectInspector } from './ObjectInspector';
 
@@ -666,104 +660,6 @@ function SelectField({
   );
 }
 
-function SlotPhoto({
-  photo,
-  mode,
-  cropRect,
-  emptyLabel,
-  compact = false,
-  openLabel,
-  onOpen,
-}: {
-  photo?: PhotoRef;
-  mode: SlotMode;
-  cropRect?: { x: number; y: number; w: number; h: number };
-  emptyLabel: string;
-  compact?: boolean;
-  openLabel?: string;
-  onOpen?: () => void;
-}) {
-  const [thumb, setThumb] = useState<{ id: string; url: string } | null>(null);
-  const previewW = compact ? 96 : 140;
-  const previewH = compact ? 120 : 180;
-
-  useEffect(() => {
-    if (!photo) return;
-    let cancelled = false;
-    void photoThumbUrl(photo.id).then((next) => {
-      if (!cancelled && next) setThumb({ id: photo.id, url: next });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [photo]);
-
-  const url = photo && thumb?.id === photo.id ? thumb.url : null;
-
-  const aspect = photo && photo.width && photo.height ? photo.width / photo.height : 1;
-  const containerAspect = previewW / previewH;
-  const drawnW = aspect > containerAspect ? previewW : previewH * aspect;
-  const drawnH = aspect > containerAspect ? previewW / aspect : previewH;
-  const offsetX = (previewW - drawnW) / 2;
-  const offsetY = (previewH - drawnH) / 2;
-  const frame = cropRect
-    ? {
-        left: offsetX + cropRect.x * drawnW,
-        top: offsetY + cropRect.y * drawnH,
-        width: cropRect.w * drawnW,
-        height: cropRect.h * drawnH,
-      }
-    : null;
-  const className =
-    'relative shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-2)]';
-  const content = (
-    <>
-      {photo && url ? (
-        <img
-          src={url}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          draggable={false}
-          className="h-full w-full"
-          style={{ objectFit: 'contain' }}
-        />
-      ) : (
-        <span className="flex h-full w-full items-center justify-center px-2 text-center text-xs text-[var(--muted)]">
-          {emptyLabel}
-        </span>
-      )}
-      {photo && url && mode === 'auto' && frame ? (
-        <span
-          aria-hidden
-          data-testid="slot-crop-frame"
-          className="pointer-events-none absolute rounded-[3px] border-2 border-white/90"
-          style={{ ...frame, boxShadow: '0 0 0 9999px rgba(17, 24, 39, 0.28)' }}
-        />
-      ) : null}
-    </>
-  );
-  if (!photo || !onOpen) {
-    return (
-      <div className={className} style={{ width: previewW, height: previewH }}>
-        {content}
-      </div>
-    );
-  }
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className={cn(className, 'transition hover:ring-2 hover:ring-[var(--primary)]/50')}
-      style={{ width: previewW, height: previewH }}
-      aria-label={openLabel}
-      title={openLabel}
-    >
-      {content}
-    </button>
-  );
-}
-
 function TrayPhoto({
   photo,
   active,
@@ -801,7 +697,7 @@ function TrayPhoto({
       className={cn(
         'relative aspect-square overflow-hidden rounded-lg bg-[var(--surface-2)] ring-offset-1 transition',
         active ? 'ring-[3px] ring-[var(--primary)]' : 'hover:ring-2 hover:ring-[var(--primary)]/50',
-        disabled && 'cursor-default hover:ring-0',
+        disabled && 'cursor-default opacity-60 hover:ring-0',
       )}
     >
       {url ? (
@@ -823,300 +719,8 @@ function TrayPhoto({
   );
 }
 
-function IconButton({
-  label,
-  active,
-  danger,
-  disabled,
-  onClick,
-  children,
-}: {
-  label: string;
-  active?: boolean;
-  danger?: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        'group relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors',
-        active
-          ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-contrast)]'
-          : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-2)]',
-        danger && !active && 'hover:border-[var(--accent)] hover:text-[var(--accent)]',
-        disabled && 'cursor-not-allowed opacity-45',
-      )}
-    >
-      {children}
-      <span className="pointer-events-none absolute right-full top-1/2 z-20 mr-2 -translate-y-1/2 whitespace-nowrap rounded-md bg-[var(--text)] px-2 py-0.5 text-xs font-medium text-[var(--surface)] opacity-0 shadow transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-        {label}
-      </span>
-    </button>
-  );
-}
-
 export interface CreateWizardProps {
   initialProject?: ProjectDoc | null;
-}
-
-interface PosterEditorProps {
-  doc: ProjectDoc;
-  profile: PrintProfile;
-  pageIndex: number;
-  slotKeys: string[];
-  slotState: SlotStateMap;
-  photos: PhotoRef[];
-  locale: Locale;
-  posterKey: string;
-  busy: boolean;
-  modeLabel: (mode: SlotMode) => string;
-  modeIcon: (mode: SlotMode) => ReactNode;
-  cropRectFor: (key: string) => { x: number; y: number; w: number; h: number } | undefined;
-  onEditPhoto: (key: string) => void;
-  onSelectPoster: (key: string) => void;
-  onUpload: (key: string) => void;
-  onMode: (key: string, mode: SlotMode) => void;
-  onRemove: (key: string) => void;
-  onMoveOffset: (key: string, dx: number, dy: number) => void;
-  onResetOffset: (key: string) => void;
-}
-
-function PosterEditor({
-  doc,
-  profile,
-  pageIndex,
-  slotKeys,
-  slotState,
-  photos,
-  locale,
-  posterKey,
-  busy,
-  modeLabel,
-  modeIcon,
-  cropRectFor,
-  onEditPhoto,
-  onSelectPoster,
-  onUpload,
-  onMode,
-  onRemove,
-  onMoveOffset,
-  onResetOffset,
-}: PosterEditorProps) {
-  const { t } = useT();
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [zoom, setZoom] = useState(1);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const changeZoom = (next: number) => {
-    setZoom(next);
-    requestAnimationFrame(() => {
-      const element = scrollRef.current;
-      if (!element) return;
-      element.scrollLeft = Math.max(0, (element.scrollWidth - element.clientWidth) / 2);
-      element.scrollTop = Math.max(0, (element.scrollHeight - element.clientHeight) / 2);
-    });
-  };
-  const activeSlot = slotState[posterKey];
-  const activeMode = activeSlot?.mode ?? 'auto';
-  const activeLabel = monthNameCapitalized(Number(posterKey.replace('month-', '')), locale);
-  const posterPage = doc.pages[pageIndex];
-  const posterSize = profile.pageTrimMm;
-  const posterElements = posterPage
-    ? [
-        ...posterPage.objects
-          .filter((object) => object.kind === 'photo')
-          .map((object, index) => ({
-            key: 'photo-' + index,
-            kind: 'photo' as const,
-            rect: {
-              x: Math.max(0, Math.min(1, object.transform.x / posterSize.w)),
-              y: Math.max(0, Math.min(1, object.transform.y / posterSize.h)),
-              w: Math.max(0.01, Math.min(1, object.transform.w / posterSize.w)),
-              h: Math.max(0.01, Math.min(1, object.transform.h / posterSize.h)),
-            },
-          })),
-        ...posterPage.objects
-          .filter((object) => object.kind === 'calendar')
-          .map((object, index) => ({
-            key: 'calendar-' + index,
-            kind: 'calendar' as const,
-            rect: {
-              x: Math.max(0, Math.min(1, object.transform.x / posterSize.w)),
-              y: Math.max(0, Math.min(1, object.transform.y / posterSize.h)),
-              w: Math.max(0.01, Math.min(1, object.transform.w / posterSize.w)),
-              h: Math.max(0.01, Math.min(1, object.transform.h / posterSize.h)),
-            },
-          })),
-      ]
-    : [];
-  return (
-    <div className="grid items-start gap-4 lg:grid-cols-[360px_minmax(0,1fr)] 2xl:grid-cols-[440px_minmax(0,1fr)]">
-      <div className="min-w-0">
-        <div className="mb-2 flex items-baseline justify-between gap-2">
-          <span className="pcs-label">{t('create.photosTitle')}</span>
-          <span className="text-xs text-[var(--muted)]">
-            {t('create.posterPhotosHint', { count: slotKeys.length })}
-          </span>
-        </div>
-        <div className="grid grid-cols-3 gap-2 2xl:grid-cols-4">
-          {slotKeys.map((key) => {
-            const slot = slotState[key];
-            const photo = photos.find((item) => item.id === slot?.photoId);
-            const selected = key === posterKey;
-            const label = monthNameCapitalized(Number(key.replace('month-', '')), locale);
-            return (
-              <div
-                key={key}
-                role="button"
-                tabIndex={0}
-                aria-pressed={selected}
-                onClick={() => onSelectPoster(key)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    onSelectPoster(key);
-                  }
-                }}
-                className={cn(
-                  'pcs-card cursor-pointer p-1.5 transition',
-                  selected
-                    ? 'ring-2 ring-[var(--primary)]'
-                    : 'hover:ring-1 hover:ring-[var(--primary)]/40',
-                )}
-              >
-                <SlotPhoto
-                  compact
-                  photo={photo}
-                  mode={slot?.mode ?? 'auto'}
-                  cropRect={cropRectFor(key)}
-                  emptyLabel={t('create.noPhoto')}
-                />
-                <div className="mt-1 flex min-w-0 items-center justify-between gap-1">
-                  <span className="truncate text-xs font-bold">{label}</span>
-                  <span className="shrink-0 text-[9px] text-[var(--muted)]">
-                    {modeLabel(slot?.mode ?? 'auto')}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        <div className="pcs-card mt-2 flex flex-wrap items-center gap-1.5 p-2">
-          <span className="mr-auto text-xs font-bold">{activeLabel}</span>
-          <IconButton
-            label={t('create.uploadSlot')}
-            onClick={() => onUpload(posterKey)}
-            disabled={busy}
-          >
-            <Upload size={14} />
-          </IconButton>
-          {(['fit', 'stretch', 'auto'] as const).map((option) => (
-            <IconButton
-              key={option}
-              label={modeLabel(option)}
-              active={activeMode === option}
-              onClick={() => onMode(posterKey, option)}
-            >
-              {modeIcon(option)}
-            </IconButton>
-          ))}
-          <IconButton
-            label={t('create.photoEdit')}
-            disabled={!activeSlot?.photoId}
-            onClick={() => onEditPhoto(posterKey)}
-          >
-            <SlidersHorizontal size={14} />
-          </IconButton>
-          <span className="mx-1 h-5 w-px bg-[var(--border)]" />
-          <IconButton label={t('create.removePhoto')} danger onClick={() => onRemove(posterKey)}>
-            <Trash2 size={14} />
-          </IconButton>
-        </div>
-      </div>
-      <div className="flex w-full min-w-0 flex-col items-center gap-2">
-        {pageIndex >= 0 ? (
-          <div className="relative w-full min-w-0">
-            <div
-              ref={scrollRef}
-              className="max-h-[calc(100vh-220px)] w-full overflow-auto rounded-lg border border-[var(--border)] bg-[var(--surface-2)]/40"
-            >
-              <div
-                className="relative ml-6 mt-5 touch-manipulation select-none"
-                style={{ width: `calc(${zoom * 100}% - 1.75rem)` }}
-              >
-                <div className="relative overflow-hidden">
-                  <PageThumb
-                    doc={doc}
-                    pageIndex={pageIndex}
-                    widthPx={Math.min(2400, 1200 * zoom)}
-                  />
-                  {posterElements.map((element) => (
-                    <BoxDragOverlay
-                      key={element.key}
-                      rect={element.rect}
-                      active={selectedKey === element.key}
-                      moveOnly
-                      zIndex={element.kind === 'photo' ? 30 : 31}
-                      label={
-                        element.kind === 'photo' ? t('create.photoMove') : t('create.calendarMove')
-                      }
-                      resizeLabel={t('create.calendarResize')}
-                      onSelect={() => setSelectedKey(element.key)}
-                      onChange={(next) =>
-                        onMoveOffset(element.key, next.x - element.rect.x, next.y - element.rect.y)
-                      }
-                      onReset={() => onResetOffset(element.key)}
-                      resetLabel={t('create.blockReset')}
-                    />
-                  ))}
-                </div>
-                <span className="pointer-events-none absolute -top-5 left-0 right-0 text-center text-xs font-semibold text-[var(--muted)]">
-                  {Math.round(profile.pageTrimMm.w)} {t('common.mm')}
-                </span>
-                <span className="pointer-events-none absolute -left-6 top-0 bottom-0 flex w-6 items-center justify-center">
-                  <span className="-rotate-90 whitespace-nowrap text-xs font-semibold text-[var(--muted)]">
-                    {Math.round(profile.pageTrimMm.h)} {t('common.mm')}
-                  </span>
-                </span>
-              </div>
-            </div>
-            <div className="absolute right-2 top-2 z-50 flex flex-col items-center gap-1">
-              <button
-                type="button"
-                aria-label={t('create.posterZoomIn')}
-                onClick={() => changeZoom(Math.min(4, zoom + 1))}
-                disabled={zoom >= 4}
-                className="pcs-zoom inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--surface)]/90 text-[var(--text)] shadow-sm ring-1 ring-[var(--border)] transition hover:bg-[var(--surface-2)] disabled:opacity-40"
-              >
-                <Plus size={14} />
-              </button>
-              <button
-                type="button"
-                aria-label={t('create.posterZoomOut')}
-                onClick={() => changeZoom(Math.max(1, zoom - 1))}
-                disabled={zoom <= 1}
-                className="pcs-zoom inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--surface)]/90 text-[var(--text)] shadow-sm ring-1 ring-[var(--border)] transition hover:bg-[var(--surface-2)] disabled:opacity-40"
-              >
-                <Minus size={14} />
-              </button>
-              <span className="rounded-full bg-[var(--surface)]/90 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--muted)] ring-1 ring-[var(--border)]">
-                {zoom * 100}%
-              </span>
-            </div>
-          </div>
-        ) : null}
-        <p className="max-w-[720px] text-center text-xs leading-snug text-[var(--muted)]">
-          {t('create.posterPreviewHint')}
-        </p>
-      </div>
-    </div>
-  );
 }
 
 export function CreateWizard({ initialProject = null }: CreateWizardProps) {
@@ -1214,12 +818,12 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const [pageIndex, setPageIndex] = useState(0);
   const [previewZoom, setPreviewZoom] = useState(1);
   const [editorTab, setEditorTab] = useState<EditorTab>('photos');
+  const calendarDetailsRef = useRef<HTMLDetailsElement>(null);
   const [photoEditorKey, setPhotoEditorKey] = useState<string | null>(null);
   const [objectPhotoEdit, setObjectPhotoEdit] = useState<{
     pageIndex: number;
     objectIndex: number;
   } | null>(null);
-  const [posterFocusKey, setPosterFocusKey] = useState('month-0');
   const [objectSelection, setObjectSelection] = useState<number | null>(null);
   const [editingTextIndex, setEditingTextIndex] = useState<number | null>(null);
   const [textSelection, setTextSelection] = useState<{ start: number; end: number }>({
@@ -1289,20 +893,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     () => Array.from({ length: 12 }, (_, month) => monthNameCapitalized(month, locale)),
     [locale],
   );
-  const modeLabel = (mode: SlotMode): string =>
-    mode === 'fit'
-      ? t('create.modeFit')
-      : mode === 'stretch'
-        ? t('create.modeStretch')
-        : t('create.modeAuto');
-  const modeIcon = (mode: SlotMode) =>
-    mode === 'fit' ? (
-      <Shrink size={15} />
-    ) : mode === 'stretch' ? (
-      <MoveHorizontal size={15} />
-    ) : (
-      <Sparkles size={15} />
-    );
 
   const draftEvents = useMemo(
     () => [
@@ -1537,7 +1127,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       });
       return;
     }
-    const objectKey = objectKeyFor(node, objectIndex);
+    const objectKey = objectKeyFor(node, objectIndex, doc.pages[pageIndex]?.objects ?? []);
     setObjectEdits((current) => {
       const next = current ?? {};
       const pageEdits = next[key] ?? {};
@@ -1562,6 +1152,13 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
 
   const deleteObject = (pageIndex: number, objectIndex: number, node: ObjNode, custom: boolean) => {
     if (!doc) return;
+    if (
+      !custom &&
+      node.kind === 'calendar' &&
+      !window.confirm(t('objectEditor.confirmDeleteCalendar'))
+    ) {
+      return;
+    }
     const key = pageKeyFor(doc, pageIndex);
     if (custom) {
       setCustomObjects((current) => {
@@ -1569,7 +1166,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         return { ...next, [key]: (next[key] ?? []).filter((item) => item.id !== node.id) };
       });
     } else {
-      const objectKey = objectKeyFor(node, objectIndex);
+      const objectKey = objectKeyFor(node, objectIndex, doc.pages[pageIndex]?.objects ?? []);
       setObjectEdits((current) => {
         const next = current ?? {};
         const pageEdits = next[key] ?? {};
@@ -1718,27 +1315,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     },
     [],
   );
-
-  const movePosterOffset = (key: string, dx: number, dy: number) => {
-    if (!profile) return;
-    const size = profile.pageTrimMm;
-    setPosterOffsets((current) => {
-      const previous = current?.[key] ?? { dx: 0, dy: 0 };
-      return {
-        ...(current ?? {}),
-        [key]: { dx: previous.dx + dx * size.w, dy: previous.dy + dy * size.h },
-      };
-    });
-  };
-
-  const resetPosterOffset = (key: string) => {
-    setPosterOffsets((current) => {
-      if (!current) return current;
-      const next = { ...current };
-      delete next[key];
-      return next;
-    });
-  };
 
   const productPreviews = useMemo(() => {
     const result: Partial<Record<TypeId, { doc: ProjectDoc; pageIndex: number }>> = {};
@@ -2085,9 +1661,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const chooseStyle = (next: StyleDef) => {
     setStyleId(next.id);
     setCalendarLayout(styleCalendarLayout(next.id));
-    setObjectEdits(undefined);
-    setCustomObjects(undefined);
     selectObject(null);
+    if (objectEdits && Object.keys(objectEdits).length) showHint(t('create.styleKeepsEdits'));
   };
 
   const openUpload = (target: string | 'all') => {
@@ -2162,7 +1737,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     const objectIndex = page ? page.objects.indexOf(node) : -1;
     if (!page || objectIndex < 0) return;
     const pageKey = pageKeyFor(doc, pageIndex);
-    const objectKey = objectKeyFor(node, objectIndex);
+    const objectKey = objectKeyFor(node, objectIndex, doc.pages[pageIndex]?.objects ?? []);
     setObjectEdits((current) => {
       const pageEdits = current?.[pageKey];
       const edit = pageEdits?.[objectKey];
@@ -2192,22 +1767,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       ...current,
       [key]: { ...(current[key] ?? { mode: 'auto' as const }), ...patch },
     }));
-  };
-
-  const setSlotMode = (key: string, mode: SlotMode) => {
-    clearSlotPhotoEdits(key);
-    setSlotState((current) => ({
-      ...current,
-      [key]: {
-        ...(current[key] ?? { mode }),
-        mode,
-        ...(mode === 'auto' ? { crop: undefined } : {}),
-      },
-    }));
-  };
-
-  const openPhotoEditor = (key: string) => {
-    if (slotState[key]?.photoId) setPhotoEditorKey(key);
   };
 
   const openObjectPhotoEditor = (index: number) => {
@@ -2322,15 +1881,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       };
     });
     setPhotoEditorKey(null);
-  };
-
-  const clearSlot = (key: string) => {
-    clearSlotPhotoEdits(key);
-    setSlotState((current) => {
-      const next = { ...current };
-      delete next[key];
-      return next;
-    });
   };
 
   const updateCalendarLayout = (patch: Partial<CalendarLayout>) =>
@@ -2511,11 +2061,27 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     </div>
   );
 
-  const currentSlotKey = doc
-    ? (slotKeys.find((key) => pageIndexForSlot(key) === pageIndex) ?? null)
-    : null;
+  const posterPhotoIndex = (() => {
+    if (!isPoster || objectSelection === null || !currentPage) return -1;
+    const node = currentPage.objects[objectSelection];
+    if (node?.kind !== 'photo') return -1;
+    return currentPage.objects.slice(0, objectSelection).filter((item) => item.kind === 'photo')
+      .length;
+  })();
+  const currentSlotKey = !doc
+    ? null
+    : isPoster
+      ? posterPhotoIndex >= 0 && posterPhotoIndex < 12
+        ? `month-${posterPhotoIndex}`
+        : null
+      : (slotKeys.find((key) => pageIndexForSlot(key) === pageIndex) ?? null);
   const currentSlotPhotoId = currentSlotKey ? slotState[currentSlotKey]?.photoId : undefined;
-  const currentPageLabel = currentPage ? pageLabel(currentPage, locale, t) : '';
+  const currentPageLabel =
+    isPoster && posterPhotoIndex >= 0
+      ? monthNameCapitalized(posterPhotoIndex, locale)
+      : currentPage
+        ? pageLabel(currentPage, locale, t)
+        : '';
   const photoUses = Object.values(slotState).reduce<Record<string, number>>((acc, slot) => {
     if (slot?.photoId) acc[slot.photoId] = (acc[slot.photoId] ?? 0) + 1;
     return acc;
@@ -2552,15 +2118,33 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     selectedNode?.kind !== 'background' &&
     currentPage?.role === 'month';
 
+  const openCalendarDesign = () => {
+    setEditorTab('design');
+    requestAnimationFrame(() => {
+      const details = calendarDetailsRef.current;
+      if (!details) return;
+      details.open = true;
+      const panel = details.closest('aside');
+      if (!panel) return;
+      const offset = details.getBoundingClientRect().top - panel.getBoundingClientRect().top - 8;
+      panel.scrollBy({ top: offset, behavior: 'smooth' });
+    });
+  };
+
   const applySelectionToAllMonths = () => {
     if (!doc || objectSelection === null || !selectedNode) return;
-    const objectKey = objectKeyFor(selectedNode, objectSelection);
+    const objectKey = objectKeyFor(
+      selectedNode,
+      objectSelection,
+      doc.pages[pageIndex]?.objects ?? [],
+    );
     const transform = selectedNode.transform;
     setObjectEdits((current) => {
       const next: ObjectEdits = { ...(current ?? {}) };
       doc.pages.forEach((page, index) => {
         if (page.role !== 'month' || index === pageIndex) return;
-        const target = page.objects[objectSelection];
+        const targetIndex = findObjectByKey(page.objects, objectKey);
+        const target = page.objects[targetIndex];
         if (!target || target.kind !== selectedNode.kind) return;
         const pageKey = pageKeyFor(doc, index);
         const pageEdits = next[pageKey] ?? {};
@@ -3329,14 +2913,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
             }}
           />
 
-          <div
-            className={cn(
-              'grid gap-4',
-              isPoster
-                ? 'lg:grid-cols-[300px_minmax(0,1fr)]'
-                : 'lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_320px]',
-            )}
-          >
+          <div className="grid gap-4 lg:grid-cols-[236px_minmax(0,1fr)_256px] xl:grid-cols-[300px_minmax(0,1fr)_320px]">
             <aside
               className="pcs-card h-fit overflow-hidden p-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:overscroll-contain"
               aria-label={t('create.settings')}
@@ -3386,7 +2963,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     {' · '}
                     {!photos.length && photoSource === 'demo' && !demoLoaded
                       ? t('create.loadingDemo')
-                      : isPoster
+                      : isPoster && !currentSlotKey
                         ? t('create.trayHintPoster')
                         : t('create.trayHint', { page: currentPageLabel })}
                   </p>
@@ -3399,7 +2976,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                           active={currentSlotPhotoId === photo.id}
                           uses={photoUses[photo.id] ?? 0}
                           label={t('create.trayPlace', { page: currentPageLabel })}
-                          disabled={isPoster || !currentSlotKey}
+                          disabled={!currentSlotKey}
                           onPick={() => placePhotoOnCurrentPage(photo.id)}
                         />
                       ))}
@@ -3477,7 +3054,11 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                       />
                     </label>
                   </div>
-                  <details className="rounded-lg border border-[var(--border)] p-2">
+                  <details
+                    ref={calendarDetailsRef}
+                    data-testid="design-calendar"
+                    className="rounded-lg border border-[var(--border)] p-2"
+                  >
                     <summary className="cursor-pointer text-sm font-bold">
                       {t('create.panelCalendar')}
                     </summary>
@@ -3509,35 +3090,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
             </aside>
 
             <div className="order-first min-w-0 space-y-3 lg:order-none">
-              {isPoster ? (
-                doc && profile ? (
-                  <PosterEditor
-                    doc={doc}
-                    profile={profile}
-                    pageIndex={pageIndexForSlot('month-0')}
-                    slotKeys={slotKeys}
-                    slotState={slotState}
-                    photos={photos}
-                    locale={locale}
-                    posterKey={
-                      slotKeys.includes(posterFocusKey)
-                        ? posterFocusKey
-                        : (slotKeys[0] ?? 'month-0')
-                    }
-                    busy={busy}
-                    modeLabel={modeLabel}
-                    modeIcon={modeIcon}
-                    cropRectFor={slotCropRect}
-                    onEditPhoto={openPhotoEditor}
-                    onSelectPoster={setPosterFocusKey}
-                    onUpload={(key) => openUpload(key)}
-                    onMode={setSlotMode}
-                    onRemove={clearSlot}
-                    onMoveOffset={movePosterOffset}
-                    onResetOffset={resetPosterOffset}
-                  />
-                ) : null
-              ) : doc && currentPage ? (
+              {doc && currentPage ? (
                 <>
                   <ObjectEditor
                     doc={doc}
@@ -3557,74 +3110,71 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     onDelete={deleteObjectAt}
                     onZoomChange={setPreviewZoom}
                     onBoundary={() => showHint(t('objectEditor.boundary'))}
+                    canApplyToAll={canApplyToAllMonths}
+                    onApplyToAll={applySelectionToAllMonths}
+                    onConfigureCalendar={openCalendarDesign}
+                    tall={doc.pages.length <= 1}
                     onReplacePhoto={() => {
                       setEditorTab('photos');
                       showHint(t('create.replaceFromTray'));
                     }}
                   />
-                  <nav
-                    aria-label={t('create.pagesNav')}
-                    data-testid="page-strip"
-                    className="pcs-card flex items-end gap-2 overflow-x-auto p-2"
-                  >
-                    <button
-                      type="button"
-                      className="pcs-btn pcs-btn--ghost pcs-btn--icon shrink-0 self-center"
-                      aria-label={t('create.prevPage')}
-                      title={t('create.prevPage')}
-                      disabled={pageIndex <= 0}
-                      onClick={() => goToPage(pageIndex - 1)}
+                  {doc.pages.length > 1 ? (
+                    <nav
+                      aria-label={t('create.pagesNav')}
+                      data-testid="page-strip"
+                      className="pcs-card flex items-end gap-2 overflow-x-auto p-2"
                     >
-                      <ChevronLeft size={18} />
-                    </button>
-                    {doc.pages.map((item, index) => (
                       <button
-                        key={item.id}
                         type="button"
-                        onClick={() => goToPage(index)}
-                        aria-current={index === pageIndex ? 'page' : undefined}
-                        className={cn(
-                          'flex shrink-0 flex-col items-center gap-1 rounded-lg p-1 text-[11px] font-bold transition',
-                          index === pageIndex
-                            ? 'text-[var(--primary)] ring-2 ring-[var(--primary)]'
-                            : 'text-[var(--muted)] hover:bg-[var(--surface-2)]',
-                        )}
+                        className="pcs-btn pcs-btn--ghost pcs-btn--icon shrink-0 self-center"
+                        aria-label={t('create.prevPage')}
+                        title={t('create.prevPage')}
+                        disabled={pageIndex <= 0}
+                        onClick={() => goToPage(pageIndex - 1)}
                       >
-                        <span className="block w-14 overflow-hidden rounded-sm shadow-sm ring-1 ring-[var(--border)]">
-                          <PageThumb doc={doc} pageIndex={index} widthPx={64} />
-                        </span>
-                        {pageLabel(item, locale, t)}
+                        <ChevronLeft size={18} />
                       </button>
-                    ))}
-                    <button
-                      type="button"
-                      className="pcs-btn pcs-btn--ghost pcs-btn--icon shrink-0 self-center"
-                      aria-label={t('create.nextPage')}
-                      title={t('create.nextPage')}
-                      disabled={pageIndex >= totalPages - 1}
-                      onClick={() => goToPage(pageIndex + 1)}
-                    >
-                      <ChevronRight size={18} />
-                    </button>
-                  </nav>
+                      {doc.pages.map((item, index) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => goToPage(index)}
+                          aria-current={index === pageIndex ? 'page' : undefined}
+                          className={cn(
+                            'flex shrink-0 flex-col items-center gap-1 rounded-lg p-1 text-[11px] font-bold transition',
+                            index === pageIndex
+                              ? 'text-[var(--primary)] ring-2 ring-[var(--primary)]'
+                              : 'text-[var(--muted)] hover:bg-[var(--surface-2)]',
+                          )}
+                        >
+                          <span className="block w-14 overflow-hidden rounded-sm shadow-sm ring-1 ring-[var(--border)]">
+                            <PageThumb doc={doc} pageIndex={index} widthPx={64} />
+                          </span>
+                          {pageLabel(item, locale, t)}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        className="pcs-btn pcs-btn--ghost pcs-btn--icon shrink-0 self-center"
+                        aria-label={t('create.nextPage')}
+                        title={t('create.nextPage')}
+                        disabled={pageIndex >= totalPages - 1}
+                        onClick={() => goToPage(pageIndex + 1)}
+                      >
+                        <ChevronRight size={18} />
+                      </button>
+                    </nav>
+                  ) : null}
                 </>
               ) : null}
             </div>
 
-            {!isPoster && doc ? (
-              <div className="flex flex-col gap-3 lg:col-span-2 xl:col-span-1">
+            {doc ? (
+              <div className="flex flex-col gap-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain">
                 <div className="pcs-card space-y-2 p-3 text-xs" data-testid="scope-card">
                   <p className="font-bold text-sm">{currentPageLabel}</p>
                   <p className="leading-snug text-[var(--muted)]">{t('create.pageScopeHint')}</p>
-                  {canApplyToAllMonths ? (
-                    <button
-                      type="button"
-                      className="pcs-btn w-full text-xs"
-                      onClick={applySelectionToAllMonths}
-                    >
-                      <Copy size={14} /> {t('create.applyToAllMonths')}
-                    </button>
-                  ) : null}
                 </div>
                 <ObjectInspector
                   doc={doc}
@@ -3637,6 +3187,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   onEditPhoto={openObjectPhotoEditor}
                   onPatch={patchObject}
                   onDelete={deleteObject}
+                  onConfigureCalendar={openCalendarDesign}
                 />
               </div>
             ) : null}

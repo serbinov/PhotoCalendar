@@ -604,7 +604,11 @@
     "help": "Tips",
     "quickActions": "Quick actions",
     "replacePhoto": "Replace",
-    "placement": "Position and size"
+    "placement": "Position and size",
+    "calendarLook": "Calendar look",
+    "calendarLookHint": "Calendar colors, font and grid are shared by all months and set in the Design tab.",
+    "allMonths": "All months",
+    "confirmDeleteCalendar": "Delete the calendar from this page? The month will have no dates."
   },
   "create": {
     "title": "Create a calendar",
@@ -838,7 +842,7 @@
     "tabDesign": "Design",
     "tabEvents": "Events",
     "trayHint": "Click a photo to place it on “{page}”.",
-    "trayHintPoster": "Photos are spread across the poster months. Click a photo on the sheet to replace or crop it.",
+    "trayHintPoster": "Select a photo on the poster, then click a photo on the left to put it there.",
     "trayPlace": "Place on “{page}”",
     "distributePhotos": "Spread across months again",
     "distributedPhotos": "Photos spread across the months.",
@@ -858,7 +862,8 @@
     "qualityProof": "PDF for on-screen review",
     "qualityPrint": "Print-ready PDF",
     "backToEditor": "Back to editor",
-    "replaceFromTray": "Pick a new photo on the left — it will go on this page."
+    "replaceFromTray": "Pick a new photo on the left — it will go on this page.",
+    "styleKeepsEdits": "Style applied. Your moves and edits are kept."
   },
   "typeName": {
     "flip": "Flip wall",
