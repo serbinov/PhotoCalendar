@@ -78,6 +78,7 @@ export interface ObjectEditorProps {
   onApplyToAll?: () => void;
   onConfigureCalendar?: () => void;
   tall?: boolean;
+  onEditYear?: () => void;
 }
 
 function displayFrameMm(node: ObjNode): ObjectTransform {
@@ -128,6 +129,7 @@ export function ObjectEditor({
   onApplyToAll,
   onConfigureCalendar,
   tall,
+  onEditYear,
 }: ObjectEditorProps) {
   const { t } = useT();
   const [url, setUrl] = useState<string | null>(null);
@@ -247,6 +249,12 @@ export function ObjectEditor({
   const objects = page?.objects ?? [];
   const selectedNode = selectedIndex !== null ? objects[selectedIndex] : undefined;
   const selectedCustom = selectedNode ? customIds.has(selectedNode.id) : false;
+  const isLinkedYear = (node: ObjNode) =>
+    Boolean(onEditYear) &&
+    node.kind === 'text' &&
+    !customIds.has(node.id) &&
+    page !== undefined &&
+    objectLabelKey(node, page, monthNames) === 'year';
   const canZoomOut = zoom > 1.001;
   const canZoomIn = zoom < 3.999;
   const fontPx =
@@ -519,7 +527,13 @@ export function ObjectEditor({
                     })()}
                     resizeLabel={t('objectEditor.resize')}
                     onSelect={() => onSelect(index)}
-                    onDoubleClick={node.kind === 'text' ? () => onEditText(index) : undefined}
+                    onDoubleClick={
+                      node.kind !== 'text'
+                        ? undefined
+                        : isLinkedYear(node)
+                          ? onEditYear
+                          : () => onEditText(index)
+                    }
                     onBoundary={onBoundary}
                     onChange={(next) => {
                       if (node.kind === 'text') {
@@ -605,7 +619,17 @@ export function ObjectEditor({
                             {t('objectEditor.editPhotoShort')}
                           </button>
                         ) : null}
-                        {selectedNode.kind === 'text' ? (
+                        {selectedNode.kind === 'text' && isLinkedYear(selectedNode) ? (
+                          <button
+                            type="button"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold hover:bg-white/15"
+                            onClick={onEditYear}
+                          >
+                            <CalendarDays size={14} />
+                            {t('objectEditor.editYear')}
+                          </button>
+                        ) : null}
+                        {selectedNode.kind === 'text' && !isLinkedYear(selectedNode) ? (
                           <button
                             type="button"
                             className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold hover:bg-white/15"

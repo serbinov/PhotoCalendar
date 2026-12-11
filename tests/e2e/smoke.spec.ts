@@ -282,7 +282,8 @@ test('object editor inserts a text object and edits its size', async ({ page }) 
 test('text selection on the canvas updates the color range', async ({ page }) => {
   await openEditor(page);
   await waitForCanvas(page);
-  await selectObjectByLabel(page, 'Год');
+  await page.getByRole('button', { name: 'Добавить', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Текст', exact: true }).click();
   await page.getByRole('button', { name: 'Редактировать текст на листе' }).click();
   const editor = page.locator('[contenteditable="true"]').last();
   await expect(editor).toBeVisible();
@@ -308,8 +309,8 @@ test('text selection on the canvas updates the color range', async ({ page }) =>
 test('auto design picks a style and reports it', async ({ page }) => {
   await openEditor(page);
   await openTab(page, 'Дизайн');
-  await page.getByRole('button', { name: 'Сгенерировать дизайн' }).first().click();
-  await expect(page.getByText(/Дизайн обновлён:/)).toBeVisible();
+  await page.getByRole('button', { name: 'Случайное оформление' }).click();
+  await expect(page.getByText(/Оформление:/)).toBeVisible();
   await expect(page.locator('button[aria-pressed="true"]').first()).toBeVisible();
 });
 
@@ -785,4 +786,23 @@ test('download explains the proof PDF', async ({ page }) => {
   await openEditor(page);
   await openDownload(page);
   await expect(page.getByTestId('pdf-quality')).toContainText('Для печати он не подойдёт');
+});
+
+test('cover year is tied to the calendar year', async ({ page }) => {
+  await openEditor(page);
+  await waitForCanvas(page);
+  await selectObjectByLabel(page, 'Год');
+  await expect(page.getByTestId('year-linked')).toBeVisible();
+  await page.getByTestId('floating-actions').getByRole('button', { name: 'Изменить год' }).click();
+  await expect(page.getByRole('tab', { name: 'Дизайн' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('combobox', { name: 'Год', exact: true })).toBeFocused();
+});
+
+test('format cards show size in centimetres with specs folded', async ({ page }) => {
+  await page.goto('/gallery/');
+  await expect(page.getByText('21 × 29,7 см').first()).toBeVisible();
+  const specs = page.getByTestId('print-specs').first();
+  await expect(specs).not.toHaveAttribute('open', '');
+  await specs.locator('summary').click();
+  await expect(specs).toContainText('Вылет');
 });

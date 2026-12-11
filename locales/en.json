@@ -46,7 +46,8 @@
     "optional": "optional",
     "mm": "mm",
     "px": "px",
-    "dpi": "dpi"
+    "dpi": "dpi",
+    "cm": "cm"
   },
   "landing": {
     "heroTitle": "Your year in photos",
@@ -516,7 +517,6 @@
     "selectObject": "Select object",
     "none": "Nothing selected",
     "clearSelection": "Clear selection",
-    "emptyHint": "Pick an object on the sheet or in the list. The frame always matches the object.",
     "frameHint": "The frame equals the object. Double-click text to edit; select text with the mouse and apply color on the right.",
     "editPhotoShort": "Edit framing",
     "editText": "Edit on sheet",
@@ -620,7 +620,9 @@
       "frame": "Frame",
       "calendar": "Calendar",
       "photo": "Photo"
-    }
+    },
+    "editYear": "Change year",
+    "yearLinked": "The cover year matches the calendar year. Change it in the Design tab and the dates update with it."
   },
   "create": {
     "title": "Create a calendar",
@@ -638,9 +640,9 @@
     "sizeTitle": "Choose the size",
     "styleTitle": "Choose a style",
     "styleSubtitle": "Palette, fonts and decor — the block layout stays unchanged.",
-    "aiDesign": "Generate design",
-    "aiDesignHint": "Match style, calendar, fonts and objects",
-    "aiDesignDone": "Design updated: {name}",
+    "aiDesign": "Random look",
+    "aiDesignHint": "Randomly picks a style and calendar look. Your page edits are kept.",
+    "aiDesignDone": "Look: {name}",
     "photosTitle": "Your photos",
     "posterPhotosHint": "{count} photos on the poster",
     "posterPreviewHint": "One sheet with all photos and mini calendars. Drag photos and calendars on the sheet; pick a month on the left and press “Edit photo” to adjust its crop.",
@@ -876,7 +878,8 @@
     "backToEditor": "Back to editor",
     "replaceFromTray": "Pick a new photo on the left — it will go on this page.",
     "styleKeepsEdits": "Style applied. Your moves and edits are kept.",
-    "qualityProofHint": "A 96 dpi file to check the layout. It is not suitable for printing: photos will look soft. The print-ready file (300 dpi) becomes available after payment."
+    "qualityProofHint": "A 96 dpi file to check the layout. It is not suitable for printing: photos will look soft. The print-ready file (300 dpi) becomes available after payment.",
+    "printSpecs": "Print specs"
   },
   "typeName": {
     "flip": "Flip wall",

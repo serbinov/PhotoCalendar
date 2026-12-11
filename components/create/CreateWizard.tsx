@@ -16,7 +16,6 @@ import {
   Undo2,
   Plus,
   Shuffle,
-  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -882,6 +881,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const profile = profileId ? getProfile(profileId) : null;
   const style = styleId ? findStyle(styleId) : null;
   const isPoster = profile?.components.some((component) => component.kind === 'poster') ?? false;
+  const sizeInCm = (size: { w: number; h: number }) => {
+    const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+    return `${format.format(size.w / 10)} × ${format.format(size.h / 10)} ${t('common.cm')}`;
+  };
   const slotKeys = useMemo(() => slotKeysFor(profile), [profile]);
   const slots = slotKeys.length;
   const slotHint =
@@ -1090,8 +1093,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     });
     setStyleId(design.styleId);
     setCalendarLayout(design.calendarLayout);
-    setObjectEdits(undefined);
-    setCustomObjects(undefined);
     selectObject(null);
     showHint(t('create.aiDesignDone', { name: t(`styleName.${design.styleId}`) }));
   };
@@ -2122,6 +2123,13 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     selectedNode?.kind !== 'background' &&
     currentPage?.role === 'month';
 
+  const openYearSetting = () => {
+    setEditorTab('design');
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLSelectElement>('[data-year-field] select')?.focus();
+    });
+  };
+
   const openCalendarDesign = () => {
     setEditorTab('design');
     requestAnimationFrame(() => {
@@ -2787,6 +2795,25 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                             <span className="min-w-0">
                               <span className="block text-sm font-bold">{t(item.nameKey)}</span>
                               <span className="mt-0.5 block text-xs text-[var(--muted)]">
+                                {sizeInCm(item.pageTrimMm)}
+                              </span>
+                            </span>
+                            {selected ? (
+                              <Check size={16} className="ml-auto shrink-0 text-[var(--primary)]" />
+                            ) : null}
+                          </button>
+                        );
+                      },
+                    )}
+                    {typeId === type.id && profile ? (
+                      <details data-testid="print-specs" className="rounded-lg px-1 text-xs">
+                        <summary className="cursor-pointer font-semibold text-[var(--muted)]">
+                          {t('create.printSpecs')}
+                        </summary>
+                        <div className="mt-1 space-y-0.5">
+                          {((item) => (
+                            <>
+                              <span className="mt-0.5 block text-xs text-[var(--muted)]">
                                 {item.construction === 'desk-tent'
                                   ? `${t('create.printBlock')}: `
                                   : ''}
@@ -2834,14 +2861,11 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                                   ×{item.productMm.d} {t('common.mm')}
                                 </span>
                               ) : null}
-                            </span>
-                            {selected ? (
-                              <Check size={16} className="ml-auto shrink-0 text-[var(--primary)]" />
-                            ) : null}
-                          </button>
-                        );
-                      },
-                    )}
+                            </>
+                          ))(profile)}
+                        </div>
+                      </details>
+                    ) : null}
                   </div>
                 </div>
               );
@@ -2993,9 +3017,12 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     onClick={applyGeneratedDesign}
                     title={t('create.aiDesignHint')}
                   >
-                    <Sparkles size={14} /> {t('create.aiDesign')}
+                    <Shuffle size={14} /> {t('create.aiDesign')}
                   </button>
-                  <div className="grid grid-cols-2 gap-2 border-t border-[var(--border)] pt-3">
+                  <div
+                    data-year-field
+                    className="grid grid-cols-2 gap-2 border-t border-[var(--border)] pt-3"
+                  >
                     <SelectField
                       label={t('create.yearLabel')}
                       value={String(year)}
@@ -3080,6 +3107,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     canApplyToAll={canApplyToAllMonths}
                     onApplyToAll={applySelectionToAllMonths}
                     onConfigureCalendar={openCalendarDesign}
+                    onEditYear={openYearSetting}
                     tall={doc.pages.length <= 1}
                     onReplacePhoto={() => {
                       setEditorTab('photos');
@@ -3155,6 +3183,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   onPatch={patchObject}
                   onDelete={deleteObject}
                   onConfigureCalendar={openCalendarDesign}
+                  onEditYear={openYearSetting}
                 />
               </div>
             ) : null}

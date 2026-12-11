@@ -220,6 +220,7 @@ export interface ObjectInspectorProps {
   ) => void;
   onDelete: (pageIndex: number, objectIndex: number, node: ObjNode, custom: boolean) => void;
   onConfigureCalendar?: () => void;
+  onEditYear?: () => void;
 }
 
 export function ObjectInspector({
@@ -234,6 +235,7 @@ export function ObjectInspector({
   onPatch,
   onDelete,
   onConfigureCalendar,
+  onEditYear,
 }: ObjectInspectorProps) {
   const { t, locale } = useT();
   const page = doc.pages[pageIndex];
@@ -445,6 +447,13 @@ export function ObjectInspector({
               onEditOnCanvas={() => {
                 if (selectedIndex !== null) onEditText?.(selectedIndex);
               }}
+              onEditYear={
+                onEditYear &&
+                !customIds.has(node.id) &&
+                objectLabelKey(node, page, monthNames) === 'year'
+                  ? onEditYear
+                  : undefined
+              }
             />
           ) : null}
 
@@ -558,11 +567,7 @@ export function ObjectInspector({
             </div>
           </details>
         </>
-      ) : (
-        <div className="rounded-xl border border-dashed border-[var(--border)] p-4 text-center text-xs text-[var(--muted)]">
-          {t('objectEditor.emptyHint')}
-        </div>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -580,6 +585,7 @@ function TextSection({
   setSelectionColorValue,
   patch,
   onEditOnCanvas,
+  onEditYear,
 }: {
   node: TextNode;
   textRef: React.RefObject<HTMLTextAreaElement | null>;
@@ -589,6 +595,7 @@ function TextSection({
   setSelectionColorValue: (color: string) => void;
   patch: PatchFn;
   onEditOnCanvas: () => void;
+  onEditYear?: () => void;
 }) {
   const { t } = useT();
   const activeColor = selectionColor(node.text, node.runs, node.color, range.start, range.end);
@@ -599,28 +606,39 @@ function TextSection({
   };
   return (
     <Section title={t('objectEditor.type.text')}>
-      <textarea
-        ref={textRef}
-        value={node.text}
-        onChange={(event) => {
-          const text = event.target.value;
-          patch({
-            patch: {
-              text,
-              runs: shiftRuns(node.runs, node.text, text),
-            },
-          });
-        }}
-        onSelect={updateRange}
-        onKeyUp={updateRange}
-        onMouseUp={updateRange}
-        rows={4}
-        className={FIELD}
-        placeholder={t('objectEditor.text')}
-      />
-      <button type="button" className="pcs-btn w-full text-xs" onClick={onEditOnCanvas}>
-        <Pencil size={13} /> {t('objectEditor.editOnCanvas')}
-      </button>
+      {onEditYear ? (
+        <div data-testid="year-linked" className="space-y-2">
+          <p className="text-xs text-[var(--muted)]">{t('objectEditor.yearLinked')}</p>
+          <button type="button" className="pcs-btn w-full text-xs" onClick={onEditYear}>
+            <CalendarDays size={13} /> {t('objectEditor.editYear')}
+          </button>
+        </div>
+      ) : (
+        <>
+          <textarea
+            ref={textRef}
+            value={node.text}
+            onChange={(event) => {
+              const text = event.target.value;
+              patch({
+                patch: {
+                  text,
+                  runs: shiftRuns(node.runs, node.text, text),
+                },
+              });
+            }}
+            onSelect={updateRange}
+            onKeyUp={updateRange}
+            onMouseUp={updateRange}
+            rows={4}
+            className={FIELD}
+            placeholder={t('objectEditor.text')}
+          />
+          <button type="button" className="pcs-btn w-full text-xs" onClick={onEditOnCanvas}>
+            <Pencil size={13} /> {t('objectEditor.editOnCanvas')}
+          </button>
+        </>
+      )}
       <SelectField
         label={t('objectEditor.font')}
         value={node.fontFamily}
