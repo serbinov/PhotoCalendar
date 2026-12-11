@@ -138,7 +138,28 @@ async function savedObjectNames(page: Page): Promise<string[]> {
 test('landing renders hero and navigation', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Ваш год в фотографиях');
-  await expect(page.getByRole('link', { name: 'Создать' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Создать', exact: true })).toBeVisible();
+});
+
+test('landing shows three formats per category and a custom size', async ({ page }) => {
+  await page.goto('/');
+  for (const family of ['flip', 'desk', 'poster']) {
+    await expect(
+      page.getByTestId(`landing-category-${family}`).getByTestId('landing-format-card'),
+    ).toHaveCount(3);
+  }
+  await expect(page.getByText('210 × 297 мм').first()).toBeVisible();
+  await expect(
+    page.locator('[data-testid="calendar-scene"][data-kind="desk"]').first(),
+  ).toBeVisible();
+  const custom = page.locator('#custom-size');
+  await custom.getByTestId('custom-width').fill('300');
+  await custom.getByTestId('custom-height').fill('450');
+  await expect(page.getByTestId('landing-custom-preview')).toContainText('300 мм');
+  await expect(page.getByTestId('landing-custom-cta')).toHaveAttribute(
+    'href',
+    /format=custom-flip-300x450/,
+  );
 });
 
 test('creation wizard starts with three calendar types', async ({ page }) => {
@@ -171,10 +192,26 @@ const PROFILES = [
   ['poster-a0-year', 'Годовой постер A0'],
 ] as const;
 
+const FORMAT_IDS: readonly string[] = [
+  'flip-a4-portrait-wall',
+  'flip-a4-landscape-wall',
+  'flip-a5-portrait-wall',
+  'flip-desk-a5-210x148',
+  'flip-desk-euro-210x99',
+  'flip-desk-a6-148x105',
+  'poster-a3-year',
+  'poster-a2-year',
+  'poster-a0-year',
+];
+
 for (const [profileId, profileName] of PROFILES) {
   test(`profile ${profileId} opens the editor`, async ({ page }) => {
-    await page.goto('/gallery/');
-    await page.getByRole('button').filter({ hasText: profileName }).first().click();
+    await page.goto(`/gallery/?format=${profileId}`);
+    if (FORMAT_IDS.includes(profileId)) {
+      await expect(
+        page.getByRole('button').filter({ hasText: profileName }).first(),
+      ).toHaveAttribute('aria-pressed', 'true');
+    }
     const next = page.getByRole('button', { name: 'Далее', exact: true }).first();
     await expect(next).toBeEnabled();
     await next.click();
@@ -237,8 +274,9 @@ test('wizard goes through format, editor and download', async ({ page }) => {
     .click();
   await expect(page.getByRole('heading', { name: 'Тип и размер' })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Выберите размер' }).first()).toBeVisible();
-  await expect(page.getByText(/A6, вертикальный/).first()).toBeVisible();
+  await expect(page.getByText(/A4, горизонтальный/).first()).toBeVisible();
   await expect(page.getByText(/A5, вертикальный/).first()).toBeVisible();
+  await expect(page.getByText(/A6, вертикальный/)).toHaveCount(0);
   await page
     .getByRole('button', { name: /A4, вертикальный/ })
     .first()
@@ -318,7 +356,7 @@ test('wizard exports a valid multi-page PDF with trim boxes', async ({ page }) =
   await openEditor(page);
   await openDownload(page);
   const downloadPromise = page.waitForEvent('download', { timeout: 90_000 });
-  await page.getByRole('button', { name: 'Скачать PDF' }).click();
+  await page.getByTestId('export-pdf').click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/\.pdf$/);
 
@@ -549,7 +587,7 @@ test('account page is reachable from the header', async ({ page, viewport }) => 
 test('projects page lists saved drafts', async ({ page }) => {
   await page.goto('/projects/');
   await expect(page.getByRole('heading', { name: 'Мои проекты' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Создать' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Создать', exact: true })).toBeVisible();
 });
 
 test('editor canvas zooms in and out', async ({ page }) => {
@@ -696,7 +734,7 @@ test('marginless export yields a trim-only PDF page', async ({ page }) => {
     .check();
 
   const downloadPromise = page.waitForEvent('download', { timeout: 90_000 });
-  await page.getByRole('button', { name: 'Скачать PDF' }).click();
+  await page.getByTestId('export-pdf').click();
   const download = await downloadPromise;
   const filePath = await download.path();
   const bytes = await readFile(filePath!);
@@ -754,6 +792,7 @@ test('template calendar is protected and opens its look settings', async ({ page
 
 test('poster uses the object editor and the tray fills the selected photo', async ({ page }) => {
   await page.goto('/gallery/');
+  await page.getByTestId('format-category-poster').click();
   await page.getByRole('button').filter({ hasText: 'Годовой постер A3' }).first().click();
   await page.getByRole('button', { name: 'Далее', exact: true }).first().click();
   await waitForCanvas(page);
@@ -807,13 +846,45 @@ test('cover year is tied to the calendar year', async ({ page }) => {
   await expect(page.getByRole('combobox', { name: 'Год', exact: true })).toBeFocused();
 });
 
-test('format cards show size in centimetres with specs folded', async ({ page }) => {
+test('format step shows sizes in millimetres and a real sheet scene', async ({ page }) => {
   await page.goto('/gallery/');
-  await expect(page.getByText('21 × 29,7 см').first()).toBeVisible();
-  const specs = page.getByTestId('print-specs').first();
-  await expect(specs).not.toHaveAttribute('open', '');
-  await specs.locator('summary').click();
-  await expect(specs).toContainText('Вылет');
+  await expect(page.getByText('210 × 297 мм').first()).toBeVisible();
+  await expect(page.getByText(/\d см$/)).toHaveCount(0);
+  await expect(page.getByTestId('format-facts')).toContainText('Вылет');
+  const preview = page.getByTestId('format-preview');
+  await expect(preview.getByTestId('calendar-scene')).toHaveAttribute('data-kind', 'wall');
+  await expect(preview).toContainText('210 мм');
+  await expect(preview).toContainText('297 мм');
+  await page.getByTestId('format-category-desk').click();
+  await expect(preview.getByTestId('calendar-scene')).toHaveAttribute('data-kind', 'desk');
+});
+
+test('custom size builds a calendar of that size', async ({ page }) => {
+  await page.goto('/gallery/');
+  await page.getByTestId('format-custom').click();
+  await page.getByTestId('custom-width').fill('250');
+  await page.getByTestId('custom-height').fill('350');
+  const preview = page.getByTestId('format-preview');
+  await expect(preview).toContainText('250 мм');
+  await expect(preview).toContainText('350 мм');
+  await page.getByTestId('custom-width').fill('20');
+  await expect(page.getByTestId('custom-size').getByRole('alert')).toContainText('100–600');
+  await page.getByTestId('custom-width').fill('250');
+  await page.getByRole('button', { name: 'Далее', exact: true }).first().click();
+  await waitForCanvas(page);
+  await openDownload(page);
+  await expect(page.getByTestId('download')).toContainText(/250\s*×\s*350/);
+});
+
+test('download offers a free proof and locked print files', async ({ page }) => {
+  await openEditor(page);
+  await openDownload(page);
+  const offers = page.getByTestId('download-offers');
+  await expect(page.getByTestId('export-pdf')).toBeEnabled();
+  await expect(page.getByTestId('export-print')).toBeDisabled();
+  await expect(page.getByTestId('export-raster')).toBeDisabled();
+  await expect(offers).toContainText('Бесплатно');
+  await expect(offers).toContainText('Скоро');
 });
 
 test('dragging a tray photo onto the sheet replaces the page photo', async ({ page }) => {

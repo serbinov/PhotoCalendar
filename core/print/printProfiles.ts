@@ -1,6 +1,7 @@
 import { PAGE_FORMATS } from './formats';
 import { DESK_TENT_RULES, DESK_TENT_SPECS, type DeskTentSpec } from './deskTentSpecs';
-import type { PrintComponent, PrintProfile, SizeMm } from '@/types/print';
+import type { PrintComponent, PrintFamily, PrintProfile, SizeMm } from '@/types/print';
+import { clampCustomSize, customProfileId, parseCustomProfileId } from './customProfile';
 
 function months(size: { w: number; h: number }): PrintComponent {
   return { kind: 'month', labelKey: 'print.component.month', trimMm: size, copies: 1 };
@@ -539,14 +540,69 @@ export function componentTrimMm(profile: PrintProfile, kind: PrintComponent['kin
   );
 }
 
-export function getProfile(id: string): PrintProfile {
-  const profile = PRINT_PROFILES.find((p) => p.id === id);
-  if (!profile) throw new Error(`Unknown print profile: ${id}`);
-  return profile;
+const customCache = new Map<string, PrintProfile>();
+
+function baseProfile(id: string): PrintProfile {
+  const base = PRINT_PROFILES.find((p) => p.id === id);
+  if (!base) throw new Error(`Unknown print profile: ${id}`);
+  return base;
+}
+
+export function buildCustomProfile(family: PrintFamily, requested: SizeMm): PrintProfile {
+  const size = clampCustomSize(family, requested);
+  const id = customProfileId(family, size);
+  const cached = customCache.get(id);
+  if (cached) return cached;
+  let built: PrintProfile;
+  if (family === 'desk') {
+    const lipMm = DESK_TENT_RULES.lipMm;
+    const spec: DeskTentSpec = {
+      id,
+      blockMm: size,
+      frontMm: { w: size.w, h: size.h + lipMm },
+      depthMm: Math.round(Math.min(120, Math.max(60, size.h * 0.68))),
+    };
+    const base = deskTentProfile(spec);
+    built = { ...base, nameKey: 'print.profile.custom', previewRef: base.previewRef };
+  } else if (family === 'poster') {
+    const base = baseProfile('poster-a3-year');
+    built = {
+      ...base,
+      id,
+      nameKey: 'print.profile.custom',
+      components: base.components.map((component) => ({ ...component, trimMm: size })),
+      pageTrimMm: size,
+      safeMm: size.w > 600 || size.h > 600 ? 8 : base.safeMm,
+      popularity: 0,
+      mvp: false,
+    };
+  } else {
+    const base = baseProfile('flip-a4-portrait-wall');
+    built = {
+      ...base,
+      id,
+      nameKey: 'print.profile.custom',
+      components: base.components.map((component) => ({ ...component, trimMm: size })),
+      pageTrimMm: size,
+      popularity: 0,
+      mvp: false,
+    };
+  }
+  customCache.set(id, built);
+  return built;
 }
 
 export function findProfile(id: string): PrintProfile | undefined {
-  return PRINT_PROFILES.find((p) => p.id === id);
+  const known = PRINT_PROFILES.find((p) => p.id === id);
+  if (known) return known;
+  const custom = parseCustomProfileId(id);
+  return custom ? buildCustomProfile(custom.family, custom.size) : undefined;
+}
+
+export function getProfile(id: string): PrintProfile {
+  const profile = findProfile(id);
+  if (!profile) throw new Error(`Unknown print profile: ${id}`);
+  return profile;
 }
 
 export function popularProfiles(limit = 15): PrintProfile[] {

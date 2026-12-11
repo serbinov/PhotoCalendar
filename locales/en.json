@@ -51,7 +51,7 @@
   },
   "landing": {
     "heroTitle": "Your year in photos",
-    "heroSubtitle": "Build a calendar in a minute: type, size, style and photos — then a print-ready PDF. Everything in one builder.",
+    "heroSubtitle": "Pick a format, add your photos and download a print-ready layout. Your photos stay on your device.",
     "start": "Start creating",
     "browseGallery": "Open the builder",
     "featuresTitle": "What you get",
@@ -84,7 +84,42 @@
     "themeMinimal": "Minimal",
     "themePets": "Cute pets",
     "themeYearReview": "Year in review",
-    "photoNote": "Real photos in the examples; yours will fit the same way."
+    "photoNote": "Real photos in the examples; yours will fit the same way.",
+    "seeFormats": "See formats",
+    "chipLocal": "Photos never leave your device",
+    "chipNoSignup": "No sign-up",
+    "chipFree": "Free proof PDF",
+    "formatsTitle": "Choose a format",
+    "formatsSubtitle": "The three most popular sizes in each category — and your own if you need something special.",
+    "customTitle": "Need another size?",
+    "customText": "Set the width and height — we show the sheet in exact proportions and build the calendar for it.",
+    "customFamily": "Calendar type",
+    "customCta": "Create in this size",
+    "downloadTitle": "Download the way you like",
+    "downloadSubtitle": "The editor and preview are free. Only high quality for print is paid.",
+    "tierFreeBadge": "Free",
+    "tierPaid": "Paid",
+    "tierSoon": "Soon",
+    "tier": {
+      "free": {
+        "title": "Proof PDF",
+        "text": "To check the layout, share it and print at home.",
+        "point1": "All pages in one file",
+        "point2": "Low resolution, no payment"
+      },
+      "print": {
+        "title": "Print PDF",
+        "text": "A print-shop file with bleed for trimming.",
+        "point1": "High resolution, 300 dpi",
+        "point2": "Bleed and safe margins per format"
+      },
+      "raster": {
+        "title": "Raster (PNG)",
+        "text": "Every page as a separate high-quality image.",
+        "point1": "For photo printing and photo books",
+        "point2": "All pages in one archive download"
+      }
+    }
   },
   "theme": {
     "label": "Theme",
@@ -398,7 +433,8 @@
       "poster-a2-year": "Year poster A2",
       "flip-a6-portrait-wall": "Flip A6, portrait, wall",
       "flip-a5-portrait-wall": "Flip A5, portrait, wall",
-      "poster-a0-year": "Year poster A0"
+      "poster-a0-year": "Year poster A0",
+      "custom": "Custom size"
     },
     "component": {
       "cover": "Cover",
@@ -889,7 +925,19 @@
     "pageEditsReset": "The object is back to the style layout.",
     "trayLowRes": "This photo is too small for its frame and will print soft.",
     "pageOf": "page {page} of {total}",
-    "tabObject": "Object"
+    "tabObject": "Object",
+    "offerFreeTitle": "Proof PDF",
+    "offerFreeCta": "Download proof PDF",
+    "offerUnlocked": "Unlocked",
+    "offerUnavailable": "Payment is not available yet. You can download the proof PDF for free.",
+    "offerBuy": {
+      "print": "Buy print PDF",
+      "raster": "Buy raster (PNG)"
+    },
+    "offerGet": {
+      "print": "Download print PDF",
+      "raster": "Download raster (PNG)"
+    }
   },
   "typeName": {
     "flip": "Flip wall",
@@ -946,5 +994,29 @@
     "reset": "Reset framing and color",
     "cancel": "Cancel",
     "apply": "Apply"
+  },
+  "format": {
+    "subtitle": "Pick a calendar type and size — the finished sheet appears on the right in true proportions.",
+    "short": {
+      "flip": "wall",
+      "desk": "desk",
+      "poster": "full year"
+    },
+    "popular": "Popular",
+    "customTitle": "Custom size",
+    "customHint": "Set the width and height of the finished sheet — we fit the grid and margins.",
+    "width": "Width, mm",
+    "height": "Height, mm",
+    "swap": "Swap sides",
+    "limits": "Allowed: width {minW}–{maxW} mm, height {minH}–{maxH} mm.",
+    "limitsError": "Out of range: width {minW}–{maxW} mm, height {minH}–{maxH} mm.",
+    "sheetTitle": "How the sheet will look",
+    "sheet": {
+      "cover": "Cover",
+      "month": "Month"
+    },
+    "trim": "Finished size",
+    "pdfSheet": "File with bleed",
+    "lookTitle": "Look"
   }
 }

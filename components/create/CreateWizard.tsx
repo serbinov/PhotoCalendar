@@ -10,7 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FileDown,
-  Info,
+  Lock,
   Loader2,
   Image as ImageIcon,
   Palette,
@@ -39,7 +39,7 @@ import type {
   ProjectDoc,
 } from '@/types';
 import type { CalendarLayout } from '@/types/calendar';
-import type { PrintFamily, PrintProfile } from '@/types/print';
+import type { PrintFamily, PrintProfile, SizeMm } from '@/types/print';
 import { useT } from '@/components/ui/I18nProvider';
 import {
   CALENDAR_STYLES,
@@ -49,7 +49,18 @@ import {
   type StyleDef,
 } from '@/core/templates/styles';
 import { daysInMonth } from '@/core/calendar/calendarEngine';
-import { PRINT_PROFILES, getProfile, mediaSize } from '@/core/print/printProfiles';
+import {
+  PRINT_PROFILES,
+  buildCustomProfile,
+  findProfile,
+  getProfile,
+  mediaSize,
+} from '@/core/print/printProfiles';
+import { createStoredZip } from '@/lib/zip';
+import { EXPORT_SKU, createCheckout } from '@/core/payment';
+import { hasEntitlement } from '@/core/payment/entitlement';
+import { FORMAT_CATALOG, FORMAT_FAMILIES } from '@/core/print/formatCatalog';
+import { FormatStep, type FormatPreview } from './FormatStep';
 import { formatLabel } from '@/core/print/formats';
 import { createDraftProject } from './draftProject';
 import { applyCoverEdits } from './coverEdits';
@@ -83,7 +94,6 @@ import {
 import { detectPhotoContent } from '@/lib/photoContent';
 import { monthNameCapitalized } from '@/lib/dateFormat';
 import { loadPhotoImage, photoThumbUrl } from '@/lib/photoImages';
-import { assetPath } from '@/lib/asset';
 import { flags } from '@/lib/flags';
 import { cn, uid } from '@/lib/utils';
 import { PageThumb } from './PageThumb';
@@ -118,33 +128,11 @@ interface TypeDef {
   profileIds: string[];
 }
 
-const FLIP_WALL = [
-  'flip-a6-portrait-wall',
-  'flip-a5-portrait-wall',
-  'flip-a4-portrait-wall',
-  'flip-a4-landscape-wall',
-  'flip-a3-portrait-wall',
-];
-
-const TYPES: TypeDef[] = [
-  { id: 'flip', family: 'flip', profileIds: FLIP_WALL },
-  {
-    id: 'desk',
-    family: 'desk',
-    profileIds: [
-      'flip-desk-a5-210x148',
-      'flip-desk-euro-210x99',
-      'flip-desk-a6-148x105',
-      'flip-desk-a4-210x110',
-      'flip-desk-classic-210x120',
-    ],
-  },
-  {
-    id: 'poster',
-    family: 'poster',
-    profileIds: ['poster-a3-year', 'poster-a2-year', 'poster-a0-year'],
-  },
-];
+const TYPES: TypeDef[] = FORMAT_FAMILIES.map((family) => ({
+  id: family as TypeId,
+  family,
+  profileIds: [...FORMAT_CATALOG[family]],
+}));
 
 const STEPS = [
   { n: 1, key: 'create.stepFormat' },
@@ -505,6 +493,12 @@ function applySlotCrops(
   };
 }
 
+function typeForProfile(id: string | null | undefined): TypeId | null {
+  if (!id) return null;
+  const family = findProfile(id)?.family;
+  return family === 'flip' || family === 'desk' || family === 'poster' ? family : null;
+}
+
 function profilesFor(type: TypeId | null): PrintProfile[] {
   const def = TYPES.find((item) => item.id === type);
   if (!def) return [];
@@ -765,6 +759,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const { t, locale } = useT();
   const searchParams = useSearchParams();
   const initialStyle = searchParams?.get('style') ?? '';
+  const initialFormat = (() => {
+    const value = searchParams?.get('format') ?? '';
+    return findProfile(value) ? value : '';
+  })();
   const initialHasStyle = CALENDAR_STYLES.some((style) => style.id === initialStyle);
   const savedStyle = initialProject?.meta.styleId ?? '';
   const initialProjectStyle = CALENDAR_STYLES.some((style) => style.id === savedStyle)
@@ -776,11 +774,11 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const [step, setStep] = useState<number>(initialProject ? 2 : initialHasStyle ? 2 : 1);
   const [typeId, setTypeId] = useState<TypeId | null>(
     initialProject
-      ? (TYPES.find((type) => type.profileIds.includes(initialProject.printProfileId))?.id ?? null)
-      : 'flip',
+      ? typeForProfile(initialProject.printProfileId)
+      : (typeForProfile(initialFormat) ?? 'flip'),
   );
   const [profileId, setProfileId] = useState<string | null>(
-    initialProject?.printProfileId ?? DEFAULT_PROFILE,
+    initialProject?.printProfileId ?? (initialFormat ? initialFormat : DEFAULT_PROFILE),
   );
   const [styleId, setStyleId] = useState<string>(initialProjectStyle);
   const [printMargins, setPrintMargins] = useState<'bleed' | 'none'>(
@@ -857,6 +855,11 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const [previewZoom, setPreviewZoom] = useState(1);
   const [editorTab, setEditorTab] = useState<EditorTab>('photos');
   const [mobilePanel, setMobilePanel] = useState<MobilePanel | null>(null);
+  const [entitled, setEntitled] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setEntitled(hasEntitlement(EXPORT_SKU)));
+    return () => cancelAnimationFrame(frame);
+  }, [step]);
   const toggleMobilePanel = (panel: MobilePanel) => {
     if (panel !== 'object') setEditorTab(panel);
     setMobilePanel((current) => (current === panel ? null : panel));
@@ -924,10 +927,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const profile = profileId ? getProfile(profileId) : null;
   const style = styleId ? findStyle(styleId) : null;
   const isPoster = profile?.components.some((component) => component.kind === 'poster') ?? false;
-  const sizeInCm = (size: { w: number; h: number }) => {
-    const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
-    return `${format.format(size.w / 10)} × ${format.format(size.h / 10)} ${t('common.cm')}`;
-  };
   const slotKeys = useMemo(() => slotKeysFor(profile), [profile]);
   const slots = slotKeys.length;
   const slotHint =
@@ -1361,34 +1360,33 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     [],
   );
 
-  const productPreviews = useMemo(() => {
-    const result: Partial<Record<TypeId, { doc: ProjectDoc; pageIndex: number }>> = {};
+  const selectedPreview = useMemo((): FormatPreview | null => {
+    if (step !== 1 || !profileId) return null;
     const previewSlots = photos.length
       ? {
           cover: photos[0],
           months: MONTH_KEYS.map((_, month) => photos[(month + 1) % photos.length]),
         }
       : undefined;
-    for (const type of TYPES) {
-      const built = createDraftProject({
-        profile: getProfile(type.profileIds[0] ?? DEFAULT_PROFILE),
-        year,
-        firstMonth: 0,
-        weekStartsOn: 1,
-        locale,
-        auto: false,
-        photos,
-        slotPhotos: previewSlots,
-        styleId: PREVIEW_STYLE,
-        calendarLayout: previewCalendarLayout,
-      });
-      const index = built.pages.findIndex(
-        (page) => page.role === 'cover' || page.role === 'poster',
-      );
-      result[type.id] = { doc: built, pageIndex: index < 0 ? 0 : index };
-    }
-    return result;
-  }, [photos, year, locale, previewCalendarLayout]);
+    const lookId = styleId || PREVIEW_STYLE;
+    const built = createDraftProject({
+      profile: getProfile(profileId),
+      year,
+      firstMonth: 0,
+      weekStartsOn: 1,
+      locale,
+      auto: false,
+      photos,
+      slotPhotos: previewSlots,
+      styleId: lookId,
+      calendarLayout: styleCalendarLayout(lookId),
+    });
+    return {
+      doc: built,
+      coverIndex: built.pages.findIndex((page) => page.role === 'cover' || page.role === 'poster'),
+      monthIndex: built.pages.findIndex((page) => page.role === 'month'),
+    };
+  }, [step, profileId, photos, year, locale, styleId]);
 
   const stylePreviews = useMemo(() => {
     if (step !== 2 || editorTab !== 'design' || !profile) return null;
@@ -1724,13 +1722,17 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   };
 
   const chooseProfile = (next: PrintProfile) => {
-    const parent = TYPES.find((type) => type.profileIds.includes(next.id));
-    if (parent && typeId !== parent.id) chooseType(parent.id);
+    const parent = typeForProfile(next.id);
+    if (parent && typeId !== parent) chooseType(parent);
     setProfileId(next.id);
     setObjectEdits(undefined);
     setCustomObjects(undefined);
     selectObject(null);
     setBanner(null);
+  };
+
+  const chooseCustom = (family: PrintFamily, size: SizeMm) => {
+    chooseProfile(buildCustomProfile(family, size));
   };
 
   const chooseStyle = (next: StyleDef) => {
@@ -2039,27 +2041,51 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     historyGuard.current = true;
   };
 
-  const onExport = async () => {
+  const onExport = async (kind: 'proof' | 'print' | 'raster') => {
     if (!doc) return;
     setBusy(true);
     setBanner(t('create.exporting', { done: 0, total: doc.pages.length }));
     try {
-      const dpi = flags.paymentsEnabled ? 300 : 96;
-      const { exportDocumentPdf } = await import('@/core/export/exportDocument');
-      const result = await exportDocumentPdf(doc, {
-        dpi,
-        withCropMarks: false,
-        marginless: printMargins === 'none',
-        bleedOnly: printMargins === 'bleed',
-        loadImage: loadPhotoImage,
-      });
+      if (kind !== 'proof' && !hasEntitlement(EXPORT_SKU)) {
+        const checkout = await createCheckout(doc.id);
+        if (checkout.status === 'redirect' && checkout.redirectUrl) {
+          window.location.assign(checkout.redirectUrl);
+          return;
+        }
+        if (!hasEntitlement(EXPORT_SKU)) {
+          setBanner(t('create.offerUnavailable'));
+          return;
+        }
+        setEntitled(true);
+      }
+      const dpi = kind === 'proof' ? 96 : 300;
       const exportProfile = getProfile(doc.printProfileId);
       const caption = (doc.meta.title || doc.meta.author || doc.meta.studio || '').trim();
-      downloadFile(
-        pdfFileName(t(exportProfile.nameKey), caption, doc.calendar.year),
-        result.bytes,
-        'application/pdf',
+      const baseName = pdfFileName(t(exportProfile.nameKey), caption, doc.calendar.year).replace(
+        /\.pdf$/,
+        '',
       );
+      if (kind === 'raster') {
+        const { exportDocumentPngs } = await import('@/core/export/exportDocument');
+        const rendered = await exportDocumentPngs(doc, { dpi, loadImage: loadPhotoImage });
+        const entries = await Promise.all(
+          rendered.map(async (item, index) => ({
+            name: `${baseName} - ${String(index + 1).padStart(2, '0')}.png`,
+            data: new Uint8Array(await item.blob.arrayBuffer()),
+          })),
+        );
+        downloadFile(`${baseName}.zip`, createStoredZip(entries), 'application/zip');
+      } else {
+        const { exportDocumentPdf } = await import('@/core/export/exportDocument');
+        const result = await exportDocumentPdf(doc, {
+          dpi,
+          withCropMarks: false,
+          marginless: printMargins === 'none',
+          bleedOnly: printMargins === 'bleed',
+          loadImage: loadPhotoImage,
+        });
+        downloadFile(`${baseName}.pdf`, result.bytes, 'application/pdf');
+      }
       setBanner(t('create.exported'));
     } catch {
       setBanner(t('create.failed'));
@@ -2877,180 +2903,20 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       </nav>
 
       {step === 1 ? (
-        <section aria-labelledby="create-type-size">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 id="create-type-size" className="pcs-display text-2xl">
-                {t('create.typeSizeTitle')}
-              </h2>
-              <p className="mt-1 text-sm text-[var(--muted)]">{t('create.typeSizeSubtitle')}</p>
-            </div>
-          </div>
-
-          <h3 className="pcs-label mt-7">{t('create.typeTitle')}</h3>
-          <div className="mt-3 grid gap-4 sm:grid-cols-3">
-            {TYPES.map((type) => {
-              const preview = productPreviews[type.id];
-              const active = typeId === type.id;
-              return (
-                <div
-                  key={type.id}
-                  className={cn(
-                    'pcs-card flex flex-col overflow-hidden p-0',
-                    active && 'outline outline-2 outline-[var(--primary)]',
-                  )}
-                >
-                  <button
-                    type="button"
-                    onClick={() => chooseType(type.id)}
-                    aria-pressed={active}
-                    className="flex flex-col gap-3 p-3 text-left"
-                  >
-                    <div className="flex h-[340px] w-full items-center justify-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-3">
-                      {type.id === 'desk' ? (
-                        <img
-                          src={assetPath('/previews/desk-calendar.webp')}
-                          alt=""
-                          className="h-full w-full object-contain"
-                        />
-                      ) : preview ? (
-                        <PageThumb
-                          doc={preview.doc}
-                          pageIndex={preview.pageIndex}
-                          widthPx={340}
-                          contain
-                          className="h-full w-full rounded-none"
-                        />
-                      ) : null}
-                    </div>
-                    <span className="text-base font-bold">{t(`typeName.${type.id}`)}</span>
-                    <span className="text-sm leading-relaxed text-[var(--muted)]">
-                      {t(`typeBlurb.${type.id}`)}
-                    </span>
-                  </button>
-
-                  <div
-                    role="group"
-                    aria-label={t('create.sizeTitle')}
-                    className="flex flex-col gap-2 border-t border-[var(--border)] bg-[var(--surface-2)]/60 p-3"
-                  >
-                    {sizePreviewsByType[type.id].map(
-                      ({ profile: item, doc: sizeDoc, pageIndex }) => {
-                        const selected = typeId === type.id && profileId === item.id;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => chooseProfile(item)}
-                            aria-pressed={selected}
-                            className={cn(
-                              'flex w-full items-center gap-3 rounded-lg border p-2 text-left transition-colors',
-                              selected
-                                ? 'border-[var(--primary)] bg-[var(--primary)]/10'
-                                : 'border-[var(--border)] bg-[var(--surface)]',
-                              !selected &&
-                                'hover:border-[var(--primary)]/50 hover:bg-[var(--surface-2)]',
-                            )}
-                          >
-                            <div className="w-12 shrink-0 overflow-hidden rounded border border-[var(--border)] bg-[var(--surface-2)]">
-                              <PageThumb
-                                doc={sizeDoc}
-                                pageIndex={pageIndex}
-                                widthPx={120}
-                                className="rounded-none"
-                              />
-                            </div>
-                            <span className="min-w-0">
-                              <span className="block text-sm font-bold">{t(item.nameKey)}</span>
-                              <span className="mt-0.5 block text-xs text-[var(--muted)]">
-                                {sizeInCm(item.pageTrimMm)}
-                              </span>
-                            </span>
-                            {selected ? (
-                              <Check size={16} className="ml-auto shrink-0 text-[var(--primary)]" />
-                            ) : null}
-                          </button>
-                        );
-                      },
-                    )}
-                    {typeId === type.id && profile ? (
-                      <details data-testid="print-specs" className="rounded-lg px-1 text-xs">
-                        <summary className="cursor-pointer font-semibold text-[var(--muted)]">
-                          {t('create.printSpecs')}
-                        </summary>
-                        <div className="mt-1 space-y-0.5">
-                          {((item) => (
-                            <>
-                              <span className="mt-0.5 block text-xs text-[var(--muted)]">
-                                {item.construction === 'desk-tent'
-                                  ? `${t('create.printBlock')}: `
-                                  : ''}
-                                {formatLabel(item.pageTrimMm)} {t('common.mm')}
-                              </span>
-                              <span className="mt-0.5 block text-xs leading-snug text-[var(--muted)]">
-                                {t('create.printMarginsShort', {
-                                  bleed: item.bleedMm,
-                                  safe: item.safeMm,
-                                })}
-                                {item.bindingEdgeMm
-                                  ? ' · ' +
-                                    t(
-                                      item.construction === 'desk-tent'
-                                        ? 'create.printSpring'
-                                        : 'create.printSpine',
-                                    ) +
-                                    '\u00A0' +
-                                    item.bindingEdgeMm +
-                                    '\u00A0' +
-                                    t('common.mm')
-                                  : ''}
-                                {item.bindingSafeMm &&
-                                item.bindingEdgeMm &&
-                                item.bindingSafeMm > item.bindingEdgeMm
-                                  ? ' · ' +
-                                    t('create.printBindingSafe') +
-                                    '\u00A0' +
-                                    item.bindingSafeMm +
-                                    '\u00A0' +
-                                    t('common.mm')
-                                  : ''}
-                              </span>
-                              <span className="block text-xs text-[var(--muted)]">
-                                {t('create.printPdf')}: {formatLabel(mediaSize(item))}{' '}
-                                {t('common.mm')}
-                              </span>
-                              {item.construction === 'desk-tent' && item.productMm ? (
-                                <span className="block text-xs text-[var(--muted)]">
-                                  {t('create.printStand')}:{' '}
-                                  {formatLabel({
-                                    w: item.productMm.w,
-                                    h: item.productMm.h,
-                                  })}
-                                  ×{item.productMm.d} {t('common.mm')}
-                                </span>
-                              ) : null}
-                            </>
-                          ))(profile)}
-                        </div>
-                      </details>
-                    ) : null}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="mt-8 flex justify-end border-t border-[var(--border)] pt-5">
-            <button
-              type="button"
-              className="pcs-btn pcs-btn--primary px-6"
-              onClick={() => goTo(2)}
-              disabled={!typeId || !profileId}
-            >
-              {t('create.next')} <ArrowRight size={15} />
-            </button>
-          </div>
-        </section>
+        <FormatStep
+          categories={TYPES.map((type) => type.family)}
+          optionsByCategory={sizePreviewsByType}
+          category={typeId}
+          profile={profile}
+          preview={selectedPreview}
+          styles={CALENDAR_STYLES}
+          styleId={styleId}
+          onCategory={chooseType}
+          onProfile={chooseProfile}
+          onCustom={chooseCustom}
+          onStyle={chooseStyle}
+          onNext={() => goTo(2)}
+        />
       ) : null}
 
       {step === 2 ? (
@@ -3651,24 +3517,70 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                 </p>
               </div>
 
-              <div
-                data-testid="pdf-quality"
-                className={cn(
-                  'rounded-xl p-3 text-xs leading-snug',
-                  flags.paymentsEnabled
-                    ? 'bg-[var(--surface-2)]'
-                    : 'border border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100',
-                )}
-              >
-                <p className="flex items-center gap-1.5 font-bold">
-                  {flags.paymentsEnabled ? null : <Info size={14} className="shrink-0" />}
-                  {flags.paymentsEnabled ? t('create.qualityPrint') : t('create.qualityProof')}
-                </p>
-                <p className={cn('mt-1', flags.paymentsEnabled && 'text-[var(--muted)]')}>
-                  {flags.paymentsEnabled
-                    ? t('create.exportPrintHint')
-                    : t('create.qualityProofHint')}
-                </p>
+              <div className="space-y-2.5" data-testid="download-offers">
+                <div className="rounded-2xl border-2 border-[var(--primary)]/40 bg-[var(--surface)] p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-extrabold">{t('create.offerFreeTitle')}</p>
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100">
+                      {t('landing.tierFreeBadge')}
+                    </span>
+                  </div>
+                  <p
+                    data-testid="pdf-quality"
+                    className="mt-1 text-xs leading-snug text-[var(--muted)]"
+                  >
+                    {t('create.qualityProofHint')}
+                  </p>
+                  <button
+                    type="button"
+                    className="pcs-btn pcs-btn--primary mt-3 h-11 w-full"
+                    onClick={() => void onExport('proof')}
+                    disabled={busy}
+                    data-testid="export-pdf"
+                  >
+                    {busy ? <Loader2 size={16} className="animate-spin" /> : <FileDown size={16} />}
+                    {t('create.offerFreeCta')}
+                  </button>
+                </div>
+
+                {(['print', 'raster'] as const).map((kind) => {
+                  const unlocked = entitled;
+                  const available = unlocked || flags.paymentsEnabled;
+                  return (
+                    <div
+                      key={kind}
+                      className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-extrabold">{t(`landing.tier.${kind}.title`)}</p>
+                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+                          {unlocked
+                            ? t('create.offerUnlocked')
+                            : flags.paymentsEnabled
+                              ? t('landing.tierPaid')
+                              : t('landing.tierSoon')}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs leading-snug text-[var(--muted)]">
+                        {t(`landing.tier.${kind}.text`)} {t(`landing.tier.${kind}.point1`)}.
+                      </p>
+                      <button
+                        type="button"
+                        className="pcs-btn mt-3 h-11 w-full"
+                        onClick={() => void onExport(kind)}
+                        disabled={busy || !available}
+                        data-testid={`export-${kind}`}
+                      >
+                        {unlocked || !flags.paymentsEnabled ? (
+                          <FileDown size={16} />
+                        ) : (
+                          <Lock size={16} />
+                        )}
+                        {t(unlocked ? `create.offerGet.${kind}` : `create.offerBuy.${kind}`)}
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
 
               {profile ? (
@@ -3728,17 +3640,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   </p>
                 </details>
               ) : null}
-
-              <button
-                type="button"
-                className="pcs-btn pcs-btn--primary h-12 w-full text-base"
-                onClick={() => void onExport()}
-                disabled={busy}
-                data-testid="export-pdf"
-              >
-                {busy ? <Loader2 size={16} className="animate-spin" /> : <FileDown size={16} />}
-                {t('create.export')}
-              </button>
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
                 <button type="button" className="pcs-btn text-xs" onClick={() => setStep(2)}>

@@ -13,15 +13,17 @@ export interface PhotoCalendarMockupProps {
   month?: number;
   year?: number;
   locale?: Locale;
-  variant?: 'portrait' | 'landscape' | 'square';
+  variant?: 'portrait' | 'landscape' | 'square' | 'side';
   className?: string;
   eager?: boolean;
+  holes?: boolean;
 }
 
 const PHOTO_FLEX: Record<NonNullable<PhotoCalendarMockupProps['variant']>, string> = {
   portrait: 'flex-[7]',
   landscape: 'flex-[5]',
   square: 'flex-[6]',
+  side: 'flex-[11]',
 };
 
 export function PhotoCalendarMockup({
@@ -32,6 +34,7 @@ export function PhotoCalendarMockup({
   variant = 'portrait',
   className,
   eager = false,
+  holes = true,
 }: PhotoCalendarMockupProps) {
   const { locale: uiLocale } = useT();
   const locale: Locale = localeProp ?? uiLocale;
@@ -42,28 +45,36 @@ export function PhotoCalendarMockup({
   return (
     <div
       className={cn(
-        'relative flex h-full w-full flex-col overflow-hidden rounded-xl bg-white ring-1 ring-black/5',
+        'relative flex h-full w-full overflow-hidden rounded-xl bg-white ring-1 ring-black/5',
+        variant === 'side' ? 'flex-row' : 'flex-col',
         className,
       )}
     >
-      <div className={cn('relative overflow-hidden', PHOTO_FLEX[variant])}>
+      <div className={cn('relative min-h-0 min-w-0 overflow-hidden', PHOTO_FLEX[variant])}>
         <AssetImage
           src={photo.src}
           alt={locale === 'ru' ? photo.alt : photo.altEn}
           eager={eager}
           className="h-full w-full object-cover"
         />
-        <div className="absolute inset-x-0 top-0 flex justify-center gap-2 py-1">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <span key={i} className="h-1 w-1 rounded-full bg-white/85 ring-1 ring-black/10" />
-          ))}
-        </div>
+        {holes ? (
+          <div className="absolute inset-x-0 top-0 flex justify-center gap-2 py-1">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <span key={i} className="h-1 w-1 rounded-full bg-white/85 ring-1 ring-black/10" />
+            ))}
+          </div>
+        ) : null}
         <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[9px] font-extrabold tracking-wide text-[#512dcb] shadow-sm">
           {year}
         </span>
       </div>
 
-      <div className="flex flex-[5] flex-col bg-white px-2 pb-1.5 pt-1">
+      <div
+        className={cn(
+          'flex min-h-0 min-w-0 flex-col overflow-hidden bg-white px-2 pb-1.5 pt-1',
+          variant === 'side' ? 'flex-[10] justify-center' : 'flex-[5]',
+        )}
+      >
         <div className="flex items-baseline justify-between">
           <span className="text-[9px] font-extrabold uppercase tracking-[0.1em] text-[#1e1e24]">
             {title}
