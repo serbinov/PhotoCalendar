@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FileDown,
+  Info,
   Loader2,
   Redo2,
   Undo2,
@@ -1887,7 +1888,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setCalendarLayout((current) => ({ ...current, ...patch, offsetLimited: true }));
 
   const addBirthday = () => {
-    setBirthdays((current) => [...current, { id: uid('bday'), person: '', month: 0, day: 1 }]);
+    const page = doc?.pages[pageIndex];
+    const month = page?.month ?? 0;
+    setBirthdays((current) => [...current, { id: uid('bday'), person: '', month, day: 1 }]);
   };
 
   const updateBirthday = (id: string, patch: Partial<BirthdayDraft>) => {
@@ -2042,10 +2045,11 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         onClick={stepBack}
         disabled={!canUndo}
         title={`${t('create.undo')} (Ctrl+Z)`}
+        aria-label={t('create.undo')}
         className={cn('pcs-btn text-sm', !canUndo && 'cursor-not-allowed opacity-45')}
       >
         <Undo2 size={15} />
-        {t('create.undo')}
+        <span className="hidden sm:inline">{t('create.undo')}</span>
       </button>
       <button
         type="button"
@@ -2056,7 +2060,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         className={cn('pcs-btn text-sm', !canRedo && 'cursor-not-allowed opacity-45')}
       >
         <Redo2 size={15} />
-        {t('create.redo')}
+        <span className="hidden sm:inline">{t('create.redo')}</span>
       </button>
     </div>
   );
@@ -2660,7 +2664,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
           step === 2 ? 'mb-4' : 'mb-7',
         )}
       >
-        <ol className="flex flex-wrap gap-2">
+        <ol className="flex flex-wrap gap-1 sm:gap-2">
           {STEPS.map((item) => {
             const reachable = canVisit(item.n);
             const active = step === item.n;
@@ -2673,7 +2677,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   onClick={() => goTo(item.n)}
                   aria-current={active ? 'step' : undefined}
                   className={cn(
-                    'pcs-btn pcs-btn--pill px-3 text-sm',
+                    'pcs-btn pcs-btn--pill px-2.5! text-xs sm:px-3! sm:text-sm',
                     active && 'pcs-btn--primary',
                     !active && 'pcs-btn--ghost',
                     !reachable && 'cursor-not-allowed opacity-45',
@@ -2687,13 +2691,13 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   >
                     {done ? <Check size={12} /> : item.n}
                   </span>
-                  <span className={cn(!active && 'hidden sm:inline')}>{t(item.key)}</span>
+                  <span>{t(item.key)}</span>
                 </button>
               </li>
             );
           })}
         </ol>
-        {step > 1 ? historyButtons : null}
+        {step > 1 ? <div className="ml-auto">{historyButtons}</div> : null}
       </nav>
 
       {step === 1 ? (
@@ -2839,43 +2843,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                       },
                     )}
                   </div>
-                  {typeId === type.id && profile ? (
-                    <div className="mx-3 mt-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs">
-                      <div className="flex flex-wrap gap-x-4 gap-y-1">
-                        <label className="flex items-center gap-2 text-xs font-semibold">
-                          <input
-                            type="radio"
-                            name={'print-margins-' + type.id}
-                            checked={printMargins === 'bleed'}
-                            onChange={() => setPrintMargins('bleed')}
-                            className="accent-[var(--primary)]"
-                          />
-                          {t('create.printMarginsBleed', { bleed: profile.bleedMm })}
-                        </label>
-                        <label className="flex items-center gap-2 text-xs font-semibold">
-                          <input
-                            type="radio"
-                            name={'print-margins-' + type.id}
-                            checked={printMargins === 'none'}
-                            onChange={() => setPrintMargins('none')}
-                            className="accent-[var(--primary)]"
-                          />
-                          {t('create.printMarginsNone')}
-                        </label>
-                      </div>
-                      <p className="mt-1 leading-snug text-[var(--muted)]">
-                        {printMargins === 'none'
-                          ? t('create.printMarginsNoneHint', {
-                              size: formatLabel(profile.pageTrimMm),
-                            })
-                          : t('create.printMarginsBleedHint', {
-                              sheet: formatLabel(mediaSize(profile)),
-                              trim: formatLabel(profile.pageTrimMm),
-                              bleed: profile.bleedMm,
-                            })}
-                      </p>
-                    </div>
-                  ) : null}
                 </div>
               );
             })}
@@ -3137,7 +3104,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                       </button>
                       {doc.pages.map((item, index) => (
                         <button
-                          key={item.id}
+                          key={`${item.role}-${index}`}
                           type="button"
                           onClick={() => goToPage(index)}
                           aria-current={index === pageIndex ? 'page' : undefined}
@@ -3283,7 +3250,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               <p className="mt-1 text-sm text-[var(--muted)]">{t('create.downloadSubtitle')}</p>
               <ul className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-4">
                 {doc.pages.map((item, index) => (
-                  <li key={item.id}>
+                  <li key={`${item.role}-${index}`}>
                     <button
                       type="button"
                       className="group flex w-full flex-col gap-2 text-left text-xs font-bold"
@@ -3318,14 +3285,23 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                 </p>
               </div>
 
-              <div className="rounded-xl bg-[var(--surface-2)] p-3 text-xs leading-snug">
-                <p className="font-bold">
+              <div
+                data-testid="pdf-quality"
+                className={cn(
+                  'rounded-xl p-3 text-xs leading-snug',
+                  flags.paymentsEnabled
+                    ? 'bg-[var(--surface-2)]'
+                    : 'border border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100',
+                )}
+              >
+                <p className="flex items-center gap-1.5 font-bold">
+                  {flags.paymentsEnabled ? null : <Info size={14} className="shrink-0" />}
                   {flags.paymentsEnabled ? t('create.qualityPrint') : t('create.qualityProof')}
                 </p>
-                <p className="mt-1 text-[var(--muted)]">
+                <p className={cn('mt-1', flags.paymentsEnabled && 'text-[var(--muted)]')}>
                   {flags.paymentsEnabled
                     ? t('create.exportPrintHint')
-                    : t('create.exportProofHint')}
+                    : t('create.qualityProofHint')}
                 </p>
               </div>
 

@@ -3,8 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
+  BringToFront,
   CalendarDays,
   Check,
   Copy,
@@ -18,6 +17,7 @@ import {
   Minus,
   Palette,
   Pencil,
+  SendToBack,
   Plus,
   Shapes,
   SlidersHorizontal,
@@ -39,6 +39,8 @@ import {
   objectType,
 } from '@/core/editor/objectRules';
 import { shiftRuns } from '@/core/editor/textRuns';
+import { objectLabelKey } from '@/core/editor/objectLabels';
+import { monthName } from '@/lib/dateFormat';
 import { textDisplayFrameMm, textTransformFromFrame } from '@/core/editor/textBounds';
 import { loadPhotoImage } from '@/lib/photoImages';
 import { cn } from '@/lib/utils';
@@ -138,6 +140,7 @@ export function ObjectEditor({
   const lastRenderKey = useRef('');
   const urlRef = useRef<string | null>(null);
   const page = doc.pages[pageIndex];
+  const monthNames = Array.from({ length: 12 }, (_, month) => monthName(month, locale));
   const profile = getProfile(doc.printProfileId);
   const component = profile.components.find((item) => item.kind === page?.components.kind);
   const pageSize = component?.trimMm ?? profile.pageTrimMm;
@@ -281,7 +284,7 @@ export function ObjectEditor({
       </button>
       <button
         type="button"
-        className={cn(iconBtn, 'hidden xl:inline-flex')}
+        className={cn(iconBtn, 'hidden! xl:inline-flex!')}
         onClick={() => onZoomChange(1)}
         disabled={!canZoomOut}
         aria-label={t('objectEditor.fit')}
@@ -289,10 +292,10 @@ export function ObjectEditor({
       >
         <Maximize2 size={14} />
       </button>
-      <span className="mx-1 h-5 w-px bg-[var(--border)]" />
+      <span className="mx-1 hidden h-5 w-px bg-[var(--border)] sm:block" />
       <button
         type="button"
-        className={iconBtn}
+        className={cn(iconBtn, 'hidden! sm:inline-flex!')}
         onClick={() => setHelpOpen((value) => !value)}
         aria-expanded={helpOpen}
         aria-label={t('objectEditor.help')}
@@ -334,7 +337,7 @@ export function ObjectEditor({
             )
           }
         >
-          <ArrowUp size={14} />
+          <BringToFront size={15} />
           <span className="hidden 2xl:inline">{t('objectEditor.front')}</span>
         </button>
         <button
@@ -352,7 +355,7 @@ export function ObjectEditor({
             )
           }
         >
-          <ArrowDown size={14} />
+          <SendToBack size={15} />
           <span className="hidden 2xl:inline">{t('objectEditor.back')}</span>
         </button>
         <button
@@ -508,7 +511,12 @@ export function ObjectEditor({
                     moveOnly={node.locked}
                     locked={node.locked}
                     clampRect={clampRect}
-                    label={t(`objectEditor.type.${objectType(node)}`)}
+                    label={(() => {
+                      const known = page ? objectLabelKey(node, page, monthNames) : null;
+                      return known
+                        ? t(`objectEditor.label.${known}`)
+                        : t(`objectEditor.type.${objectType(node)}`);
+                    })()}
                     resizeLabel={t('objectEditor.resize')}
                     onSelect={() => onSelect(index)}
                     onDoubleClick={node.kind === 'text' ? () => onEditText(index) : undefined}

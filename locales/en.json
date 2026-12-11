@@ -534,8 +534,8 @@
     "opacity": "Opacity",
     "visible": "Visible",
     "locked": "Locked",
-    "front": "Front",
-    "back": "Back",
+    "front": "Bring to front",
+    "back": "Send to back",
     "delete": "Delete",
     "text": "Text",
     "font": "Font",
@@ -608,7 +608,19 @@
     "calendarLook": "Calendar look",
     "calendarLookHint": "Calendar colors, font and grid are shared by all months and set in the Design tab.",
     "allMonths": "All months",
-    "confirmDeleteCalendar": "Delete the calendar from this page? The month will have no dates."
+    "confirmDeleteCalendar": "Delete the calendar from this page? The month will have no dates.",
+    "label": {
+      "year": "Year",
+      "coverCaption": "Cover caption",
+      "coverSubtitle": "Subtitle",
+      "monthTitle": "Month name",
+      "monthBadge": "Month badge",
+      "notes": "Notes",
+      "sprig": "Sprig",
+      "frame": "Frame",
+      "calendar": "Calendar",
+      "photo": "Photo"
+    }
   },
   "create": {
     "title": "Create a calendar",
@@ -859,11 +871,12 @@
     "downloadSubtitle": "Click a page to edit it again.",
     "editThisPage": "Edit this page",
     "downloadSummary": "{pages} pages · “{style}” style · {year}",
-    "qualityProof": "PDF for on-screen review",
+    "qualityProof": "Proof PDF — for screen only",
     "qualityPrint": "Print-ready PDF",
     "backToEditor": "Back to editor",
     "replaceFromTray": "Pick a new photo on the left — it will go on this page.",
-    "styleKeepsEdits": "Style applied. Your moves and edits are kept."
+    "styleKeepsEdits": "Style applied. Your moves and edits are kept.",
+    "qualityProofHint": "A 96 dpi file to check the layout. It is not suitable for printing: photos will look soft. The print-ready file (300 dpi) becomes available after payment."
   },
   "typeName": {
     "flip": "Flip wall",

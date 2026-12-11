@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { Locale } from '@/lib/locales';
 import type { ProjectDoc } from '@/types';
@@ -50,7 +50,24 @@ export function PageThumb({
   const profile = getProfile(doc.printProfileId);
   const page = doc.pages[pageIndex];
   const pageSize = page ? componentTrimMm(profile, page.components.kind) : profile.pageTrimMm;
-  const key = `${doc.id}:${page?.id ?? pageIndex}:${widthPx}`;
+  const signature = useMemo(
+    () =>
+      JSON.stringify(
+        {
+          page,
+          year: doc.calendar.year,
+          locale: doc.meta.locale,
+          profile: doc.printProfileId,
+          widthPx,
+        },
+        (name, value: unknown) => (name === 'id' ? undefined : value),
+      ),
+    [page, doc.calendar.year, doc.meta.locale, doc.printProfileId, widthPx],
+  );
+  const latest = useRef({ doc, page });
+  useEffect(() => {
+    latest.current = { doc, page };
+  });
   const [entry, setEntry] = useState<{ key: string; url: string } | null>(null);
   const [visible, setVisible] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -77,10 +94,12 @@ export function PageThumb({
   }, []);
 
   useEffect(() => {
-    if (!page || !visible) return;
+    if (!visible) return;
     let cancelled = false;
 
     const run = async () => {
+      const { doc, page } = latest.current;
+      if (!page) return;
       const dpi = Math.max(16, Math.min(180, widthPx / (pageSize.w / 25.4)));
       const useThumbAssets = widthPx <= 480;
       for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -98,7 +117,7 @@ export function PageThumb({
           const created = URL.createObjectURL(rendered.blob);
           if (urlRef.current) URL.revokeObjectURL(urlRef.current);
           urlRef.current = created;
-          setEntry({ key, url: created });
+          setEntry({ key: signature, url: created });
           return;
         } catch {
           if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 200));
@@ -106,11 +125,12 @@ export function PageThumb({
       }
     };
 
-    void run();
+    const timer = window.setTimeout(() => void run(), urlRef.current ? 350 : 0);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, [doc, page, pageIndex, profile, pageSize, widthPx, key, visible]);
+  }, [signature, profile, pageSize, widthPx, visible]);
 
   useEffect(
     () => () => {

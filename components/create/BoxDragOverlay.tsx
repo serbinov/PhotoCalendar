@@ -110,6 +110,17 @@ export function BoxDragOverlay({
   const [drag, setDrag] = useState<DragState | null>(null);
   const [preview, setPreview] = useState<DragBox | null>(null);
   const handlersRef = useRef({ onChange, onSelect, onBoundary });
+  const [pageSize, setPageSize] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const element = boxRef.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      const size = entries[0]?.contentRect;
+      if (size) setPageSize({ w: size.width, h: size.height });
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   const clampRef = useRef(clampRect);
 
   useEffect(() => {
@@ -211,6 +222,8 @@ export function BoxDragOverlay({
   }, [drag]);
 
   const box = preview ?? rect;
+  const compact = pageSize.w > 0 && (box.w * pageSize.w < 64 || box.h * pageSize.h < 36);
+  const handles = compact ? HANDLES.filter((item) => item.handle.length === 2) : HANDLES;
 
   return (
     <div
@@ -284,7 +297,7 @@ export function BoxDragOverlay({
         }}
       >
         {active && !moveOnly && !locked
-          ? HANDLES.map((item) => (
+          ? handles.map((item) => (
               <span
                 key={item.handle}
                 role="button"

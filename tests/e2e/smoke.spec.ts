@@ -282,7 +282,7 @@ test('object editor inserts a text object and edits its size', async ({ page }) 
 test('text selection on the canvas updates the color range', async ({ page }) => {
   await openEditor(page);
   await waitForCanvas(page);
-  await selectObjectByLabel(page, 'Текст');
+  await selectObjectByLabel(page, 'Год');
   await page.getByRole('button', { name: 'Редактировать текст на листе' }).click();
   const editor = page.locator('[contenteditable="true"]').last();
   await expect(editor).toBeVisible();
@@ -755,4 +755,34 @@ test('poster uses the object editor and the tray fills the selected photo', asyn
   await expect(last).toBeEnabled();
   await last.click();
   await expect(last).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('month page objects have readable names', async ({ page }) => {
+  await openEditor(page);
+  await page
+    .getByTestId('page-strip')
+    .getByRole('button', { name: /Февраль/ })
+    .click();
+  await waitForCanvas(page);
+  const select = page.getByRole('combobox', { name: 'Выбрать объект' });
+  await expect(select).toContainText('Название месяца');
+  await expect(select).toContainText('Календарь');
+});
+
+test('a new birthday starts in the month of the open page', async ({ page }) => {
+  await openEditor(page);
+  await page
+    .getByTestId('page-strip')
+    .getByRole('button', { name: /Апрель/ })
+    .click();
+  await openTab(page, 'События');
+  const birthdays = page.locator('details', { hasText: 'Дни рождения' });
+  await birthdays.getByRole('button', { name: 'Добавить' }).click();
+  await expect(birthdays.getByLabel('Месяц')).toHaveValue('3');
+});
+
+test('download explains the proof PDF', async ({ page }) => {
+  await openEditor(page);
+  await openDownload(page);
+  await expect(page.getByTestId('pdf-quality')).toContainText('Для печати он не подойдёт');
 });

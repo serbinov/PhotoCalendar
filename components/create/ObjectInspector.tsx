@@ -33,6 +33,8 @@ import type {
 } from '@/types';
 import { useT } from '@/components/ui/I18nProvider';
 import { getProfile } from '@/core/print/printProfiles';
+import { objectLabelKey } from '@/core/editor/objectLabels';
+import { monthName } from '@/lib/dateFormat';
 import { applyColorToRange, selectionColor, shiftRuns } from '@/core/editor/textRuns';
 import { clampTransformToPage, objectType } from '@/core/editor/objectRules';
 import { cn } from '@/lib/utils';
@@ -233,7 +235,7 @@ export function ObjectInspector({
   onDelete,
   onConfigureCalendar,
 }: ObjectInspectorProps) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const page = doc.pages[pageIndex];
   const profile = getProfile(doc.printProfileId);
   const component = profile.components.find((item) => item.kind === page?.components.kind);
@@ -253,8 +255,12 @@ export function ObjectInspector({
       .map((item) => item.id),
   );
 
+  const monthNames = Array.from({ length: 12 }, (_, month) => monthName(month, locale));
   const labelFor = (item: ObjNode): string => {
-    const type = t(`objectEditor.type.${objectType(item)}`);
+    const known = page ? objectLabelKey(item, page, monthNames) : null;
+    const type = known
+      ? t(`objectEditor.label.${known}`)
+      : t(`objectEditor.type.${objectType(item)}`);
     const name = item.name?.trim();
     if (!name || /^[a-z0-9_-]+$/.test(name)) return type;
     return `${type} — ${name}`;
