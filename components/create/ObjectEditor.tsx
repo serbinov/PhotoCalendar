@@ -8,7 +8,9 @@ import {
   CalendarDays,
   Check,
   Copy,
+  HelpCircle,
   ImagePlus,
+  ImageUp,
   Loader2,
   Lock,
   Maximize2,
@@ -18,12 +20,10 @@ import {
   Shapes,
   SlidersHorizontal,
   Smile,
-  Sparkles,
   Table2,
   Trash2,
   Type,
   Unlock,
-  X,
 } from 'lucide-react';
 import type { ObjNode, ObjectEdit, ObjectTransform, ProjectDoc } from '@/types';
 import { useT } from '@/components/ui/I18nProvider';
@@ -69,7 +69,7 @@ export interface ObjectEditorProps {
   onDelete: (index: number) => void;
   onZoomChange: (zoom: number) => void;
   onBoundary?: () => void;
-  onGenerateDesign?: () => void;
+  onReplacePhoto?: (index: number) => void;
 }
 
 function displayFrameMm(node: ObjNode): ObjectTransform {
@@ -115,12 +115,13 @@ export function ObjectEditor({
   onDelete,
   onZoomChange,
   onBoundary,
-  onGenerateDesign,
+  onReplacePhoto,
 }: ObjectEditorProps) {
   const { t } = useT();
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [viewport, setViewport] = useState({ w: 0, h: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -239,22 +240,142 @@ export function ObjectEditor({
     editingText && displayedWidth > 0
       ? editingText.fontSizePt * 0.3527777778 * (displayedWidth / pageSize.w)
       : 0;
-  const designButton = onGenerateDesign ? (
-    <button
-      type="button"
-      className="pcs-btn pcs-btn--ghost text-xs"
-      onClick={onGenerateDesign}
-      title={t('create.aiDesignHint')}
-    >
-      <Sparkles size={14} />
-      {t('create.aiDesign')}
-    </button>
-  ) : null;
+  const iconBtn = 'pcs-btn pcs-btn--ghost pcs-btn--icon';
+  const zoomControls = (
+    <div className="flex items-center gap-0.5">
+      <button
+        type="button"
+        className={iconBtn}
+        onClick={() => onZoomChange(Math.max(1, zoom - 0.25))}
+        disabled={!canZoomOut}
+        aria-label={t('common.zoomOut')}
+        title={t('common.zoomOut')}
+      >
+        <Minus size={14} />
+      </button>
+      <span
+        data-testid="page-zoom-percent"
+        className="min-w-[44px] text-center text-xs font-semibold tabular-nums"
+      >
+        {zoomPercent}%
+      </span>
+      <button
+        type="button"
+        className={iconBtn}
+        onClick={() => onZoomChange(Math.min(4, zoom + 0.25))}
+        disabled={!canZoomIn}
+        aria-label={t('common.zoomIn')}
+        title={t('common.zoomIn')}
+      >
+        <Plus size={14} />
+      </button>
+      <button
+        type="button"
+        className={iconBtn}
+        onClick={() => onZoomChange(1)}
+        disabled={!canZoomOut}
+        aria-label={t('objectEditor.fit')}
+        title={t('objectEditor.fit')}
+      >
+        <Maximize2 size={14} />
+      </button>
+      <span className="mx-1 h-5 w-px bg-[var(--border)]" />
+      <button
+        type="button"
+        className={iconBtn}
+        onClick={() => setHelpOpen((value) => !value)}
+        aria-expanded={helpOpen}
+        aria-label={t('objectEditor.help')}
+        title={t('objectEditor.help')}
+      >
+        <HelpCircle size={15} />
+      </button>
+    </div>
+  );
+
+  const selectionTools =
+    selectedNode && selectedIndex !== null ? (
+      <>
+        <span className="mr-1 hidden text-xs font-semibold text-[var(--muted)] 2xl:inline">
+          {t('objectEditor.selected')}: {t(`objectEditor.type.${objectType(selectedNode)}`)}
+        </span>
+        <button
+          type="button"
+          className="pcs-btn pcs-btn--ghost text-xs"
+          aria-label={t('objectEditor.duplicate')}
+          title={t('objectEditor.duplicate')}
+          onClick={() => onDuplicate(selectedIndex)}
+        >
+          <Copy size={14} />
+          <span className="hidden 2xl:inline">{t('objectEditor.duplicate')}</span>
+        </button>
+        <button
+          type="button"
+          className="pcs-btn pcs-btn--ghost text-xs"
+          aria-label={t('objectEditor.front')}
+          title={t('objectEditor.front')}
+          onClick={() =>
+            onPatch(
+              pageIndex,
+              selectedIndex,
+              selectedNode,
+              { z: maxZ(objects) + 1 },
+              selectedCustom,
+            )
+          }
+        >
+          <ArrowUp size={14} />
+          <span className="hidden 2xl:inline">{t('objectEditor.front')}</span>
+        </button>
+        <button
+          type="button"
+          className="pcs-btn pcs-btn--ghost text-xs"
+          aria-label={t('objectEditor.back')}
+          title={t('objectEditor.back')}
+          onClick={() =>
+            onPatch(
+              pageIndex,
+              selectedIndex,
+              selectedNode,
+              { z: minZ(objects) - 1 },
+              selectedCustom,
+            )
+          }
+        >
+          <ArrowDown size={14} />
+          <span className="hidden 2xl:inline">{t('objectEditor.back')}</span>
+        </button>
+        <button
+          type="button"
+          className="pcs-btn pcs-btn--ghost text-xs"
+          aria-label={t(selectedNode.locked ? 'objectEditor.unlock' : 'objectEditor.lock')}
+          title={t(selectedNode.locked ? 'objectEditor.unlock' : 'objectEditor.lock')}
+          aria-pressed={selectedNode.locked === true}
+          onClick={() =>
+            onPatch(
+              pageIndex,
+              selectedIndex,
+              selectedNode,
+              { locked: !selectedNode.locked },
+              selectedCustom,
+            )
+          }
+        >
+          {selectedNode.locked ? <Lock size={14} /> : <Unlock size={14} />}
+          <span className="hidden 2xl:inline">
+            {t(selectedNode.locked ? 'objectEditor.unlock' : 'objectEditor.lock')}
+          </span>
+        </button>
+      </>
+    ) : null;
 
   return (
     <div className="space-y-2">
-      {editingTextIndex !== null ? (
-        <div className="flex items-center justify-end rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2">
+      <div
+        data-testid="canvas-toolbar"
+        className="relative flex min-h-[52px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2"
+      >
+        {editingTextIndex !== null ? (
           <button
             type="button"
             className="pcs-btn pcs-btn--primary text-xs"
@@ -263,173 +384,61 @@ export function ObjectEditor({
             <Check size={14} />
             {t('objectEditor.done')}
           </button>
-        </div>
-      ) : selectedIndex === null ? (
-        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2">
-          {addOpen ? (
-            <>
-              <span className="mr-1 text-xs font-semibold text-[var(--muted)]">
-                {t('objectEditor.add')}
-              </span>
-              {addButtons.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.type}
-                    type="button"
-                    className="pcs-btn text-xs"
-                    onClick={() => insert(item.type)}
-                  >
-                    <Icon size={14} />
-                    {t(item.labelKey)}
-                  </button>
-                );
-              })}
-              <div className="ml-auto flex flex-wrap items-center gap-1.5">
-                {designButton}
-                <button
-                  type="button"
-                  className="pcs-btn pcs-btn--ghost pcs-btn--icon"
-                  aria-label={t('common.close')}
-                  title={t('common.close')}
-                  onClick={() => setAddOpen(false)}
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="pcs-btn pcs-btn--primary text-xs"
-                onClick={() => setAddOpen(true)}
+        ) : selectionTools ? (
+          <div data-testid="selection-actions" className="flex flex-wrap items-center gap-1">
+            {selectionTools}
+          </div>
+        ) : (
+          <div className="relative">
+            <button
+              type="button"
+              className="pcs-btn pcs-btn--primary text-xs"
+              aria-expanded={addOpen}
+              onClick={() => setAddOpen((value) => !value)}
+            >
+              <Plus size={14} />
+              {t('objectEditor.add')}
+            </button>
+            {addOpen ? (
+              <div
+                role="menu"
+                className="absolute left-0 top-full z-[200] mt-1 grid w-56 grid-cols-2 gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-lift)]"
               >
-                <Plus size={14} />
-                {t('objectEditor.add')}
-              </button>
-              <div className="ml-auto flex flex-wrap items-center gap-1.5">{designButton}</div>
-            </>
-          )}
-        </div>
-      ) : null}
-
-      {selectedNode && selectedIndex !== null && editingTextIndex === null ? (
-        <div
-          data-testid="selection-actions"
-          className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2"
-        >
-          <span className="mr-1 hidden text-xs font-semibold text-[var(--muted)] sm:inline">
-            {t('objectEditor.selected')}: {t(`objectEditor.type.${objectType(selectedNode)}`)}
-          </span>
-          <button
-            type="button"
-            className="pcs-btn text-xs"
-            aria-label={t('objectEditor.duplicate')}
-            title={t('objectEditor.duplicate')}
-            onClick={() => onDuplicate(selectedIndex)}
+                {addButtons.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.type}
+                      type="button"
+                      role="menuitem"
+                      className="flex items-center gap-2 rounded-lg px-2 py-2 text-left text-xs font-semibold hover:bg-[var(--surface-2)]"
+                      onClick={() => insert(item.type)}
+                    >
+                      <Icon size={15} className="text-[var(--primary)]" />
+                      {t(item.labelKey)}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+        )}
+        <div className="ml-auto">{zoomControls}</div>
+        {helpOpen ? (
+          <div
+            role="note"
+            className="absolute right-2 top-full z-[200] mt-1 w-72 space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-xs leading-snug text-[var(--muted)] shadow-[var(--shadow-lift)]"
           >
-            <Copy size={14} />
-            <span className="hidden sm:inline">{t('objectEditor.duplicate')}</span>
-          </button>
-          <button
-            type="button"
-            className="pcs-btn text-xs"
-            aria-label={t('objectEditor.front')}
-            title={t('objectEditor.front')}
-            onClick={() =>
-              onPatch(
-                pageIndex,
-                selectedIndex,
-                selectedNode,
-                { z: maxZ(objects) + 1 },
-                selectedCustom,
-              )
-            }
-          >
-            <ArrowUp size={14} />
-            <span className="hidden sm:inline">{t('objectEditor.front')}</span>
-          </button>
-          <button
-            type="button"
-            className="pcs-btn text-xs"
-            aria-label={t('objectEditor.back')}
-            title={t('objectEditor.back')}
-            onClick={() =>
-              onPatch(
-                pageIndex,
-                selectedIndex,
-                selectedNode,
-                { z: minZ(objects) - 1 },
-                selectedCustom,
-              )
-            }
-          >
-            <ArrowDown size={14} />
-            <span className="hidden sm:inline">{t('objectEditor.back')}</span>
-          </button>
-          <button
-            type="button"
-            className="pcs-btn text-xs"
-            aria-label={t(selectedNode.locked ? 'objectEditor.unlock' : 'objectEditor.lock')}
-            title={t(selectedNode.locked ? 'objectEditor.unlock' : 'objectEditor.lock')}
-            aria-pressed={selectedNode.locked === true}
-            onClick={() =>
-              onPatch(
-                pageIndex,
-                selectedIndex,
-                selectedNode,
-                { locked: !selectedNode.locked },
-                selectedCustom,
-              )
-            }
-          >
-            {selectedNode.locked ? <Lock size={14} /> : <Unlock size={14} />}
-            <span className="hidden sm:inline">
-              {t(selectedNode.locked ? 'objectEditor.unlock' : 'objectEditor.lock')}
-            </span>
-          </button>
-          {selectedNode.kind === 'photo' ? (
-            <button
-              type="button"
-              className="pcs-btn text-xs"
-              aria-label={t('objectEditor.editPhotoShort')}
-              title={t('objectEditor.editPhotoShort')}
-              onClick={() => onEditPhoto(selectedIndex)}
-            >
-              <SlidersHorizontal size={14} />
-              <span className="hidden sm:inline">{t('objectEditor.editPhotoShort')}</span>
-            </button>
-          ) : null}
-          {selectedNode.kind === 'text' ? (
-            <button
-              type="button"
-              className="pcs-btn text-xs"
-              aria-label={t('objectEditor.editText')}
-              title={t('objectEditor.editText')}
-              onClick={() => onEditText(selectedIndex)}
-            >
-              <Pencil size={14} />
-              <span className="hidden sm:inline">{t('objectEditor.editText')}</span>
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="pcs-btn pcs-btn--ghost text-xs text-[var(--danger,#b42318)]"
-            aria-label={t('common.delete')}
-            title={t('common.delete')}
-            onClick={() => onDelete(selectedIndex)}
-          >
-            <Trash2 size={14} />
-            <span className="hidden sm:inline">{t('common.delete')}</span>
-          </button>
-        </div>
-      ) : null}
+            <p>{t('objectEditor.frameHint')}</p>
+            <p>{t('objectEditor.hotkeysHint')}</p>
+          </div>
+        ) : null}
+      </div>
 
       <div
         ref={containerRef}
         className={cn(
-          'relative flex h-[min(68vh,760px)] min-h-[360px] overflow-auto rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3',
+          'relative flex h-[clamp(380px,calc(100dvh-25rem),1000px)] overflow-auto rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-4',
           zoom > 1.001 ? 'items-start justify-start' : 'items-center justify-center',
         )}
       >
@@ -531,6 +540,68 @@ export function ObjectEditor({
                   />
                 );
               })}
+              {selectedNode && selectedIndex !== null && editingTextIndex === null
+                ? (() => {
+                    const box = normalize(selectedNode, pageSize);
+                    const below = box.y < 0.09;
+                    return (
+                      <div
+                        role="toolbar"
+                        aria-label={t('objectEditor.quickActions')}
+                        data-testid="floating-actions"
+                        onPointerDown={(event) => event.stopPropagation()}
+                        className="absolute z-[100001] flex items-center gap-0.5 whitespace-nowrap rounded-xl bg-[#1e1b2e] p-1 text-white shadow-[var(--shadow-lift)]"
+                        style={{
+                          left: `${Math.min(92, Math.max(8, (box.x + box.w / 2) * 100))}%`,
+                          top: `${(below ? box.y + box.h : box.y) * 100}%`,
+                          transform: below
+                            ? 'translate(-50%, 10px)'
+                            : 'translate(-50%, calc(-100% - 10px))',
+                        }}
+                      >
+                        {selectedNode.kind === 'photo' && onReplacePhoto && !selectedCustom ? (
+                          <button
+                            type="button"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold hover:bg-white/15"
+                            onClick={() => onReplacePhoto(selectedIndex)}
+                          >
+                            <ImageUp size={14} />
+                            {t('objectEditor.replacePhoto')}
+                          </button>
+                        ) : null}
+                        {selectedNode.kind === 'photo' ? (
+                          <button
+                            type="button"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold hover:bg-white/15"
+                            onClick={() => onEditPhoto(selectedIndex)}
+                          >
+                            <SlidersHorizontal size={14} />
+                            {t('objectEditor.editPhotoShort')}
+                          </button>
+                        ) : null}
+                        {selectedNode.kind === 'text' ? (
+                          <button
+                            type="button"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold hover:bg-white/15"
+                            onClick={() => onEditText(selectedIndex)}
+                          >
+                            <Pencil size={14} />
+                            {t('objectEditor.editText')}
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#ffb4a3] hover:bg-white/15"
+                          aria-label={t('common.delete')}
+                          title={t('common.delete')}
+                          onClick={() => onDelete(selectedIndex)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    );
+                  })()
+                : null}
               {editingText && editingTextIndex !== null && displayedWidth > 0 ? (
                 <CanvasTextEditor
                   node={editingText}
@@ -566,50 +637,6 @@ export function ObjectEditor({
           <Loader2 size={18} className="absolute right-4 top-4 animate-spin text-[var(--muted)]" />
         ) : null}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] p-1">
-          <button
-            type="button"
-            className="pcs-btn pcs-btn--ghost pcs-btn--icon"
-            onClick={() => onZoomChange(Math.max(1, zoom - 0.25))}
-            disabled={!canZoomOut}
-            aria-label={t('common.zoomOut')}
-            title={t('common.zoomOut')}
-          >
-            <Minus size={14} />
-          </button>
-          <span
-            data-testid="page-zoom-percent"
-            className="min-w-[48px] text-center text-xs font-semibold tabular-nums"
-          >
-            {zoomPercent}%
-          </span>
-          <button
-            type="button"
-            className="pcs-btn pcs-btn--ghost pcs-btn--icon"
-            onClick={() => onZoomChange(Math.min(4, zoom + 0.25))}
-            disabled={!canZoomIn}
-            aria-label={t('common.zoomIn')}
-            title={t('common.zoomIn')}
-          >
-            <Plus size={14} />
-          </button>
-          <span className="mx-0.5 h-4 w-px bg-[var(--border)]" />
-          <button
-            type="button"
-            className="pcs-btn pcs-btn--ghost text-xs"
-            onClick={() => onZoomChange(1)}
-            disabled={!canZoomOut}
-            aria-label={t('objectEditor.fit')}
-            title={t('objectEditor.fit')}
-          >
-            <Maximize2 size={14} />
-            <span className="hidden sm:inline">{t('objectEditor.fit')}</span>
-          </button>
-        </div>
-        <p className="text-xs text-[var(--muted)]">{t('objectEditor.frameHint')}</p>
-      </div>
-      <p className="text-xs text-[var(--muted)]">{t('objectEditor.hotkeysHint')}</p>
     </div>
   );
 }

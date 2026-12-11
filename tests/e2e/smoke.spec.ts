@@ -264,8 +264,10 @@ test('object editor inserts a text object and edits its size', async ({ page }) 
   await expect(objects).toBeVisible();
   const before = await objects.locator('option').count();
   await page.getByRole('button', { name: 'Добавить', exact: true }).click();
-  await page.getByRole('button', { name: 'Текст', exact: true }).first().click();
+  await page.getByRole('menuitem', { name: 'Текст', exact: true }).click();
   await expect.poll(async () => objects.locator('option').count()).toBeGreaterThan(before);
+  await expect(page.getByTestId('floating-actions')).toBeVisible();
+  await page.locator('summary', { hasText: 'Положение и размер' }).click();
   await expect(page.getByLabel(/Ширина/).first()).toBeVisible();
   await page
     .getByLabel(/^Размер/)
@@ -402,10 +404,12 @@ test('layers and keyboard shortcuts', async ({ page }) => {
   expect(initial).toBeGreaterThan(0);
   const select = page.getByRole('combobox', { name: 'Выбрать объект' });
   await selectObjectByLabel(page, 'Фото');
-  await expect(page.getByText('Выбрано: Фото', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('floating-actions')).toContainText('Изменить кадр');
+  await page.locator('summary', { hasText: 'Слои' }).click();
   await page.getByRole('button', { name: 'Дублировать' }).click();
   await expect.poll(async () => rows.count()).toBe(initial + 1);
   await page.waitForTimeout(250);
+  await page.locator('summary', { hasText: 'Положение и размер' }).click();
   const y = page.getByRole('spinbutton', { name: 'Y, мм' });
   const before = Number(await y.inputValue());
   await page.keyboard.press('ArrowDown');
@@ -428,6 +432,7 @@ test('layers and keyboard shortcuts', async ({ page }) => {
 test('layers toggle visibility and lock', async ({ page }) => {
   await openEditor(page);
   await waitForCanvas(page);
+  await page.locator('summary', { hasText: 'Слои' }).click();
   await page.getByRole('button', { name: 'Скрыть', exact: true }).first().click();
   await expect(page.getByRole('button', { name: 'Показать', exact: true }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Показать', exact: true }).first().click();
@@ -482,6 +487,7 @@ test('selected text frame hugs the glyphs', async ({ page }) => {
   await expect
     .poll(async () => (await frame.boundingBox())?.width ?? pageBox!.width)
     .toBeLessThan(pageBox!.width * 0.3);
+  await page.locator('summary', { hasText: 'Положение и размер' }).click();
   const rotation = page.getByRole('spinbutton', { name: 'Поворот, °' });
   await rotation.fill('15');
   await rotation.blur();

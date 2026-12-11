@@ -600,7 +600,11 @@
       "shape": "Shape",
       "emoji": "Emoji",
       "other": "Object"
-    }
+    },
+    "help": "Tips",
+    "quickActions": "Quick actions",
+    "replacePhoto": "Replace",
+    "placement": "Position and size"
   },
   "create": {
     "title": "Create a calendar",
@@ -853,7 +857,8 @@
     "downloadSummary": "{pages} pages · “{style}” style · {year}",
     "qualityProof": "PDF for on-screen review",
     "qualityPrint": "Print-ready PDF",
-    "backToEditor": "Back to editor"
+    "backToEditor": "Back to editor",
+    "replaceFromTray": "Pick a new photo on the left — it will go on this page."
   },
   "typeName": {
     "flip": "Flip wall",

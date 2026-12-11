@@ -319,10 +319,11 @@ export function ObjectInspector({
             </option>
           ))}
         </select>
-        <div className="mt-3 border-t border-[var(--border)] pt-2">
-          <p className="px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
+        <details data-testid="layers" className="group mt-3 border-t border-[var(--border)] pt-2">
+          <summary className="flex cursor-pointer list-none items-center justify-between px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
             {t('objectEditor.layers')}
-          </p>
+            <ChevronDown size={13} className="transition group-open:rotate-180" />
+          </summary>
           <ul data-testid="layers-list" className="max-h-44 space-y-0.5 overflow-auto">
             {layers.map(({ item, index }) => {
               const Icon = layerIcon(item);
@@ -406,7 +407,7 @@ export function ObjectInspector({
               );
             })}
           </ul>
-        </div>
+        </details>
       </div>
 
       {node ? (
@@ -421,104 +422,6 @@ export function ObjectInspector({
               }}
             />
           ) : null}
-          <Section title={t('objectEditor.common')}>
-            <div className="flex items-center justify-between gap-2">
-              <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-semibold">
-                {t(`objectEditor.type.${objectType(node)}`)}
-              </span>
-              <div className="flex gap-1">
-                <button
-                  type="button"
-                  className="pcs-btn text-[11px]"
-                  onClick={() => patch({ z: maxZ(objects) + 1 })}
-                >
-                  {t('objectEditor.front')}
-                </button>
-                <button
-                  type="button"
-                  className="pcs-btn text-[11px]"
-                  onClick={() => patch({ z: minZ(objects) - 1 })}
-                >
-                  {t('objectEditor.back')}
-                </button>
-              </div>
-            </div>
-            <input
-              value={node.name ?? ''}
-              onChange={(event) => patch({ patch: { name: event.target.value } })}
-              placeholder={t('objectEditor.name')}
-              className={FIELD}
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <NumberField
-                label={t('objectEditor.x')}
-                value={node.transform.x}
-                step={0.5}
-                suffix={t('common.mm')}
-                onChange={(value) => patchTransform('x', value)}
-              />
-              <NumberField
-                label={t('objectEditor.y')}
-                value={node.transform.y}
-                step={0.5}
-                suffix={t('common.mm')}
-                onChange={(value) => patchTransform('y', value)}
-              />
-              <NumberField
-                label={t('objectEditor.w')}
-                value={node.transform.w}
-                min={0.1}
-                step={0.5}
-                suffix={t('common.mm')}
-                onChange={(value) => patchTransform('w', value)}
-              />
-              <NumberField
-                label={t('objectEditor.h')}
-                value={node.transform.h}
-                min={0.1}
-                step={0.5}
-                suffix={t('common.mm')}
-                onChange={(value) => patchTransform('h', value)}
-              />
-              <NumberField
-                label={t('objectEditor.rotation')}
-                value={node.transform.rotation}
-                min={-180}
-                max={180}
-                step={1}
-                suffix="°"
-                onChange={(value) => patchTransform('rotation', value)}
-              />
-              <NumberField
-                label={t('objectEditor.opacity')}
-                value={node.opacity * 100}
-                min={0}
-                max={100}
-                step={1}
-                suffix="%"
-                onChange={(value) => patch({ opacity: Math.max(0, Math.min(1, value / 100)) })}
-              />
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <CheckField
-                label={t('objectEditor.visible')}
-                checked={node.visible !== false}
-                onChange={(checked) => patch({ visible: checked })}
-              />
-              <CheckField
-                label={t('objectEditor.locked')}
-                checked={node.locked === true}
-                onChange={(checked) => patch({ locked: checked })}
-              />
-            </div>
-            <button
-              type="button"
-              className="pcs-btn w-full text-xs text-red-600"
-              onClick={() => onDelete(pageIndex, selectedIndex!, node, customIds.has(node.id))}
-            >
-              <Trash2 size={13} /> {t('objectEditor.delete')}
-            </button>
-          </Section>
 
           {node.kind === 'text' ? (
             <TextSection
@@ -540,6 +443,114 @@ export function ObjectInspector({
           {node.kind === 'table' ? <TableSection node={node} patch={patch} /> : null}
           {node.kind === 'decor' ? <ShapeSection node={node} patch={patch} /> : null}
           {node.kind === 'emoji' ? <EmojiSection node={node} patch={patch} /> : null}
+          <details
+            data-testid="object-geometry"
+            className="group rounded-xl border border-[var(--border)] p-2.5"
+            open={node.kind === 'calendar' || node.kind === 'table'}
+          >
+            <summary className="flex cursor-pointer list-none items-center justify-between text-[11px] font-bold uppercase tracking-wide text-[var(--muted)]">
+              {t('objectEditor.placement')}
+              <ChevronDown size={13} className="transition group-open:rotate-180" />
+            </summary>
+            <div className="mt-2 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-semibold">
+                  {t(`objectEditor.type.${objectType(node)}`)}
+                </span>
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    className="pcs-btn text-[11px]"
+                    onClick={() => patch({ z: maxZ(objects) + 1 })}
+                  >
+                    {t('objectEditor.front')}
+                  </button>
+                  <button
+                    type="button"
+                    className="pcs-btn text-[11px]"
+                    onClick={() => patch({ z: minZ(objects) - 1 })}
+                  >
+                    {t('objectEditor.back')}
+                  </button>
+                </div>
+              </div>
+              <input
+                value={node.name ?? ''}
+                onChange={(event) => patch({ patch: { name: event.target.value } })}
+                placeholder={t('objectEditor.name')}
+                className={FIELD}
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <NumberField
+                  label={t('objectEditor.x')}
+                  value={node.transform.x}
+                  step={0.5}
+                  suffix={t('common.mm')}
+                  onChange={(value) => patchTransform('x', value)}
+                />
+                <NumberField
+                  label={t('objectEditor.y')}
+                  value={node.transform.y}
+                  step={0.5}
+                  suffix={t('common.mm')}
+                  onChange={(value) => patchTransform('y', value)}
+                />
+                <NumberField
+                  label={t('objectEditor.w')}
+                  value={node.transform.w}
+                  min={0.1}
+                  step={0.5}
+                  suffix={t('common.mm')}
+                  onChange={(value) => patchTransform('w', value)}
+                />
+                <NumberField
+                  label={t('objectEditor.h')}
+                  value={node.transform.h}
+                  min={0.1}
+                  step={0.5}
+                  suffix={t('common.mm')}
+                  onChange={(value) => patchTransform('h', value)}
+                />
+                <NumberField
+                  label={t('objectEditor.rotation')}
+                  value={node.transform.rotation}
+                  min={-180}
+                  max={180}
+                  step={1}
+                  suffix="°"
+                  onChange={(value) => patchTransform('rotation', value)}
+                />
+                <NumberField
+                  label={t('objectEditor.opacity')}
+                  value={node.opacity * 100}
+                  min={0}
+                  max={100}
+                  step={1}
+                  suffix="%"
+                  onChange={(value) => patch({ opacity: Math.max(0, Math.min(1, value / 100)) })}
+                />
+              </div>
+              <div className="flex flex-wrap gap-3">
+                <CheckField
+                  label={t('objectEditor.visible')}
+                  checked={node.visible !== false}
+                  onChange={(checked) => patch({ visible: checked })}
+                />
+                <CheckField
+                  label={t('objectEditor.locked')}
+                  checked={node.locked === true}
+                  onChange={(checked) => patch({ locked: checked })}
+                />
+              </div>
+              <button
+                type="button"
+                className="pcs-btn w-full text-xs text-red-600"
+                onClick={() => onDelete(pageIndex, selectedIndex!, node, customIds.has(node.id))}
+              >
+                <Trash2 size={13} /> {t('objectEditor.delete')}
+              </button>
+            </div>
+          </details>
         </>
       ) : (
         <div className="rounded-xl border border-dashed border-[var(--border)] p-4 text-center text-xs text-[var(--muted)]">
@@ -786,7 +797,9 @@ function PhotoSection({
       >
         <option value="cover">{t('objectEditor.cropCover')}</option>
         <option value="contain">{t('objectEditor.cropContain')}</option>
-        <option value="stretch">{t('objectEditor.cropStretch')}</option>
+        {node.crop === 'stretch' ? (
+          <option value="stretch">{t('objectEditor.cropStretch')}</option>
+        ) : null}
       </SelectField>
       <div className="grid grid-cols-2 gap-2">
         <NumberField

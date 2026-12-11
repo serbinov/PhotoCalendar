@@ -600,7 +600,11 @@
       "shape": "Фигура",
       "emoji": "Эмодзи",
       "other": "Объект"
-    }
+    },
+    "help": "Подсказки",
+    "quickActions": "Быстрые действия",
+    "replacePhoto": "Заменить",
+    "placement": "Положение и размер"
   },
   "create": {
     "title": "Создание календаря",
@@ -853,7 +857,8 @@
     "downloadSummary": "{pages} стр. · стиль «{style}» · {year}",
     "qualityProof": "PDF для проверки на экране",
     "qualityPrint": "PDF для типографии",
-    "backToEditor": "К редактору"
+    "backToEditor": "К редактору",
+    "replaceFromTray": "Выберите новое фото слева — оно встанет на эту страницу."
   },
   "typeName": {
     "flip": "Перекидной",

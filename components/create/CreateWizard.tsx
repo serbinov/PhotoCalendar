@@ -3060,15 +3060,21 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   );
 
   return (
-    <div ref={contentRef} className="mx-auto w-full px-4 py-8 sm:px-6 lg:px-8 2xl:px-10">
-      <header className="mb-6">
+    <div
+      ref={contentRef}
+      className={cn('mx-auto w-full px-4 sm:px-6 lg:px-8 2xl:px-10', step === 2 ? 'py-4' : 'py-8')}
+    >
+      <header className={step === 2 ? 'sr-only' : 'mb-6'}>
         <h1 className="pcs-display text-3xl md:text-4xl">{t('create.title')}</h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--muted)]">{t('create.subtitle')}</p>
       </header>
 
       <nav
         aria-label={t('create.stepsNav')}
-        className="mb-7 flex flex-wrap items-center justify-between gap-3"
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-3',
+          step === 2 ? 'mb-4' : 'mb-7',
+        )}
       >
         <ol className="flex flex-wrap gap-2">
           {STEPS.map((item) => {
@@ -3551,7 +3557,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     onDelete={deleteObjectAt}
                     onZoomChange={setPreviewZoom}
                     onBoundary={() => showHint(t('objectEditor.boundary'))}
-                    onGenerateDesign={applyGeneratedDesign}
+                    onReplacePhoto={() => {
+                      setEditorTab('photos');
+                      showHint(t('create.replaceFromTray'));
+                    }}
                   />
                   <nav
                     aria-label={t('create.pagesNav')}
@@ -3582,7 +3591,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                         )}
                       >
                         <span className="block w-14 overflow-hidden rounded-sm shadow-sm ring-1 ring-[var(--border)]">
-                          <PageThumb doc={doc} pageIndex={index} widthPx={112} />
+                          <PageThumb doc={doc} pageIndex={index} widthPx={64} />
                         </span>
                         {pageLabel(item, locale, t)}
                       </button>
