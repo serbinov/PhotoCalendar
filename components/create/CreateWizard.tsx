@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   FileDown,
@@ -1993,7 +1994,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   };
 
   const addHoliday = () => {
-    setHolidays((current) => [...current, { id: uid('holiday'), label: '', month: 0, day: 1 }]);
+    const month = doc?.pages[pageIndex]?.month ?? 0;
+    setHolidays((current) => [...current, { id: uid('holiday'), label: '', month, day: 1 }]);
   };
 
   const updateHoliday = (id: string, patch: Partial<HolidayDraft>) => {
@@ -2007,7 +2009,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   };
 
   const addCaption = () => {
-    setCaptions((current) => [...current, { id: uid('caption'), text: '', month: 0 }]);
+    const month = doc?.pages[pageIndex]?.month ?? 0;
+    setCaptions((current) => [...current, { id: uid('caption'), text: '', month }]);
   };
 
   const updateCaption = (id: string, patch: Partial<CaptionDraft>) => {
@@ -3626,9 +3629,14 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               </div>
 
               {profile ? (
-                <details className="text-sm">
-                  <summary className="flex min-h-11 cursor-pointer items-center font-semibold">
+                <details className="group text-sm">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 font-semibold [&::-webkit-details-marker]:hidden">
                     {t('create.printTitle')}
+                    <ChevronDown
+                      size={16}
+                      aria-hidden="true"
+                      className="text-[var(--muted)] transition-transform group-open:rotate-180"
+                    />
                   </summary>
                   <fieldset className="mt-3 space-y-2">
                     <legend className="sr-only">{t('create.printTitle')}</legend>

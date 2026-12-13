@@ -7,6 +7,7 @@ export type ObjectLabelKey =
   | 'coverSubtitle'
   | 'monthTitle'
   | 'monthBadge'
+  | 'monthIcon'
   | 'notes'
   | 'sprig'
   | 'frame'
@@ -37,7 +38,7 @@ function textLabel(node: ObjNode, page: Page, monthNames: string[]): ObjectLabel
   if (/^\d{4}$/.test(text)) return 'year';
   const month = page.month;
   if (month !== undefined && monthNames[month]?.toLowerCase() === text) return 'monthTitle';
-  if (page.role === 'month' && /^\S+\s·\s/.test(text)) return 'notes';
+  if (page.role === 'month' && /^(?:\S+\s)?\S+\s·\s/.test(text)) return 'notes';
   return null;
 }
 
@@ -48,6 +49,8 @@ export function objectLabelKey(
 ): ObjectLabelKey | null {
   const name = node.name ?? '';
   if (NAMED[name]) return NAMED[name];
+  if (node.cell?.slot === 'label') return 'monthTitle';
+  if (node.cell?.slot === 'emoji') return 'monthIcon';
   if (name.startsWith('family-sprig')) return 'sprig';
   if (node.kind === 'calendar') return 'calendar';
   if (node.kind === 'photo') return 'photo';

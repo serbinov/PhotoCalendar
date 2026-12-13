@@ -299,6 +299,11 @@ export function ObjectEditor({
     if (!editingText || editingTextIndex === null) return;
     onPatch(pageIndex, editingTextIndex, editingText, { patch }, customIds.has(editingText.id));
   };
+  const labelFor = (node: ObjNode): string => {
+    const known = page ? objectLabelKey(node, page, monthNames) : null;
+    return known ? t(`objectEditor.label.${known}`) : t(`objectEditor.type.${objectType(node)}`);
+  };
+
   const zoomControls = (
     <div className="flex items-center gap-0.5">
       <button
@@ -355,7 +360,7 @@ export function ObjectEditor({
     selectedNode && selectedIndex !== null ? (
       <>
         <span className="mr-1 hidden text-xs font-semibold text-[var(--muted)] sm:inline">
-          {t('objectEditor.selected')}: {t(`objectEditor.type.${objectType(selectedNode)}`)}
+          {t('objectEditor.selected')}: {labelFor(selectedNode)}
         </span>
       </>
     ) : null;
@@ -479,6 +484,17 @@ export function ObjectEditor({
           zoom > 1.001 ? 'items-start justify-start' : 'items-center justify-center',
         )}
         data-testid="canvas-area"
+        onPointerDownCapture={(event) => {
+          const active = document.activeElement;
+          if (
+            active instanceof HTMLElement &&
+            active !== document.body &&
+            !event.currentTarget.contains(active) &&
+            active.matches('input, textarea, select, [contenteditable="true"]')
+          ) {
+            active.blur();
+          }
+        }}
         onPointerDown={(event) => {
           const target = event.target as HTMLElement;
           if (target === event.currentTarget || target.dataset.canvasBlank !== undefined) {
@@ -562,12 +578,7 @@ export function ObjectEditor({
                     moveOnly={node.locked}
                     locked={node.locked}
                     clampRect={clampRect}
-                    label={(() => {
-                      const known = page ? objectLabelKey(node, page, monthNames) : null;
-                      return known
-                        ? t(`objectEditor.label.${known}`)
-                        : t(`objectEditor.type.${objectType(node)}`);
-                    })()}
+                    label={labelFor(node)}
                     resizeLabel={t('objectEditor.resize')}
                     onSelect={() => onSelect(index)}
                     onDoubleClick={

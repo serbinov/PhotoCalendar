@@ -47,4 +47,27 @@ describe('objectLabelKey', () => {
     expect(objectLabelKey(caption, page, MONTHS)).toBe('coverCaption');
     expect(objectLabelKey(sprig, page, MONTHS)).toBe('sprig');
   });
+
+  it('names poster month labels and icons by their cell slot', () => {
+    const page = { ...monthPage(), role: 'poster' as const, month: undefined };
+    const cell = { index: 4, x: 0, y: 0, w: 50, h: 50, bounds: { x: 0, y: 0, w: 50, h: 50 } };
+    const label = createTextNode({
+      text: 'Май',
+      transform: { x: 8, y: 0, w: 20, h: 5, rotation: 0 },
+    });
+    const icon = createTextNode({ text: '✿', transform: { x: 0, y: 0, w: 6, h: 5, rotation: 0 } });
+    label.cell = { ...cell, slot: 'label' };
+    icon.cell = { ...cell, slot: 'emoji' };
+    expect(objectLabelKey(label, page, MONTHS)).toBe('monthTitle');
+    expect(objectLabelKey(icon, page, MONTHS)).toBe('monthIcon');
+  });
+
+  it('names the notes block when entries start with an icon', () => {
+    const page = monthPage();
+    const notes = createTextNode({
+      text: '🎂 9 · Бабушка',
+      transform: { x: 10, y: 280, w: 60, h: 6, rotation: 0 },
+    });
+    expect(objectLabelKey(notes, page, MONTHS)).toBe('notes');
+  });
 });

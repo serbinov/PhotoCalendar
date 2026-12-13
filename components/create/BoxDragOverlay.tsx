@@ -226,6 +226,7 @@ export function BoxDragOverlay({
   const box = preview ?? rect;
   const compact = pageSize.w > 0 && (box.w * pageSize.w < 64 || box.h * pageSize.h < 36);
   const handles = compact ? HANDLES.filter((item) => item.handle.length === 2) : HANDLES;
+  const framePad = active && compact ? 6 : 0;
 
   return (
     <div
@@ -298,10 +299,10 @@ export function BoxDragOverlay({
             : 'pointer-events-none border-transparent',
         )}
         style={{
-          left: `${box.x * 100}%`,
-          top: `${box.y * 100}%`,
-          width: `${box.w * 100}%`,
-          height: `${box.h * 100}%`,
+          left: `calc(${box.x * 100}% - ${framePad}px)`,
+          top: `calc(${box.y * 100}% - ${framePad}px)`,
+          width: `calc(${box.w * 100}% + ${framePad * 2}px)`,
+          height: `calc(${box.h * 100}% + ${framePad * 2}px)`,
           transform: rotation ? `rotate(${rotation}deg)` : undefined,
           transformOrigin: rotationOrigin ? `${rotationOrigin.x}% ${rotationOrigin.y}%` : 'center',
         }}
