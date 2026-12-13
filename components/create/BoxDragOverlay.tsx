@@ -31,6 +31,7 @@ export interface BoxDragOverlayProps {
   active?: boolean;
   zIndex?: number;
   label: string;
+  objectIndex?: number;
   resizeLabel: string;
   onSelect?: () => void;
   onDoubleClick?: () => void;
@@ -90,6 +91,7 @@ export function BoxDragOverlay({
   active = false,
   zIndex = 20,
   label,
+  objectIndex,
   resizeLabel,
   onSelect,
   onDoubleClick,
@@ -236,6 +238,14 @@ export function BoxDragOverlay({
         <div
           role="button"
           aria-label={label}
+          tabIndex={0}
+          data-object-index={objectIndex}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            event.stopPropagation();
+            onSelect?.();
+          }}
           onPointerDown={(event) => begin(event, 'move')}
           onClick={(event) => {
             event.stopPropagation();

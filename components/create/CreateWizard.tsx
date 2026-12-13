@@ -103,6 +103,7 @@ import { PhotoEditorDialog, type PhotoEditValue } from './PhotoEditorDialog';
 import { isLowResolution, photoPrintDpi } from '@/core/photos/printResolution';
 import { ObjectEditor, PHOTO_DRAG_TYPE, type ObjectInsertType } from './ObjectEditor';
 import { ObjectInspector } from './ObjectInspector';
+import { AddObjectMenu } from './AddObjectMenu';
 
 const DRAFT_KEY = 'pcs.activeProject';
 const HISTORY_MERGE_MS = 1000;
@@ -2177,6 +2178,31 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     </div>
   );
 
+  const toolbarHistory = (
+    <div className="flex items-center gap-0.5" role="group" aria-label={t('create.history')}>
+      <button
+        type="button"
+        onClick={stepBack}
+        disabled={!canUndo}
+        title={`${t('create.undo')} (Ctrl+Z)`}
+        aria-label={t('create.undo')}
+        className="pcs-btn pcs-btn--ghost pcs-btn--icon"
+      >
+        <Undo2 size={16} />
+      </button>
+      <button
+        type="button"
+        onClick={stepForward}
+        disabled={!canRedo}
+        title={`${t('create.redo')} (Ctrl+Shift+Z)`}
+        aria-label={t('create.redo')}
+        className="pcs-btn pcs-btn--ghost pcs-btn--icon"
+      >
+        <Redo2 size={16} />
+      </button>
+    </div>
+  );
+
   const posterPhotoIndex = (() => {
     if (!isPoster || objectSelection === null || !currentPage) return -1;
     const node = currentPage.objects[objectSelection];
@@ -2919,7 +2945,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
             );
           })}
         </ol>
-        {step > 1 ? <div className="ml-auto">{historyButtons}</div> : null}
+        {step === 3 ? <div className="ml-auto">{historyButtons}</div> : null}
       </nav>
 
       {step === 1 ? (
@@ -3151,27 +3177,19 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     textSelection={textSelection}
                     onSelect={selectObject}
                     onEditText={editTextObject}
-                    onEditPhoto={openObjectPhotoEditor}
                     onTextSelection={setTextSelection}
                     onPatch={patchObject}
-                    onInsert={insertObject}
-                    onDelete={deleteObjectAt}
+                    toolbarStart={toolbarHistory}
                     onZoomChange={setPreviewZoom}
                     onBoundary={(edge) =>
                       showHint(
                         t(edge === 'cell' ? 'objectEditor.boundaryCell' : 'objectEditor.boundary'),
                       )
                     }
-                    canApplyToAll={canApplyToAllMonths}
-                    onApplyToAll={applySelectionToAllMonths}
                     onEditYear={openYearSetting}
                     onDropPhoto={dropPhotoOnCanvas}
                     warnLowResolution={photoSource !== 'demo'}
                     tall={doc.pages.length <= 1}
-                    onReplacePhoto={() => {
-                      setEditorTab('photos');
-                      showHint(t('create.replaceFromTray'));
-                    }}
                   />
                   {doc.pages.length > 1 ? (
                     <nav
@@ -3258,27 +3276,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     : 'max-lg:hidden',
                 )}
               >
-                <div className="pcs-card space-y-2 p-3 text-xs" data-testid="scope-card">
-                  <p className="font-bold text-sm">{currentPageLabel}</p>
-                  <p className="leading-snug text-[var(--muted)]" data-testid="scope-hint">
-                    {t(objectSelection === null ? 'create.pageScopeNone' : 'create.pageScopeHint')}
-                  </p>
-                  {selectedHasPageEdits ? (
-                    <div
-                      data-testid="page-edited"
-                      className="flex items-center justify-between gap-2 rounded-lg bg-amber-50 px-2 py-1.5 text-amber-950 dark:bg-amber-950/40 dark:text-amber-100"
-                    >
-                      <span className="font-semibold">{t('create.editedHere')}</span>
-                      <button
-                        type="button"
-                        className="shrink-0 font-bold underline-offset-2 hover:underline"
-                        onClick={resetSelectionEdits}
-                      >
-                        {t('create.resetHere')}
-                      </button>
-                    </div>
-                  ) : null}
-                </div>
                 <ObjectInspector
                   doc={doc}
                   pageIndex={pageIndex}
@@ -3286,10 +3283,26 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   selection={textSelection}
                   onSelectionChange={setTextSelection}
                   onEditText={editTextObject}
-                  onSelect={selectObject}
                   onEditPhoto={openObjectPhotoEditor}
                   onPatch={patchObject}
                   onDelete={deleteObject}
+                  header={
+                    <AddObjectMenu
+                      onInsert={(type) => {
+                        const nextIndex = doc.pages[pageIndex]?.objects.length ?? 0;
+                        insertObject(pageIndex, type);
+                        selectObject(nextIndex);
+                      }}
+                    />
+                  }
+                  onReplacePhoto={() => {
+                    setEditorTab('photos');
+                    setMobilePanel((current) => (current ? 'photos' : current));
+                    showHint(t('create.replaceFromTray'));
+                  }}
+                  canApplyToAll={canApplyToAllMonths}
+                  onApplyToAll={applySelectionToAllMonths}
+                  onResetEdits={selectedHasPageEdits ? resetSelectionEdits : undefined}
                   calendarDesign={calendarDesignFields}
                   emptyContent={
                     <section data-testid="events-panel" className="pcs-card space-y-3 p-3">

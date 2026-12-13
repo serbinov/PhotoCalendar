@@ -1,28 +1,17 @@
 /* eslint-disable @next/next/no-img-element */
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Bold,
-  CalendarDays,
   Check,
-  CopyCheck,
   HelpCircle,
-  ImagePlus,
-  ImageUp,
   Italic,
   Loader2,
   Maximize2,
   Minus,
-  Palette,
   Plus,
-  Shapes,
-  SlidersHorizontal,
-  Smile,
-  Table2,
-  Trash2,
   TriangleAlert,
-  Type,
 } from 'lucide-react';
 import type { ObjNode, ObjectEdit, ObjectTransform, ProjectDoc, TextNode } from '@/types';
 import { useT } from '@/components/ui/I18nProvider';
@@ -58,7 +47,6 @@ export interface ObjectEditorProps {
   textSelection: CanvasTextSelection;
   onSelect: (index: number | null) => void;
   onEditText: (index: number | null) => void;
-  onEditPhoto: (index: number) => void;
   onTextSelection: (range: CanvasTextSelection) => void;
   onPatch: (
     pageIndex: number,
@@ -67,14 +55,9 @@ export interface ObjectEditorProps {
     edit: ObjectEdit,
     custom: boolean,
   ) => void;
-  onInsert: (pageIndex: number, type: ObjectInsertType) => void;
-  onDelete: (index: number) => void;
   onZoomChange: (zoom: number) => void;
   onBoundary?: (edge: 'page' | 'cell') => void;
-  onReplacePhoto?: (index: number) => void;
-  canApplyToAll?: boolean;
-  onApplyToAll?: () => void;
-  onConfigureCalendar?: () => void;
+  toolbarStart?: ReactNode;
   tall?: boolean;
   onEditYear?: () => void;
   onDropPhoto?: (objectIndex: number | null, photoId: string) => void;
@@ -116,17 +99,11 @@ export function ObjectEditor({
   textSelection,
   onSelect,
   onEditText,
-  onEditPhoto,
   onTextSelection,
   onPatch,
-  onInsert,
-  onDelete,
   onZoomChange,
   onBoundary,
-  onReplacePhoto,
-  canApplyToAll,
-  onApplyToAll,
-  onConfigureCalendar,
+  toolbarStart,
   tall,
   onEditYear,
   onDropPhoto,
@@ -135,7 +112,6 @@ export function ObjectEditor({
   const { t } = useT();
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [addOpen, setAddOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [dropTarget, setDropTarget] = useState<number | null | undefined>(undefined);
   const [viewport, setViewport] = useState({ w: 0, h: 0 });
@@ -242,30 +218,8 @@ export function ObjectEditor({
     [],
   );
 
-  const addButtons: Array<{
-    type: ObjectInsertType;
-    labelKey: string;
-    icon: typeof Type;
-  }> = [
-    { type: 'text', labelKey: 'objectEditor.addText', icon: Type },
-    { type: 'photo', labelKey: 'objectEditor.addPhoto', icon: ImagePlus },
-    { type: 'calendar', labelKey: 'objectEditor.addCalendar', icon: CalendarDays },
-    { type: 'table', labelKey: 'objectEditor.addTable', icon: Table2 },
-    { type: 'shape', labelKey: 'objectEditor.addShape', icon: Shapes },
-    { type: 'emoji', labelKey: 'objectEditor.addEmoji', icon: Smile },
-  ];
-
-  const insert = (type: ObjectInsertType) => {
-    if (!page) return;
-    setAddOpen(false);
-    const nextIndex = page.objects.length;
-    onInsert(pageIndex, type);
-    onSelect(nextIndex);
-  };
-
   const objects = page?.objects ?? [];
   const selectedNode = selectedIndex !== null ? objects[selectedIndex] : undefined;
-  const selectedCustom = selectedNode ? customIds.has(selectedNode.id) : false;
   const isLinkedYear = (node: ObjNode) =>
     Boolean(onEditYear) &&
     node.kind === 'text' &&
@@ -481,41 +435,12 @@ export function ObjectEditor({
               {t('objectEditor.done')}
             </button>
           </div>
-        ) : selectionTools ? (
-          <div data-testid="selection-actions" className="flex items-center gap-0.5">
-            {selectionTools}
-          </div>
         ) : (
-          <div className="relative">
-            <button
-              type="button"
-              className="pcs-btn pcs-btn--primary text-xs"
-              aria-expanded={addOpen}
-              onClick={() => setAddOpen((value) => !value)}
-            >
-              <Plus size={14} />
-              {t('objectEditor.add')}
-            </button>
-            {addOpen ? (
-              <div
-                role="menu"
-                className="absolute left-0 top-full z-[200] mt-1 grid w-56 grid-cols-2 gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-lift)]"
-              >
-                {addButtons.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.type}
-                      type="button"
-                      role="menuitem"
-                      className="flex items-center gap-2 rounded-lg px-2 py-2 text-left text-xs font-semibold hover:bg-[var(--surface-2)]"
-                      onClick={() => insert(item.type)}
-                    >
-                      <Icon size={15} className="text-[var(--primary)]" />
-                      {t(item.labelKey)}
-                    </button>
-                  );
-                })}
+          <div className="flex min-w-0 items-center gap-2">
+            {toolbarStart}
+            {selectionTools ? (
+              <div data-testid="selection-actions" className="flex items-center gap-0.5">
+                {selectionTools}
               </div>
             ) : null}
           </div>
@@ -545,6 +470,7 @@ export function ObjectEditor({
         onPointerDown={(event) => {
           const target = event.target as HTMLElement;
           if (target === event.currentTarget || target.dataset.canvasBlank !== undefined) {
+            setHelpOpen(false);
             onSelect(null);
           }
         }}
@@ -615,6 +541,7 @@ export function ObjectEditor({
                 return (
                   <BoxDragOverlay
                     key={`${node.id}:${index}`}
+                    objectIndex={index}
                     rect={rect}
                     active={active}
                     rotation={node.transform.rotation ?? 0}
@@ -681,95 +608,6 @@ export function ObjectEditor({
                   />
                 );
               })}
-              {selectedNode && selectedIndex !== null && editingTextIndex === null
-                ? (() => {
-                    const box = normalize(selectedNode, pageSize);
-                    const below = box.y < 0.09;
-                    const center = box.x + box.w / 2;
-                    const align = center < 0.3 ? 'start' : center > 0.7 ? 'end' : 'center';
-                    const anchorX =
-                      align === 'start' ? box.x : align === 'end' ? box.x + box.w : center;
-                    const shiftX = align === 'start' ? '0%' : align === 'end' ? '-100%' : '-50%';
-                    return (
-                      <div
-                        role="toolbar"
-                        aria-label={t('objectEditor.quickActions')}
-                        data-testid="floating-actions"
-                        onPointerDown={(event) => event.stopPropagation()}
-                        className="absolute z-[100001] flex items-center gap-0.5 whitespace-nowrap rounded-xl bg-[#1e1b2e] p-1 text-white shadow-[var(--shadow-lift)]"
-                        style={{
-                          left: `${anchorX * 100}%`,
-                          top: `${(below ? box.y + box.h : box.y) * 100}%`,
-                          transform: below
-                            ? `translate(${shiftX}, 10px)`
-                            : `translate(${shiftX}, calc(-100% - 10px))`,
-                        }}
-                      >
-                        {selectedNode.kind === 'photo' && onReplacePhoto && !selectedCustom ? (
-                          <button
-                            type="button"
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold hover:bg-white/15"
-                            onClick={() => onReplacePhoto(selectedIndex)}
-                          >
-                            <ImageUp size={14} />
-                            {t('objectEditor.replacePhoto')}
-                          </button>
-                        ) : null}
-                        {selectedNode.kind === 'photo' ? (
-                          <button
-                            type="button"
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold hover:bg-white/15"
-                            onClick={() => onEditPhoto(selectedIndex)}
-                          >
-                            <SlidersHorizontal size={14} />
-                            {t('objectEditor.editPhotoShort')}
-                          </button>
-                        ) : null}
-                        {selectedNode.kind === 'text' && isLinkedYear(selectedNode) ? (
-                          <button
-                            type="button"
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold hover:bg-white/15"
-                            onClick={onEditYear}
-                          >
-                            <CalendarDays size={14} />
-                            {t('objectEditor.editYear')}
-                          </button>
-                        ) : null}
-                        {selectedNode.kind === 'calendar' && onConfigureCalendar ? (
-                          <button
-                            type="button"
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold hover:bg-white/15"
-                            onClick={onConfigureCalendar}
-                          >
-                            <Palette size={14} />
-                            {t('objectEditor.calendarLook')}
-                          </button>
-                        ) : null}
-                        {canApplyToAll && onApplyToAll ? (
-                          <button
-                            type="button"
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold hover:bg-white/15"
-                            onClick={onApplyToAll}
-                          >
-                            <CopyCheck size={14} />
-                            {t('objectEditor.allMonths')}
-                          </button>
-                        ) : null}
-                        {selectedNode.kind === 'calendar' && !selectedCustom ? null : (
-                          <button
-                            type="button"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#ffb4a3] hover:bg-white/15"
-                            aria-label={t('common.delete')}
-                            title={t('common.delete')}
-                            onClick={() => onDelete(selectedIndex)}
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })()
-                : null}
               {warnLowResolution
                 ? objects.map((node, index) => {
                     if (node.kind !== 'photo' || node.visible === false) return null;

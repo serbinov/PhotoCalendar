@@ -4,19 +4,12 @@ import { useRef, useState, type ReactNode } from 'react';
 import {
   CalendarDays,
   ChevronDown,
-  ChevronUp,
-  Eye,
-  EyeOff,
-  Image as ImageIcon,
-  Lock,
   Pencil,
-  Shapes,
   SlidersHorizontal,
-  Smile,
-  Table2,
   Trash2,
-  Type,
-  Unlock,
+  CopyCheck,
+  RotateCcw,
+  ImageUp,
 } from 'lucide-react';
 import type {
   CalendarNode,
@@ -37,29 +30,9 @@ import { objectLabelKey } from '@/core/editor/objectLabels';
 import { monthName } from '@/lib/dateFormat';
 import { applyColorToRange, selectionColor, shiftRuns } from '@/core/editor/textRuns';
 import { clampTransformToPage, objectType } from '@/core/editor/objectRules';
-import { cn } from '@/lib/utils';
 
 const FIELD =
   'w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]';
-
-function layerIcon(node: ObjNode) {
-  switch (objectType(node)) {
-    case 'text':
-      return Type;
-    case 'photo':
-      return ImageIcon;
-    case 'calendar':
-      return CalendarDays;
-    case 'table':
-      return Table2;
-    case 'shape':
-      return Shapes;
-    case 'emoji':
-      return Smile;
-    default:
-      return Shapes;
-  }
-}
 
 function NumberField({
   label,
@@ -195,7 +168,6 @@ export interface ObjectInspectorProps {
   selectedIndex: number | null;
   selection: { start: number; end: number };
   onSelectionChange: (range: { start: number; end: number }) => void;
-  onSelect: (index: number | null) => void;
   onEditText?: (index: number | null) => void;
   onEditPhoto?: (index: number) => void;
   onPatch: (
@@ -208,6 +180,11 @@ export interface ObjectInspectorProps {
   onDelete: (pageIndex: number, objectIndex: number, node: ObjNode, custom: boolean) => void;
   calendarDesign?: ReactNode;
   emptyContent?: ReactNode;
+  header?: ReactNode;
+  onReplacePhoto?: () => void;
+  canApplyToAll?: boolean;
+  onApplyToAll?: () => void;
+  onResetEdits?: () => void;
   onEditYear?: () => void;
 }
 
@@ -217,13 +194,17 @@ export function ObjectInspector({
   selectedIndex,
   selection,
   onSelectionChange,
-  onSelect,
   onEditText,
   onEditPhoto,
   onPatch,
   onDelete,
   calendarDesign,
   emptyContent,
+  header,
+  onReplacePhoto,
+  canApplyToAll,
+  onApplyToAll,
+  onResetEdits,
   onEditYear,
 }: ObjectInspectorProps) {
   const { t, locale } = useT();
@@ -232,9 +213,6 @@ export function ObjectInspector({
   const component = profile.components.find((item) => item.kind === page?.components.kind);
   const pageSize = component?.trimMm ?? profile.pageTrimMm;
   const objects = page?.objects ?? [];
-  const editableObjects = objects
-    .map((item, index) => ({ item, index }))
-    .filter(({ item }) => item.kind !== 'background');
   const node = selectedIndex !== null ? objects[selectedIndex] : undefined;
   const textRef = useRef<HTMLTextAreaElement>(null);
   const [selectionColorValue, setSelectionColorValue] = useState('#ef4444');
@@ -271,147 +249,50 @@ export function ObjectInspector({
     });
   };
 
-  const patchAt = (item: ObjNode, index: number, edit: ObjectEdit) => {
-    onPatch(pageIndex, index, item, edit, customIds.has(item.id));
-  };
-
-  const layers = [...editableObjects].sort((a, b) => b.item.z - a.item.z || b.index - a.index);
-
-  const moveLayer = (item: ObjNode, index: number, direction: -1 | 1) => {
-    const position = layers.findIndex((entry) => entry.index === index);
-    const target = layers[position + direction];
-    if (!target) return;
-    patchAt(item, index, {
-      z: direction < 0 ? target.item.z + 0.5 : target.item.z - 0.5,
-    });
-  };
-
   return (
     <div className="space-y-2">
-      <div className="pcs-card p-3">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-[var(--muted)]">
-            {t('objectEditor.objects', { count: editableObjects.length })}
-          </span>
-          {node ? (
-            <button
-              type="button"
-              className="text-xs text-[var(--muted)] hover:text-[var(--text)]"
-              onClick={() => onSelect(null)}
-            >
-              {t('objectEditor.clearSelection')}
-            </button>
-          ) : null}
-        </div>
-        <select
-          value={selectedIndex ?? ''}
-          onChange={(event) => {
-            const value = event.target.value;
-            onSelect(value === '' ? null : Number(value));
-          }}
-          className={`${FIELD} mt-2`}
-          aria-label={t('objectEditor.selectObject')}
-        >
-          <option value="">{t('objectEditor.none')}</option>
-          {editableObjects.map(({ item, index }) => (
-            <option key={`${item.id}:${index}`} value={index}>
-              {index + 1}. {labelFor(item)}
-            </option>
-          ))}
-        </select>
-        <details data-testid="layers" className="group mt-3 border-t border-[var(--border)] pt-2">
-          <summary className="flex cursor-pointer list-none items-center justify-between px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
-            {t('objectEditor.layers')}
-            <ChevronDown size={13} className="transition group-open:rotate-180" />
-          </summary>
-          <ul data-testid="layers-list" className="max-h-44 space-y-0.5 overflow-auto">
-            {layers.map(({ item, index }) => {
-              const Icon = layerIcon(item);
-              const visible = item.visible !== false;
-              const locked = item.locked === true;
-              const selected = index === selectedIndex;
-              const position = layers.findIndex((entry) => entry.index === index);
-              const iconButton =
-                'inline-flex h-6 w-6 items-center justify-center rounded text-[var(--muted)] transition hover:bg-[var(--surface-2)] hover:text-[var(--text)] disabled:opacity-30';
-              return (
-                <li key={`${item.id}:${index}`}>
-                  <div
-                    data-layer-row={index}
-                    className={cn(
-                      'flex items-center gap-0.5 rounded-md px-1 py-0.5',
-                      selected && 'bg-[var(--surface-2)]',
-                      !visible && 'opacity-55',
-                    )}
-                  >
-                    <button
-                      type="button"
-                      className="flex min-w-0 flex-1 items-center gap-1.5 rounded px-1 py-0.5 text-left text-xs"
-                      onClick={() => onSelect(index)}
-                    >
-                      <Icon size={13} className="shrink-0 text-[var(--muted)]" />
-                      <span className="truncate">
-                        {index + 1}. {labelFor(item)}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className={iconButton}
-                      aria-label={t(visible ? 'objectEditor.hide' : 'objectEditor.show')}
-                      title={t(visible ? 'objectEditor.hide' : 'objectEditor.show')}
-                      aria-pressed={visible}
-                      onClick={() => patchAt(item, index, { visible: !visible })}
-                    >
-                      {visible ? <Eye size={13} /> : <EyeOff size={13} />}
-                    </button>
-                    <button
-                      type="button"
-                      className={iconButton}
-                      aria-label={t(locked ? 'objectEditor.unlock' : 'objectEditor.lock')}
-                      title={t(locked ? 'objectEditor.unlock' : 'objectEditor.lock')}
-                      aria-pressed={locked}
-                      onClick={() => patchAt(item, index, { locked: !locked })}
-                    >
-                      {locked ? <Lock size={13} /> : <Unlock size={13} />}
-                    </button>
-                    <button
-                      type="button"
-                      className={iconButton}
-                      aria-label={t('objectEditor.layerUp')}
-                      title={t('objectEditor.layerUp')}
-                      disabled={position <= 0}
-                      onClick={() => moveLayer(item, index, -1)}
-                    >
-                      <ChevronUp size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      className={iconButton}
-                      aria-label={t('objectEditor.layerDown')}
-                      title={t('objectEditor.layerDown')}
-                      disabled={position >= layers.length - 1}
-                      onClick={() => moveLayer(item, index, 1)}
-                    >
-                      <ChevronDown size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      className={cn(iconButton, 'hover:text-[var(--danger,#b42318)]')}
-                      aria-label={t('common.delete')}
-                      title={t('common.delete')}
-                      onClick={() => onDelete(pageIndex, index, item, customIds.has(item.id))}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </details>
-      </div>
+      {header}
 
       {node ? (
         <>
+          <div
+            data-testid="object-actions"
+            className="pcs-card flex flex-wrap items-center gap-2 p-3"
+          >
+            <span className="mr-auto text-sm font-semibold">{labelFor(node)}</span>
+            {node.kind === 'photo' && onReplacePhoto && !customIds.has(node.id) ? (
+              <button type="button" className="pcs-btn text-xs" onClick={onReplacePhoto}>
+                <ImageUp size={13} /> {t('objectEditor.replacePhoto')}
+              </button>
+            ) : null}
+            {onResetEdits ? (
+              <button
+                type="button"
+                data-testid="page-edited"
+                className="pcs-btn text-xs"
+                title={t('create.editedHere')}
+                onClick={onResetEdits}
+              >
+                <RotateCcw size={13} /> {t('create.resetHere')}
+              </button>
+            ) : null}
+            {canApplyToAll && onApplyToAll ? (
+              <button type="button" className="pcs-btn text-xs" onClick={onApplyToAll}>
+                <CopyCheck size={13} /> {t('objectEditor.allMonths')}
+              </button>
+            ) : null}
+            {node.kind === 'calendar' && !customIds.has(node.id) ? null : (
+              <button
+                type="button"
+                className="pcs-btn pcs-btn--ghost pcs-btn--icon text-red-600"
+                aria-label={t('objectEditor.delete')}
+                title={t('objectEditor.delete')}
+                onClick={() => onDelete(pageIndex, selectedIndex!, node, customIds.has(node.id))}
+              >
+                <Trash2 size={14} />
+              </button>
+            )}
+          </div>
           {node.kind === 'photo' ? (
             <PhotoSection
               node={node}
@@ -543,13 +424,6 @@ export function ObjectInspector({
                   onChange={(checked) => patch({ locked: checked })}
                 />
               </div>
-              <button
-                type="button"
-                className="pcs-btn w-full text-xs text-red-600"
-                onClick={() => onDelete(pageIndex, selectedIndex!, node, customIds.has(node.id))}
-              >
-                <Trash2 size={13} /> {t('objectEditor.delete')}
-              </button>
             </div>
           </details>
         </>

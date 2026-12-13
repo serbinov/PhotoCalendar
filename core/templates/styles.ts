@@ -192,12 +192,19 @@ function topInsetMm(profile: PrintProfile): number {
   return Math.max(profile.safeMm, profile.bindingSafeMm ?? 0);
 }
 
-function estimateLabelWidthMm(text: string, fontSizePt: number): number {
-  const fontMm = fontSizePt * 0.3528;
-  return (Array.from(text).length * 0.62 + 1.2) * fontMm;
+function longestMonthWidthMm(locale: Locale, fontSizePt: number): number {
+  const longest = Math.max(
+    ...Array.from({ length: 12 }, (_, month) => monthNameCapitalized(month, locale).length),
+  );
+  return (longest * 0.66 + 0.8) * fontSizePt * 0.3528;
 }
 
-function tagCell(objects: ObjNode[], index: number, cell: LayoutRect, label?: ObjNode): void {
+function tagCell(
+  objects: ObjNode[],
+  index: number,
+  cell: LayoutRect,
+  named: Record<string, ObjNode> = {},
+): void {
   const counts = new Map<string, number>();
   const bounds = objects.reduce(
     (acc, node) => {
@@ -210,9 +217,8 @@ function tagCell(objects: ObjNode[], index: number, cell: LayoutRect, label?: Ob
     { x: cell.x, y: cell.y, w: cell.w, h: cell.h },
   );
   for (const node of objects) {
-    let slot: string;
-    if (node === label) slot = 'label';
-    else {
+    let slot = Object.keys(named).find((key) => named[key] === node);
+    if (!slot) {
       const seen = counts.get(node.kind) ?? 0;
       counts.set(node.kind, seen + 1);
       slot = `${node.kind}-${seen}`;
@@ -1669,10 +1675,20 @@ export function buildStyledPosterPage(ctx: StyledContext, style: StyleDef): Page
     const labelY = layout.photoUnderCalendar ? blockY + 0.6 : Math.max(blockY, calendar.y - labelH);
     const calendarNode = monthCalendar(ctx, style, month, calendar);
     calendarNode.z = layout.layerOrder === 'photo-front' ? 1 : 0;
-    const labelText = `${emoji} ${monthNameCapitalized(month, ctx.locale)}`;
     const labelPt = Math.max(7, size.h * 0.024);
+    const emojiW = Math.min(labelH, labelPt * 0.3528 * 1.5);
+    const emojiNode = createTextNode({
+      text: emoji,
+      fontFamily: EMOJI_FONT,
+      fontSizePt: labelPt,
+      color: palette.accent,
+      align: 'center',
+      verticalAlign: 'middle',
+      transform: box(blockX, labelY, emojiW, labelH),
+    });
+    const labelX = blockX + emojiW + labelPt * 0.3528 * 0.35;
     const labelNode = createTextNode({
-      text: labelText,
+      text: monthNameCapitalized(month, ctx.locale),
       fontFamily: STYLE_FONT,
       fontSizePt: labelPt,
       color: palette.accent,
@@ -1680,14 +1696,17 @@ export function buildStyledPosterPage(ctx: StyledContext, style: StyleDef): Page
       align: 'left',
       verticalAlign: 'middle',
       transform: box(
-        blockX,
+        labelX,
         labelY,
-        Math.min(cellW, estimateLabelWidthMm(labelText, labelPt)),
+        Math.min(blockX + cellW - labelX, longestMonthWidthMm(ctx.locale, labelPt)),
         labelH,
       ),
     });
-    result.objects.push(labelNode, calendarNode);
-    tagCell(result.objects.slice(firstObject), month, cell, labelNode);
+    result.objects.push(emojiNode, labelNode, calendarNode);
+    tagCell(result.objects.slice(firstObject), month, cell, {
+      label: labelNode,
+      emoji: emojiNode,
+    });
   }
 
   if (posterNotes.length) {

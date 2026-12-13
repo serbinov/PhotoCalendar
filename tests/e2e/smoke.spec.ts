@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { deflateSync } from 'node:zlib';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 
 /** Minimal valid 4x3 PNG so upload tests do not depend on fixtures. */
@@ -94,9 +94,20 @@ async function openTab(page: Page, name: 'Фото' | 'Дизайн'): Promise<v
   await page.getByRole('tab', { name }).click();
 }
 
+async function clickBlankCanvas(page: Page): Promise<void> {
+  const area = await page.getByTestId('canvas-area').boundingBox();
+  expect(area).not.toBeNull();
+  await page.mouse.click(area!.x + 6, area!.y + 6);
+}
+
 async function openEvents(page: Page): Promise<void> {
-  await page.getByRole('combobox', { name: 'Выбрать объект' }).selectOption('');
+  await waitForCanvas(page);
+  if (!(await page.getByTestId('events-panel').isVisible())) await clickBlankCanvas(page);
   await expect(page.getByTestId('events-panel')).toBeVisible();
+}
+
+function objectFrames(page: Page) {
+  return page.locator('[data-block-overlay]');
 }
 
 async function openDownload(page: Page): Promise<void> {
@@ -111,13 +122,19 @@ async function waitForCanvas(page: Page): Promise<void> {
 }
 
 async function selectObjectByLabel(page: Page, label: string): Promise<void> {
-  const select = page.getByRole('combobox', { name: 'Выбрать объект' });
-  const value = await select.evaluate((element, text) => {
-    const options = Array.from((element as HTMLSelectElement).options);
-    return options.find((option) => (option.textContent ?? '').includes(text))?.value;
-  }, label);
-  expect(value).toBeTruthy();
-  await select.selectOption(value!);
+  await focusAndSelect(page, page.locator(`[data-object-index][aria-label*="${label}"]`).first());
+}
+
+async function selectObjectAt(page: Page, index: number): Promise<void> {
+  await focusAndSelect(page, page.locator(`[data-object-index="${index}"]`));
+}
+
+async function focusAndSelect(page: Page, frame: Locator): Promise<void> {
+  await expect(async () => {
+    await frame.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('active-frame')).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
 }
 
 async function savedObjectNames(page: Page): Promise<string[]> {
@@ -233,7 +250,6 @@ test('page strip switches the edited page', async ({ page }) => {
   const strip = page.getByTestId('page-strip');
   await strip.getByRole('button', { name: /Март/ }).click();
   await expect(strip.locator('[aria-current="page"]')).toContainText('Март');
-  await expect(page.getByTestId('scope-card')).toContainText('Март');
   await page.getByRole('button', { name: 'Следующая страница' }).click();
   await expect(strip.locator('[aria-current="page"]')).toContainText('Апрель');
 });
@@ -257,21 +273,18 @@ test('calendar position applies to all months', async ({ page }) => {
     .click();
   await waitForCanvas(page);
   await selectObjectByLabel(page, 'Календарь');
-  await page
-    .getByTestId('floating-actions')
-    .getByRole('button', { name: 'На всех месяцах' })
-    .click();
+  await page.getByTestId('object-actions').getByRole('button', { name: 'На всех месяцах' }).click();
   await expect(page.getByText('Положение применено ко всем месяцам.')).toBeVisible();
 });
 
 test('year selector updates the saved calendar', async ({ page }) => {
   await openEditor(page);
   await openTab(page, 'Дизайн');
-  await page.getByLabel('Год', { exact: true }).selectOption('2028');
+  await page.getByRole('combobox', { name: 'Год', exact: true }).selectOption('2028');
   await openDownload(page);
   await expect.poll(() => latestDraftText(page)).toContain('2028');
   await page.getByRole('button', { name: 'К редактору' }).click();
-  await page.getByLabel('Год', { exact: true }).selectOption('2029');
+  await page.getByRole('combobox', { name: 'Год', exact: true }).selectOption('2029');
   await expect.poll(() => latestDraftText(page)).toContain('2029');
 });
 
@@ -310,16 +323,16 @@ test('wizard goes through format, editor and download', async ({ page }) => {
 test('object editor inserts a text object and edits its size', async ({ page }) => {
   await openEditor(page);
   await waitForCanvas(page);
-  const objects = page.getByLabel('Выбрать объект');
-  await expect(objects).toBeVisible();
-  const before = await objects.locator('option').count();
+  const objects = objectFrames(page);
+  const before = await objects.count();
   await page
-    .getByTestId('canvas-toolbar')
+    .getByTestId('add-object')
     .getByRole('button', { name: 'Добавить', exact: true })
     .click();
   await page.getByRole('menuitem', { name: 'Текст', exact: true }).click();
-  await expect.poll(async () => objects.locator('option').count()).toBeGreaterThan(before);
-  await expect(page.getByTestId('floating-actions')).toBeVisible();
+  await expect.poll(async () => objects.count()).toBeGreaterThan(before);
+  await expect(page.getByTestId('active-frame')).toBeVisible();
+  await expect(page.getByTestId('object-actions')).toBeVisible();
   await page.locator('summary', { hasText: 'Положение и размер' }).click();
   await expect(page.getByLabel(/Ширина/).first()).toBeVisible();
   await page
@@ -333,7 +346,7 @@ test('text selection on the canvas updates the color range', async ({ page }) =>
   await openEditor(page);
   await waitForCanvas(page);
   await page
-    .getByTestId('canvas-toolbar')
+    .getByTestId('add-object')
     .getByRole('button', { name: 'Добавить', exact: true })
     .click();
   await page.getByRole('menuitem', { name: 'Текст', exact: true }).click();
@@ -412,7 +425,9 @@ test('undo restores the demo photo set after uploading own photos', async ({ pag
     { name: 'two.png', mimeType: 'image/png', buffer: tinyPng() },
   ]);
   await expect(page.getByText('Фото: 2')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole('button', { name: 'Отменить' }).first()).toBeEnabled();
+  await expect(
+    page.getByTestId('canvas-toolbar').getByRole('button', { name: 'Отменить' }),
+  ).toBeEnabled();
   await page.keyboard.press('Control+z');
   await expect(page.getByText('Фото: 13', { exact: true })).toBeVisible({ timeout: 30_000 });
 });
@@ -456,13 +471,11 @@ test('photo filter preset persists', async ({ page }) => {
 test('layers and keyboard shortcuts', async ({ page }) => {
   await openEditor(page);
   await waitForCanvas(page);
-  const rows = page.locator('[data-layer-row]');
+  const rows = objectFrames(page);
   const initial = await rows.count();
   expect(initial).toBeGreaterThan(0);
-  const select = page.getByRole('combobox', { name: 'Выбрать объект' });
   await selectObjectByLabel(page, 'Фото');
-  await expect(page.getByTestId('floating-actions')).toContainText('Изменить кадр');
-  await page.locator('summary', { hasText: 'Слои' }).click();
+  await expect(page.getByTestId('object-actions')).toContainText('Заменить');
   await page.keyboard.press('Control+d');
   await expect.poll(async () => rows.count()).toBe(initial + 1);
   await page.waitForTimeout(250);
@@ -481,23 +494,25 @@ test('layers and keyboard shortcuts', async ({ page }) => {
   await expect.poll(async () => rows.count()).toBe(initial + 2);
   await page.keyboard.press('Control+y');
   await expect.poll(async () => rows.count()).toBe(initial + 1);
-  await rows.first().locator('button').first().click();
+  await selectObjectByLabel(page, 'Фото');
   await page.keyboard.press('Escape');
-  await expect(select).toHaveValue('');
+  await expect(page.getByTestId('active-frame')).toHaveCount(0);
 });
 
 test('layers toggle visibility and lock', async ({ page }) => {
   await openEditor(page);
   await waitForCanvas(page);
-  await page.locator('summary', { hasText: 'Слои' }).click();
-  await page.getByRole('button', { name: 'Скрыть', exact: true }).first().click();
-  await expect(page.getByRole('button', { name: 'Показать', exact: true }).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Показать', exact: true }).first().click();
-  await expect(page.getByRole('button', { name: 'Скрыть', exact: true }).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Закрепить', exact: true }).first().click();
-  await expect(page.getByRole('button', { name: 'Открепить', exact: true }).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Открепить', exact: true }).first().click();
-  await expect(page.getByRole('button', { name: 'Закрепить', exact: true }).first()).toBeVisible();
+  await selectObjectByLabel(page, 'Фото');
+  await page.locator('summary', { hasText: 'Положение и размер' }).click();
+  const visible = page.getByRole('checkbox', { name: 'Видимый' });
+  const locked = page.getByRole('checkbox', { name: 'Закрепить' });
+  await visible.uncheck();
+  await expect(visible).not.toBeChecked();
+  await visible.check();
+  await locked.check();
+  await expect(locked).toBeChecked();
+  await locked.uncheck();
+  await expect(locked).not.toBeChecked();
 });
 
 test('selected text frame hugs the glyphs', async ({ page }) => {
@@ -537,8 +552,7 @@ test('selected text frame hugs the glyphs', async ({ page }) => {
       return yearIndex;
     })
     .toBeGreaterThanOrEqual(0);
-  const select = page.getByRole('combobox', { name: 'Выбрать объект' });
-  await select.selectOption(String(yearIndex));
+  await selectObjectAt(page, yearIndex);
   const frame = page.getByTestId('active-frame');
   await expect(frame).toBeVisible();
   await expect
@@ -798,14 +812,17 @@ test('template calendar is protected and opens its look settings', async ({ page
     .click();
   await waitForCanvas(page);
   await selectObjectByLabel(page, 'Календарь');
-  const floating = page.getByTestId('floating-actions');
-  await expect(floating.getByRole('button', { name: 'Удалить' })).toHaveCount(0);
+  await expect(page.getByTestId('floating-actions')).toHaveCount(0);
+  await expect(
+    page.getByTestId('object-actions').getByRole('button', { name: 'Удалить' }),
+  ).toHaveCount(0);
   await expect(page.getByTestId('calendar-look')).toBeVisible();
   await expect(page.getByTestId('calendar-look')).toContainText('Размер шрифта');
-  await expect(floating.getByRole('button', { name: 'Вид календаря' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Вид календаря' })).toHaveCount(0);
   page.once('dialog', (dialog) => void dialog.dismiss());
   await page.keyboard.press('Delete');
-  await expect(page.getByRole('combobox', { name: 'Выбрать объект' })).toContainText('Календарь');
+  await expect(page.locator('[aria-label*="Календарь"]').first()).toBeAttached();
+  await expect(page.getByTestId('active-frame')).toBeVisible();
 });
 
 test('poster uses the object editor and the tray fills the selected photo', async ({ page }) => {
@@ -831,9 +848,8 @@ test('month page objects have readable names', async ({ page }) => {
     .getByRole('button', { name: /Февраль/ })
     .click();
   await waitForCanvas(page);
-  const select = page.getByRole('combobox', { name: 'Выбрать объект' });
-  await expect(select).toContainText('Название месяца');
-  await expect(select).toContainText('Календарь');
+  await expect(page.locator('[aria-label*="Название месяца"]').first()).toBeAttached();
+  await expect(page.locator('[aria-label*="Календарь"]').first()).toBeAttached();
 });
 
 test('a new birthday starts in the month of the open page', async ({ page }) => {
@@ -859,7 +875,7 @@ test('cover year is tied to the calendar year', async ({ page }) => {
   await waitForCanvas(page);
   await selectObjectByLabel(page, 'Год');
   await expect(page.getByTestId('year-linked')).toBeVisible();
-  await page.getByTestId('floating-actions').getByRole('button', { name: 'Изменить год' }).click();
+  await page.getByRole('button', { name: 'Изменить год' }).first().click();
   await expect(page.getByRole('tab', { name: 'Дизайн' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('combobox', { name: 'Год', exact: true })).toBeFocused();
 });
@@ -947,13 +963,11 @@ test('text format bar appears while editing text on the sheet', async ({ page })
   await openEditor(page);
   await waitForCanvas(page);
   await page
-    .getByTestId('canvas-toolbar')
+    .getByTestId('add-object')
     .getByRole('button', { name: 'Добавить', exact: true })
     .click();
   await page.getByRole('menuitem', { name: 'Текст', exact: true }).click();
-  await expect(
-    page.getByTestId('floating-actions').getByRole('button', { name: 'Редактировать на листе' }),
-  ).toHaveCount(0);
+  await expect(page.getByTestId('floating-actions')).toHaveCount(0);
   await page.getByTestId('active-frame').dblclick();
   const bar = page.getByTestId('text-format-bar');
   await expect(bar).toBeVisible();
@@ -987,7 +1001,7 @@ test('page-only edits are marked and can be reset', async ({ page }) => {
   await y.fill(String(original - 10));
   await y.blur();
   await expect(page.getByTestId('page-edited')).toBeVisible();
-  await page.getByTestId('page-edited').getByRole('button', { name: 'Сбросить' }).click();
+  await page.getByTestId('page-edited').click();
   await expect(page.getByTestId('page-edited')).toHaveCount(0);
   await expect.poll(async () => Number(await y.inputValue())).toBeCloseTo(original, 0);
 });
@@ -1008,18 +1022,15 @@ test('small own photos are flagged as low resolution', async ({ page }) => {
 test('clicking empty canvas clears the selection', async ({ page }) => {
   await openEditor(page);
   await waitForCanvas(page);
-  const select = page.getByRole('combobox', { name: 'Выбрать объект' });
   const toolbar = page.getByTestId('canvas-toolbar');
   await selectObjectByLabel(page, 'Фото');
-  await expect(select).not.toHaveValue('');
   await expect(toolbar.getByRole('button', { name: 'Дублировать' })).toHaveCount(0);
-  await expect(toolbar.getByRole('button', { name: 'Закрепить' })).toHaveCount(0);
-  await expect(page.getByTestId('scope-hint')).toContainText('только этой страницы');
-  const area = await page.getByTestId('canvas-area').boundingBox();
-  expect(area).not.toBeNull();
-  await page.mouse.click(area!.x + 6, area!.y + 6);
-  await expect(select).toHaveValue('');
-  await expect(page.getByTestId('scope-hint')).toContainText('на всех месяцах');
+  await expect(page.getByTestId('floating-actions')).toHaveCount(0);
+  await expect(page.getByTestId('scope-card')).toHaveCount(0);
+  await expect(page.getByTestId('object-actions')).toBeVisible();
+  await clickBlankCanvas(page);
+  await expect(page.getByTestId('active-frame')).toHaveCount(0);
+  await expect(page.getByTestId('events-panel')).toBeVisible();
 });
 
 test('poster zooms up to 300 percent of real size', async ({ page }) => {
