@@ -169,10 +169,22 @@ export function ObjectEditor({
   useEffect(() => {
     const element = containerRef.current;
     if (!element || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver((entries) => {
-      const box = entries[0]?.contentRect;
-      if (!box) return;
-      setViewport({ w: Math.round(box.width), h: Math.round(box.height) });
+    const observer = new ResizeObserver(() => {
+      const style = getComputedStyle(element);
+      const insetX =
+        parseFloat(style.paddingLeft) +
+        parseFloat(style.paddingRight) +
+        parseFloat(style.borderLeftWidth) +
+        parseFloat(style.borderRightWidth);
+      const insetY =
+        parseFloat(style.paddingTop) +
+        parseFloat(style.paddingBottom) +
+        parseFloat(style.borderTopWidth) +
+        parseFloat(style.borderBottomWidth);
+      setViewport({
+        w: Math.round(element.offsetWidth - insetX),
+        h: Math.round(element.offsetHeight - insetY),
+      });
     });
     observer.observe(element);
     return () => observer.disconnect();
