@@ -566,7 +566,7 @@ export function ObjectEditor({
           'relative flex overflow-auto rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-4',
           tall
             ? 'h-[clamp(320px,calc(100dvh-23rem),1200px)] lg:h-[clamp(420px,calc(100dvh-17rem),1200px)]'
-            : 'h-[clamp(260px,calc(100dvh-33rem),1000px)] lg:h-[clamp(380px,calc(100dvh-25rem),1000px)]',
+            : 'h-[clamp(240px,calc(100dvh-34.5rem),1000px)] lg:h-[clamp(380px,calc(100dvh-25rem),1000px)]',
           zoom > 1.001 ? 'items-start justify-start' : 'items-center justify-center',
         )}
       >

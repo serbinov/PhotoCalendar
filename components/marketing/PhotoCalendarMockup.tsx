@@ -81,7 +81,7 @@ export function PhotoCalendarMockup({
           </span>
           <span className="text-[7px] font-semibold text-[#8a8794]">{year}</span>
         </div>
-        <div className="mt-0.5 grid flex-1 grid-cols-7 gap-y-0 overflow-hidden text-center">
+        <div className="mt-0.5 grid min-h-0 flex-1 grid-cols-7 grid-rows-[auto_repeat(6,minmax(0,1fr))] items-center gap-y-0 overflow-hidden text-center">
           {headers.map((label, i) => (
             <span key={`w-${i}`} className="text-[5.5px] font-bold uppercase text-[#a8a4b0]">
               {label}
@@ -91,7 +91,7 @@ export function PhotoCalendarMockup({
             <span
               key={day.iso + index}
               className={cn(
-                'text-[6.5px] font-medium leading-[1.2] tabular-nums',
+                'text-[6.5px] font-medium leading-none tabular-nums',
                 day.isCurrentMonth ? 'text-[#3a3744]' : 'text-[#c9c6d0]',
                 day.isCurrentMonth && day.isWeekend && 'text-[#e11d48]',
               )}

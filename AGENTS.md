@@ -21,6 +21,7 @@ npm run build
 - `npm run e2e:visual` — визуальная регрессия (1440/768/375 + тёмная тема), эталоны в `tests/e2e/__screenshots__/`; обновление только для намеренных изменений: `npm run e2e:visual:update`, затем просмотреть новые PNG.
 - `npm run qa` — всё вместе. Готовый dev-сервер можно переиспользовать через `PW_BASE_URL`.
 - Навыки агента: `.claude/skills/photocalendar-design` (дизайн-стандарты) и `.claude/skills/site-qa` (полная проверка).
+- Сторонний навык `design-taste-frontend` (taste-skill) закреплён в `skills-lock.json`, в git не хранится; восстановить: `npx skills experimental_install`. Используется как аудит вкуса; при конфликте побеждают правила проекта (см. `photocalendar-design`).
 
 Установка: `npm install --legacy-peer-deps` (конфликт peer deps в текущем наборе).
 

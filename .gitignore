@@ -18,3 +18,8 @@ next-env.d.ts
 
 # Local design reference images (not part of the app)
 Примеры календарей/
+
+# Third-party agent skill (restore: npx skills experimental_install) and its run output
+.claude/skills/design-taste-frontend/
+.taste-skill/
+shots/

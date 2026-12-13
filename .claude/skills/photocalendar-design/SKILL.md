@@ -16,6 +16,16 @@ Taste over decoration: calm, warm, tactile, confident. Every screen has one clea
 3. Think of 2–3 options, pick one and say why in one line (record larger decisions in `docs/editor-redesign.md`).
 4. Reuse what exists: `pcs-*` classes in `app/globals.css`, `components/ui/*`, `components/marketing/*`.
 
+## Working with design-taste-frontend (taste-skill)
+
+The third-party skill `design-taste-frontend` is installed in `.claude/skills/` (git-ignored; restore with `npx skills experimental_install`, pinned in `skills-lock.json`). Use it as a **taste reference and an audit tool**, not as the build pipeline:
+
+- Use its craft rules: plain specific copy, one system (one primary + one secondary button, one card style, one radius scale), equal edges, body text at 7:1, headings one size per level, 44 px tap targets, nothing collides at 320 px, images sized and loaded before they are reached, quiet hover/press feedback, no scroll-fade gimmicks.
+- Audit the built site (after `npm run build`), one script at a time in the foreground:
+  `node .claude/skills/design-taste-frontend/scripts/copy-lint.mjs out/index.html --kind product` and
+  `node .claude/skills/design-taste-frontend/scripts/consistency.mjs out/index.html --root out --widths 1440,768,390 --profile .taste-skill/chrome-cc --page product --category "печатный фотокалендарь" --primary "Начать создание"`. Fix real findings; list the rest as deliberate.
+- **This project wins on conflict.** Do not run its `gate.mjs`/`start.mjs deal`, do not copy its kit into `public/`, and ignore these rules of it: no violet (our brand primary is violet), no captions under visuals (format cards show mm sizes), no tilt (calendar scenes are 3D on purpose), one section per screen, product at 80 % width, stock photo search and remote icons (local-first).
+
 ## Product rules (non-negotiable)
 
 - **Calendars look real.** Show products as physical objects: `components/marketing/CalendarScene.tsx` / `FormatScene` (wall calendar with wire binding and hanger, desk tent on a table, poster on rails). Never flat rectangles labelled "calendar". Use the user's real page (`PageThumb`) as the face when it exists.

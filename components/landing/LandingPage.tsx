@@ -119,6 +119,7 @@ export function LandingPage() {
               photo={PHOTO_LIBRARY.family}
               backdrop={false}
               minFill={1}
+              eager
             />
           </div>
           <div className="absolute bottom-[23%] right-[3%] h-[46%] w-[46%]">
@@ -127,6 +128,7 @@ export function LandingPage() {
               photo={PHOTO_LIBRARY.pet}
               backdrop={false}
               minFill={1}
+              eager
             />
           </div>
         </div>

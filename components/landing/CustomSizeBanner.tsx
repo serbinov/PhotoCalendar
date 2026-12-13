@@ -29,7 +29,7 @@ export function CustomSizeBanner() {
       <div className="grid gap-0 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="p-6 sm:p-8">
           <span className="pcs-eyebrow">{t('format.customTitle')}</span>
-          <h3 className="pcs-display mt-3 text-2xl">{t('landing.customTitle')}</h3>
+          <h2 className="pcs-display mt-3 text-2xl md:text-3xl">{t('landing.customTitle')}</h2>
           <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">
             {t('landing.customText')}
           </p>
@@ -37,7 +37,7 @@ export function CustomSizeBanner() {
           <div
             role="group"
             aria-label={t('landing.customFamily')}
-            className="mt-5 grid grid-cols-3 gap-1.5 rounded-2xl bg-[var(--surface-2)] p-1.5"
+            className="mt-5 flex flex-wrap gap-1.5 rounded-2xl bg-[var(--surface-2)] p-1.5"
           >
             {FORMAT_FAMILIES.map((id) => (
               <button
@@ -46,7 +46,7 @@ export function CustomSizeBanner() {
                 aria-pressed={family === id}
                 onClick={() => setFamily(id)}
                 className={cn(
-                  'rounded-xl px-2 py-2 text-sm font-extrabold transition',
+                  'min-h-11 min-w-[6.5rem] flex-1 rounded-xl px-3 py-2 text-sm font-extrabold transition',
                   family === id
                     ? 'bg-[var(--surface)] text-[var(--primary)] shadow-sm ring-1 ring-[var(--primary)]/30'
                     : 'text-[var(--muted)] hover:text-[var(--text)]',

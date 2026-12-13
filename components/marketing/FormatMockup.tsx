@@ -68,12 +68,21 @@ export function sceneKindFor(profile: PrintProfile): SceneKind {
   return 'wall';
 }
 
-export function PageFace({ profile, photo }: { profile: PrintProfile; photo?: LibraryPhoto }) {
+export function PageFace({
+  profile,
+  photo,
+  eager = false,
+}: {
+  profile: PrintProfile;
+  photo?: LibraryPhoto;
+  eager?: boolean;
+}) {
   if (profile.family === 'poster') return <PosterSheet year={2027} />;
   const size = profile.pageTrimMm;
   return (
     <PhotoCalendarMockup
       photo={photo ?? PHOTO_LIBRARY.family}
+      eager={eager}
       month={4}
       year={2027}
       holes={false}
@@ -97,6 +106,7 @@ export function FormatScene({
   minFill,
   backdrop = true,
   dimensions = null,
+  eager = false,
   className,
 }: {
   profile: PrintProfile;
@@ -106,6 +116,7 @@ export function FormatScene({
   minFill?: number;
   backdrop?: boolean;
   dimensions?: { width: string; height: string } | null;
+  eager?: boolean;
   className?: string;
 }) {
   const kind = sceneKindFor(profile);
@@ -124,7 +135,7 @@ export function FormatScene({
       dimensions={dimensions}
       className={className}
     >
-      {face ?? <PageFace profile={profile} photo={photo} />}
+      {face ?? <PageFace profile={profile} photo={photo} eager={eager} />}
     </CalendarScene>
   );
 }

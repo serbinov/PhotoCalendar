@@ -7,3 +7,6 @@ docs/examples/
 coverage
 playwright-report
 test-results
+.claude/skills/design-taste-frontend
+.taste-skill
+skills-lock.json

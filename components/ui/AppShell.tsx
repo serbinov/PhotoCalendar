@@ -32,7 +32,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="pcs-no-print sticky top-0 z-40">
         <div className="border-b border-[var(--border)] bg-[var(--surface)]">
           <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-4 px-4">
-            <Link prefetch={false} href="/" className="flex items-center gap-2.5">
+            <Link prefetch={false} href="/" className="flex min-h-11 items-center gap-2.5">
               <span className="text-base font-extrabold tracking-tight">{t('app.name')}</span>
             </Link>
             <nav className="ml-3 hidden items-center gap-1 lg:flex" aria-label={t('nav.mainMenu')}>

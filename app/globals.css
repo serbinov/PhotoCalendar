@@ -8,7 +8,7 @@
   --surface-2: #f5eee6;
   --border: #ebe1d7;
   --text: #1e1b2e;
-  --muted: #625b73;
+  --muted: #544d66;
   --primary: #512dcb;
   --primary-contrast: #ffffff;
   --accent: #ff6b4a;
@@ -94,6 +94,12 @@ body {
   font-weight: 800;
   letter-spacing: -0.025em;
   line-height: 1.05;
+}
+
+@media (pointer: coarse), (max-width: 640px) {
+  .pcs-btn:not(.pcs-btn--icon) {
+    min-height: 2.75rem;
+  }
 }
 
 .pcs-eyebrow {

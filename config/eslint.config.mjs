@@ -13,6 +13,8 @@ const config = defineConfig([
       'playwright-report/**',
       'test-results/**',
       'coverage/**',
+      '.claude/skills/design-taste-frontend/**',
+      '.taste-skill/**',
     ],
   },
   ...nextVitals,
