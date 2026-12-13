@@ -909,6 +909,7 @@
     "prevPage": "Previous page",
     "nextPage": "Next page",
     "pageScopeHint": "What you move or change on the sheet affects this page only. The overall look is in the Design tab.",
+    "pageScopeNone": "Nothing selected: style, fonts and colours on the Design tab change every month at once. Select an object on the sheet to change it on this page only.",
     "applyToAllMonths": "Apply to all months",
     "appliedToAllMonths": "Position applied to all months.",
     "autosaved": "Changes are saved on this device",

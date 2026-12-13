@@ -4,22 +4,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bold,
-  BringToFront,
   CalendarDays,
   Check,
-  Copy,
   CopyCheck,
   HelpCircle,
   ImagePlus,
   ImageUp,
   Italic,
   Loader2,
-  Lock,
   Maximize2,
   Minus,
   Palette,
   Pencil,
-  SendToBack,
   Plus,
   Shapes,
   SlidersHorizontal,
@@ -28,19 +24,12 @@ import {
   Trash2,
   TriangleAlert,
   Type,
-  Unlock,
 } from 'lucide-react';
 import type { ObjNode, ObjectEdit, ObjectTransform, ProjectDoc, TextNode } from '@/types';
 import { useT } from '@/components/ui/I18nProvider';
 import { getProfile } from '@/core/print/printProfiles';
 import { renderPageToBlob } from '@/core/export/renderPages';
-import {
-  clampTransformToPage,
-  maxZ,
-  minZ,
-  objectFrameMm,
-  objectType,
-} from '@/core/editor/objectRules';
+import { clampTransformToPage, objectFrameMm, objectType } from '@/core/editor/objectRules';
 import { shiftRuns } from '@/core/editor/textRuns';
 import { objectLabelKey } from '@/core/editor/objectLabels';
 import { monthName } from '@/lib/dateFormat';
@@ -76,7 +65,6 @@ export interface ObjectEditorProps {
     custom: boolean,
   ) => void;
   onInsert: (pageIndex: number, type: ObjectInsertType) => void;
-  onDuplicate: (index: number) => void;
   onDelete: (index: number) => void;
   onZoomChange: (zoom: number) => void;
   onBoundary?: () => void;
@@ -129,7 +117,6 @@ export function ObjectEditor({
   onTextSelection,
   onPatch,
   onInsert,
-  onDuplicate,
   onDelete,
   onZoomChange,
   onBoundary,
@@ -349,76 +336,9 @@ export function ObjectEditor({
   const selectionTools =
     selectedNode && selectedIndex !== null ? (
       <>
-        <span className="mr-1 hidden text-xs font-semibold text-[var(--muted)] 2xl:inline">
+        <span className="mr-1 hidden text-xs font-semibold text-[var(--muted)] sm:inline">
           {t('objectEditor.selected')}: {t(`objectEditor.type.${objectType(selectedNode)}`)}
         </span>
-        <button
-          type="button"
-          className="pcs-btn pcs-btn--ghost text-xs"
-          aria-label={t('objectEditor.duplicate')}
-          title={t('objectEditor.duplicate')}
-          onClick={() => onDuplicate(selectedIndex)}
-        >
-          <Copy size={14} />
-          <span className="hidden 2xl:inline">{t('objectEditor.duplicate')}</span>
-        </button>
-        <button
-          type="button"
-          className="pcs-btn pcs-btn--ghost text-xs"
-          aria-label={t('objectEditor.front')}
-          title={t('objectEditor.front')}
-          onClick={() =>
-            onPatch(
-              pageIndex,
-              selectedIndex,
-              selectedNode,
-              { z: maxZ(objects) + 1 },
-              selectedCustom,
-            )
-          }
-        >
-          <BringToFront size={15} />
-          <span className="hidden 2xl:inline">{t('objectEditor.front')}</span>
-        </button>
-        <button
-          type="button"
-          className="pcs-btn pcs-btn--ghost text-xs"
-          aria-label={t('objectEditor.back')}
-          title={t('objectEditor.back')}
-          onClick={() =>
-            onPatch(
-              pageIndex,
-              selectedIndex,
-              selectedNode,
-              { z: minZ(objects) - 1 },
-              selectedCustom,
-            )
-          }
-        >
-          <SendToBack size={15} />
-          <span className="hidden 2xl:inline">{t('objectEditor.back')}</span>
-        </button>
-        <button
-          type="button"
-          className="pcs-btn pcs-btn--ghost text-xs"
-          aria-label={t(selectedNode.locked ? 'objectEditor.unlock' : 'objectEditor.lock')}
-          title={t(selectedNode.locked ? 'objectEditor.unlock' : 'objectEditor.lock')}
-          aria-pressed={selectedNode.locked === true}
-          onClick={() =>
-            onPatch(
-              pageIndex,
-              selectedIndex,
-              selectedNode,
-              { locked: !selectedNode.locked },
-              selectedCustom,
-            )
-          }
-        >
-          {selectedNode.locked ? <Lock size={14} /> : <Unlock size={14} />}
-          <span className="hidden 2xl:inline">
-            {t(selectedNode.locked ? 'objectEditor.unlock' : 'objectEditor.lock')}
-          </span>
-        </button>
       </>
     ) : null;
 
@@ -569,6 +489,13 @@ export function ObjectEditor({
             : 'h-[clamp(240px,calc(100dvh-34.5rem),1000px)] lg:h-[clamp(380px,calc(100dvh-25rem),1000px)]',
           zoom > 1.001 ? 'items-start justify-start' : 'items-center justify-center',
         )}
+        data-testid="canvas-area"
+        onPointerDown={(event) => {
+          const target = event.target as HTMLElement;
+          if (target === event.currentTarget || target.dataset.canvasBlank !== undefined) {
+            onSelect(null);
+          }
+        }}
       >
         {url && page ? (
           <div
@@ -603,9 +530,10 @@ export function ObjectEditor({
               src={url}
               alt=""
               data-testid="page-preview"
+              data-canvas-blank=""
               className="block h-auto w-full rounded-lg shadow-[var(--shadow)]"
             />
-            <div className="absolute inset-0">
+            <div className="absolute inset-0" data-canvas-blank="">
               {objects.map((node, index) => {
                 if (node.kind === 'background' || node.visible === false) return null;
                 const custom = customIds.has(node.id);

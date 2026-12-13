@@ -452,7 +452,7 @@ test('layers and keyboard shortcuts', async ({ page }) => {
   await selectObjectByLabel(page, 'Фото');
   await expect(page.getByTestId('floating-actions')).toContainText('Изменить кадр');
   await page.locator('summary', { hasText: 'Слои' }).click();
-  await page.getByRole('button', { name: 'Дублировать' }).click();
+  await page.keyboard.press('Control+d');
   await expect.poll(async () => rows.count()).toBe(initial + 1);
   await page.waitForTimeout(250);
   await page.locator('summary', { hasText: 'Положение и размер' }).click();
@@ -990,4 +990,21 @@ test('small own photos are flagged as low resolution', async ({ page }) => {
   await expect(page.getByTestId('tray-low-res').first()).toBeVisible();
   await waitForCanvas(page);
   await expect(page.getByTestId('low-res-badge').first()).toBeVisible();
+});
+
+test('clicking empty canvas clears the selection', async ({ page }) => {
+  await openEditor(page);
+  await waitForCanvas(page);
+  const select = page.getByRole('combobox', { name: 'Выбрать объект' });
+  const toolbar = page.getByTestId('canvas-toolbar');
+  await selectObjectByLabel(page, 'Фото');
+  await expect(select).not.toHaveValue('');
+  await expect(toolbar.getByRole('button', { name: 'Дублировать' })).toHaveCount(0);
+  await expect(toolbar.getByRole('button', { name: 'Закрепить' })).toHaveCount(0);
+  await expect(page.getByTestId('scope-hint')).toContainText('только этой страницы');
+  const area = await page.getByTestId('canvas-area').boundingBox();
+  expect(area).not.toBeNull();
+  await page.mouse.click(area!.x + 6, area!.y + 6);
+  await expect(select).toHaveValue('');
+  await expect(page.getByTestId('scope-hint')).toContainText('на всех месяцах');
 });

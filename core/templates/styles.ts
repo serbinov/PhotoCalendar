@@ -1623,6 +1623,7 @@ export function buildStyledPosterPage(ctx: StyledContext, style: StyleDef): Page
       w: size.w,
       h: size.h,
     });
+    const labelH = cellH * 0.08;
     let fittedPhoto: LayoutRect | null = null;
     if (photoNode) {
       if (layout.photoUnderCalendar) {
@@ -1630,28 +1631,24 @@ export function buildStyledPosterPage(ctx: StyledContext, style: StyleDef): Page
         photoNode.border = undefined;
         photoNode.visible = !layout.fullPage;
       } else {
-        fittedPhoto = photoAbove(basePhoto, calendar);
+        fittedPhoto = photoAbove(basePhoto, { ...calendar, y: calendar.y - labelH });
         placePhoto(photoNode, fittedPhoto);
       }
       photoNode.z = layout.layerOrder === 'photo-front' ? 2 : 0;
     }
-    const labelY = layout.photoUnderCalendar
-      ? blockY + 0.6
-      : fittedPhoto
-        ? fittedPhoto.y + fittedPhoto.h + 0.6
-        : blockY + 0.6;
+    const labelY = layout.photoUnderCalendar ? blockY + 0.6 : Math.max(blockY, calendar.y - labelH);
     const calendarNode = monthCalendar(ctx, style, month, calendar);
     calendarNode.z = layout.layerOrder === 'photo-front' ? 1 : 0;
     result.objects.push(
       createTextNode({
         text: `${emoji} ${monthNameCapitalized(month, ctx.locale)}`,
         fontFamily: STYLE_FONT,
-        fontSizePt: Math.max(6, size.h * 0.016),
+        fontSizePt: Math.max(7, size.h * 0.024),
         color: palette.accent,
         bold: true,
         align: 'left',
         verticalAlign: 'middle',
-        transform: box(blockX, labelY, cellW, cellH * 0.08),
+        transform: box(blockX, labelY, cellW, labelH),
       }),
       calendarNode,
     );

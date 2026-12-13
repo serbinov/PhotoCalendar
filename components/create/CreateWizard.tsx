@@ -3160,7 +3160,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     onTextSelection={setTextSelection}
                     onPatch={patchObject}
                     onInsert={insertObject}
-                    onDuplicate={duplicateObjectAt}
                     onDelete={deleteObjectAt}
                     onZoomChange={setPreviewZoom}
                     onBoundary={() => showHint(t('objectEditor.boundary'))}
@@ -3263,7 +3262,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               >
                 <div className="pcs-card space-y-2 p-3 text-xs" data-testid="scope-card">
                   <p className="font-bold text-sm">{currentPageLabel}</p>
-                  <p className="leading-snug text-[var(--muted)]">{t('create.pageScopeHint')}</p>
+                  <p className="leading-snug text-[var(--muted)]" data-testid="scope-hint">
+                    {t(objectSelection === null ? 'create.pageScopeNone' : 'create.pageScopeHint')}
+                  </p>
                   {selectedHasPageEdits ? (
                     <div
                       data-testid="page-edited"
