@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(npm run lint:*)",
+      "Bash(npm run typecheck:*)",
+      "Bash(npm run test:*)",
+      "Bash(npm run build:*)",
+      "Bash(npm run verify:*)",
+      "Bash(npm run format:*)",
+      "Bash(npm run e2e:*)",
+      "Bash(npm run qa:*)",
+      "Bash(npx playwright test:*)",
+      "Bash(npx playwright show-report:*)",
+      "Bash(npx prettier:*)",
+      "Bash(npx eslint:*)",
+      "Bash(npx tsc:*)",
+      "Bash(npx vitest:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "PowerShell(npm run lint*)",
+      "PowerShell(npm run typecheck*)",
+      "PowerShell(npm run test*)",
+      "PowerShell(npm run build*)",
+      "PowerShell(npm run verify*)",
+      "PowerShell(npm run e2e*)",
+      "PowerShell(npm run qa*)",
+      "PowerShell(npx playwright test*)"
+    ]
+  }
+}

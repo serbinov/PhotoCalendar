@@ -709,7 +709,7 @@ function TrayPhoto({
         if (!disabled) onPick();
       }}
       aria-disabled={disabled}
-      aria-label={label}
+      aria-label={uses > 0 ? `${label} · ×${uses}` : label}
       aria-pressed={active}
       title={label}
       draggable
@@ -743,7 +743,10 @@ function TrayPhoto({
         </span>
       ) : null}
       {uses > 0 ? (
-        <span className="absolute bottom-1 right-1 rounded-full bg-black/70 px-1.5 text-[10px] font-bold text-white">
+        <span
+          aria-hidden="true"
+          className="absolute bottom-1 right-1 rounded-full bg-black/70 px-1.5 text-[10px] font-bold text-white"
+        >
           ×{uses}
         </span>
       ) : null}

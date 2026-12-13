@@ -271,23 +271,25 @@ export function FormatStep({
             </div>
 
             {profile ? (
-              <dl
+              <div
                 data-testid="format-facts"
-                className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 rounded-2xl bg-[var(--surface)] p-3 text-xs"
+                className="mt-4 rounded-2xl bg-[var(--surface)] p-3 text-xs"
               >
-                <div>
-                  <dt className="text-[var(--muted)]">{t('format.trim')}</dt>
-                  <dd className="mt-0.5 text-sm font-bold tabular-nums">
-                    {mm(profile.pageTrimMm)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[var(--muted)]">{t('format.pdfSheet')}</dt>
-                  <dd className="mt-0.5 text-sm font-bold tabular-nums">
-                    {formatLabel(mediaSize(profile))} {t('common.mm')}
-                  </dd>
-                </div>
-                <div className="col-span-2 text-[var(--muted)]">
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
+                  <div>
+                    <dt className="text-[var(--muted)]">{t('format.trim')}</dt>
+                    <dd className="mt-0.5 text-sm font-bold tabular-nums">
+                      {mm(profile.pageTrimMm)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[var(--muted)]">{t('format.pdfSheet')}</dt>
+                    <dd className="mt-0.5 text-sm font-bold tabular-nums">
+                      {formatLabel(mediaSize(profile))} {t('common.mm')}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="mt-2 text-[var(--muted)]">
                   {t('create.printMarginsShort', { bleed: profile.bleedMm, safe: profile.safeMm })}
                   {profile.bindingEdgeMm
                     ? ` · ${t(profile.construction === 'desk-tent' ? 'create.printSpring' : 'create.printSpine')} ${profile.bindingEdgeMm} ${t('common.mm')}`
@@ -295,8 +297,8 @@ export function FormatStep({
                   {profile.construction === 'desk-tent' && profile.productMm
                     ? ` · ${t('create.printStand')} ${formatLabel({ w: profile.productMm.w, h: profile.productMm.h })}×${profile.productMm.d} ${t('common.mm')}`
                     : ''}
-                </div>
-              </dl>
+                </p>
+              </div>
             ) : null}
 
             <div className="mt-4">

@@ -8,7 +8,7 @@
   --surface-2: #f5eee6;
   --border: #ebe1d7;
   --text: #1e1b2e;
-  --muted: #6f6880;
+  --muted: #625b73;
   --primary: #512dcb;
   --primary-contrast: #ffffff;
   --accent: #ff6b4a;
@@ -102,7 +102,7 @@ body {
   gap: 0.4rem;
   border-radius: var(--radius-pill);
   background: var(--accent-soft);
-  color: color-mix(in srgb, var(--accent) 72%, var(--text));
+  color: color-mix(in srgb, var(--accent) 52%, var(--text));
   padding: 0.35rem 0.8rem;
   font-size: 0.75rem;
   font-weight: 700;

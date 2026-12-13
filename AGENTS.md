@@ -15,6 +15,13 @@ npm run build
 
 Быстро всё сразу: `npm run verify`. E2E отдельно: `npm run e2e` (нужен dev-сервер на :3100, Playwright поднимает сам).
 
+Дополнительно для UI:
+
+- `npm run e2e:a11y` — доступность (axe, WCAG 2.2 AA) всех экранов в светлой и тёмной теме.
+- `npm run e2e:visual` — визуальная регрессия (1440/768/375 + тёмная тема), эталоны в `tests/e2e/__screenshots__/`; обновление только для намеренных изменений: `npm run e2e:visual:update`, затем просмотреть новые PNG.
+- `npm run qa` — всё вместе. Готовый dev-сервер можно переиспользовать через `PW_BASE_URL`.
+- Навыки агента: `.claude/skills/photocalendar-design` (дизайн-стандарты) и `.claude/skills/site-qa` (полная проверка).
+
 Установка: `npm install --legacy-peer-deps` (конфликт peer deps в текущем наборе).
 
 ## Правила

@@ -13,8 +13,13 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config config/vitest.config.ts",
     "test:watch": "vitest --config config/vitest.config.ts",
-    "e2e": "playwright test --config config/playwright.config.ts",
-    "verify": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build"
+    "e2e": "playwright test --config config/playwright.config.ts --project=chromium",
+    "e2e:a11y": "playwright test --config config/playwright.config.ts --project=chromium a11y",
+    "e2e:visual": "playwright test --config config/playwright.config.ts --project=visual",
+    "e2e:visual:update": "playwright test --config config/playwright.config.ts --project=visual --update-snapshots",
+    "e2e:report": "playwright show-report",
+    "verify": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
+    "qa": "npm run verify && npm run e2e && npm run e2e:visual"
   },
   "prettier": {
     "$schema": "https://json.schemastore.org/prettierrc",
@@ -36,6 +41,7 @@
     "zustand": "^5.0.9"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.56.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/jest-dom": "^6.9.1",

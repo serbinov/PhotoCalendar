@@ -7,7 +7,7 @@ import type { Locale } from '@/lib/locales';
 export function LocaleSwitcher() {
   const { t, locale, setLocale } = useT();
   const next: Locale = locale === 'ru' ? 'en' : 'ru';
-  const label = `${t('locale.label')}: ${t(`locale.${locale}`)}`;
+  const label = `${locale.toUpperCase()} · ${t('locale.label')}: ${t(`locale.${locale}`)}`;
   return (
     <button
       type="button"
