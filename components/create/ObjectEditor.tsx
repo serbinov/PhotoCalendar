@@ -15,7 +15,6 @@ import {
   Maximize2,
   Minus,
   Palette,
-  Pencil,
   Plus,
   Shapes,
   SlidersHorizontal,
@@ -734,16 +733,6 @@ export function ObjectEditor({
                           >
                             <CalendarDays size={14} />
                             {t('objectEditor.editYear')}
-                          </button>
-                        ) : null}
-                        {selectedNode.kind === 'text' && !isLinkedYear(selectedNode) ? (
-                          <button
-                            type="button"
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold hover:bg-white/15"
-                            onClick={() => onEditText(selectedIndex)}
-                          >
-                            <Pencil size={14} />
-                            {t('objectEditor.editText')}
                           </button>
                         ) : null}
                         {selectedNode.kind === 'calendar' && onConfigureCalendar ? (

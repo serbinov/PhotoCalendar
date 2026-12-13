@@ -951,10 +951,10 @@ test('text format bar appears while editing text on the sheet', async ({ page })
     .getByRole('button', { name: 'Добавить', exact: true })
     .click();
   await page.getByRole('menuitem', { name: 'Текст', exact: true }).click();
-  await page
-    .getByTestId('floating-actions')
-    .getByRole('button', { name: 'Редактировать на листе' })
-    .click();
+  await expect(
+    page.getByTestId('floating-actions').getByRole('button', { name: 'Редактировать на листе' }),
+  ).toHaveCount(0);
+  await page.getByTestId('active-frame').dblclick();
   const bar = page.getByTestId('text-format-bar');
   await expect(bar).toBeVisible();
   const bold = bar.getByRole('button', { name: 'Жирный' });
