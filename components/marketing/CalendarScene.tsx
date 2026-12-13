@@ -424,7 +424,11 @@ export function CalendarScene({
   return (
     <div
       ref={ref}
-      className={cn('relative h-full w-full overflow-hidden', className)}
+      className={cn(
+        'relative h-full w-full',
+        backdrop ? 'overflow-hidden' : 'overflow-visible',
+        className,
+      )}
       data-testid="calendar-scene"
       data-kind={kind}
     >

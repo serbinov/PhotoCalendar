@@ -137,8 +137,12 @@ async function savedObjectNames(page: Page): Promise<string[]> {
 
 test('landing renders hero and navigation', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Ваш год в фотографиях');
-  await expect(page.getByRole('link', { name: 'Создать', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Фотокалендарь на 2027 год');
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Основная навигация' })
+      .getByRole('link', { name: 'Создать', exact: true }),
+  ).toBeVisible();
 });
 
 test('landing shows three formats per category and a custom size', async ({ page }) => {
@@ -587,7 +591,11 @@ test('account page is reachable from the header', async ({ page, viewport }) => 
 test('projects page lists saved drafts', async ({ page }) => {
   await page.goto('/projects/');
   await expect(page.getByRole('heading', { name: 'Мои проекты' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Создать', exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Основная навигация' })
+      .getByRole('link', { name: 'Создать', exact: true }),
+  ).toBeVisible();
 });
 
 test('editor canvas zooms in and out', async ({ page }) => {

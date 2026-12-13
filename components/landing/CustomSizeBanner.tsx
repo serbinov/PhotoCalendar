@@ -22,22 +22,17 @@ export function CustomSizeBanner() {
   const edge = (mm: number) => `${mm} ${t('common.mm')}`;
 
   return (
-    <div
-      id="custom-size"
-      className="overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--surface)] shadow-sm"
-    >
-      <div className="grid gap-0 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <div className="p-6 sm:p-8">
+    <section id="custom-size" className="scroll-mt-20 bg-[var(--surface-2)] py-20 lg:py-28">
+      <div className="pcs-wrap grid gap-12 lg:grid-cols-12 lg:gap-6">
+        <div className="lg:col-span-5">
           <span className="pcs-eyebrow">{t('format.customTitle')}</span>
-          <h2 className="pcs-display mt-3 text-2xl md:text-3xl">{t('landing.customTitle')}</h2>
-          <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">
-            {t('landing.customText')}
-          </p>
+          <h2 className="pcs-display pcs-h2 mt-4">{t('landing.customTitle')}</h2>
+          <p className="pcs-lead mt-4">{t('landing.customText')}</p>
 
           <div
             role="group"
             aria-label={t('landing.customFamily')}
-            className="mt-5 flex flex-wrap gap-1.5 rounded-2xl bg-[var(--surface-2)] p-1.5"
+            className="mt-8 flex flex-wrap gap-1.5 rounded-full bg-[var(--bg)] p-1.5 ring-1 ring-[var(--hairline)]"
           >
             {FORMAT_FAMILIES.map((id) => (
               <button
@@ -46,9 +41,9 @@ export function CustomSizeBanner() {
                 aria-pressed={family === id}
                 onClick={() => setFamily(id)}
                 className={cn(
-                  'min-h-11 min-w-[6.5rem] flex-1 rounded-xl px-3 py-2 text-sm font-extrabold transition',
+                  'min-h-11 min-w-[6.5rem] flex-1 rounded-full px-3 py-2 text-[0.9375rem] font-semibold transition',
                   family === id
-                    ? 'bg-[var(--surface)] text-[var(--primary)] shadow-sm ring-1 ring-[var(--primary)]/30'
+                    ? 'bg-[var(--text)] text-[var(--bg)]'
                     : 'text-[var(--muted)] hover:text-[var(--text)]',
                 )}
               >
@@ -75,19 +70,23 @@ export function CustomSizeBanner() {
             data-testid="landing-custom-cta"
             className="pcs-btn pcs-btn--primary pcs-btn--pill mt-6"
           >
-            {t('landing.customCta')} <ArrowRight size={16} />
+            {t('landing.customCta')} <ArrowRight size={16} className="pcs-arrow" />
           </Link>
         </div>
 
-        <div className="relative min-h-[360px]" data-testid="landing-custom-preview">
+        <div
+          className="relative min-h-[380px] lg:col-span-6 lg:col-start-7 lg:min-h-[480px]"
+          data-testid="landing-custom-preview"
+        >
           <FormatScene
             profile={profile}
             photo={PHOTO_LIBRARY.travel}
             dimensions={{ width: edge(size.w), height: edge(size.h) }}
+            backdrop={false}
             className="absolute inset-0"
           />
         </div>
       </div>
-    </div>
+    </section>
   );
 }

@@ -2853,13 +2853,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   );
 
   return (
-    <div
-      ref={contentRef}
-      className={cn('mx-auto w-full px-4 sm:px-6 lg:px-8 2xl:px-10', step === 2 ? 'py-4' : 'py-8')}
-    >
-      <header className={step === 2 ? 'sr-only' : 'mb-6'}>
-        <h1 className="pcs-display text-3xl md:text-4xl">{t('create.title')}</h1>
-        <p className="mt-2 max-w-2xl text-sm text-[var(--muted)]">{t('create.subtitle')}</p>
+    <div ref={contentRef} className={cn('pcs-wrap pcs-wrap--wide', step === 2 ? 'py-4' : 'py-10')}>
+      <header className={step === 2 ? 'sr-only' : 'mb-8'}>
+        <h1 className="pcs-display pcs-h2">{t('create.title')}</h1>
+        <p className="pcs-lead mt-3 text-[var(--muted)]">{t('create.subtitle')}</p>
       </header>
 
       <nav
@@ -2882,8 +2879,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   onClick={() => goTo(item.n)}
                   aria-current={active ? 'step' : undefined}
                   className={cn(
-                    'pcs-btn pcs-btn--pill px-2.5! text-xs sm:px-3! sm:text-sm',
-                    active && 'pcs-btn--primary',
+                    'pcs-btn rounded-full! px-2.5! text-[0.8125rem] sm:px-3.5! sm:text-sm',
+                    active && 'border-transparent! bg-[var(--text)]! text-[var(--bg)]!',
                     !active && 'pcs-btn--ghost',
                     !reachable && 'cursor-not-allowed opacity-45',
                   )}
@@ -2891,7 +2888,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   <span
                     className={cn(
                       'inline-flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold tabular-nums',
-                      active ? 'bg-white/20' : 'bg-[var(--surface-2)]',
+                      active ? 'bg-[var(--bg)]/20' : 'bg-[var(--surface-2)]',
                     )}
                   >
                     {done ? <Check size={12} /> : item.n}
@@ -3419,14 +3416,14 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         <section aria-labelledby="create-download" data-testid="download">
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
             <div className="min-w-0">
-              <h2 id="create-download" className="pcs-display text-2xl">
+              <h2 id="create-download" className="pcs-display pcs-h3">
                 {t('create.downloadTitle')}
               </h2>
-              <p className="mt-1 text-sm text-[var(--muted)]">{t('create.downloadSubtitle')}</p>
+              <p className="mt-2 text-[var(--muted)]">{t('create.downloadSubtitle')}</p>
               {currentPage ? (
                 <figure
                   data-testid="download-preview"
-                  className="mt-5 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-4"
+                  className="mt-6 rounded-3xl bg-[var(--surface-2)] p-4 sm:p-6"
                 >
                   <div className="flex items-center gap-3">
                     <button
@@ -3460,7 +3457,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     </button>
                   </div>
                   <figcaption className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <span className="font-bold">
+                    <span className="font-semibold">
                       {currentPageLabel}
                       <span className="ml-2 font-normal text-[var(--muted)]">
                         {t('create.pageOf', { page: pageIndex + 1, total: totalPages })}
@@ -3468,7 +3465,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     </span>
                     <button
                       type="button"
-                      className="pcs-btn text-xs"
+                      className="pcs-btn pcs-btn--pill text-sm"
                       onClick={() => {
                         selectObject(null);
                         setStep(2);
@@ -3484,19 +3481,23 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   <li key={`${item.role}-${index}`}>
                     <button
                       type="button"
-                      className="group flex w-full flex-col gap-1.5 text-left text-[11px] font-bold"
+                      className="group flex w-full flex-col gap-1.5 text-left text-[0.8125rem] font-medium"
                       aria-current={index === pageIndex ? 'page' : undefined}
                       onClick={() => setPageIndex(index)}
                     >
                       <span
                         className={cn(
-                          'block overflow-hidden rounded-sm shadow-sm ring-1 ring-[var(--border)] transition group-hover:ring-2 group-hover:ring-[var(--primary)]/60',
-                          index === pageIndex && 'ring-2 ring-[var(--primary)]',
+                          'block overflow-hidden rounded-sm shadow-sm ring-1 ring-[var(--hairline)] transition group-hover:ring-2 group-hover:ring-[color-mix(in_srgb,var(--text)_40%,transparent)]',
+                          index === pageIndex && 'ring-2 ring-[var(--text)]',
                         )}
                       >
                         <PageThumb doc={doc} pageIndex={index} widthPx={160} />
                       </span>
-                      <span className={cn(index === pageIndex && 'text-[var(--primary)]')}>
+                      <span
+                        className={cn(
+                          index === pageIndex ? 'font-semibold' : 'text-[var(--muted)]',
+                        )}
+                      >
                         {pageLabel(item, locale, t)}
                       </span>
                     </button>
@@ -3505,13 +3506,13 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               </ul>
             </div>
 
-            <aside className="pcs-card space-y-4 p-5 lg:sticky lg:top-20">
+            <aside className="space-y-5 rounded-3xl bg-[var(--surface-2)] p-5 sm:p-6 lg:sticky lg:top-20">
               <div>
-                <p className="text-lg font-bold">
+                <p className="pcs-display text-[1.375rem] leading-tight">
                   {typeId ? t(`typeName.${typeId}`) : ''}
                   {profile ? ` · ${formatLabel(profile.pageTrimMm)} ${t('common.mm')}` : ''}
                 </p>
-                <p className="text-xs text-[var(--muted)]">
+                <p className="mt-1 text-sm text-[var(--muted)]">
                   {t('create.downloadSummary', {
                     pages: totalPages,
                     style: style ? t(style.nameKey) : '',
@@ -3520,23 +3521,26 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                 </p>
               </div>
 
-              <div className="space-y-2.5" data-testid="download-offers">
-                <div className="rounded-2xl border-2 border-[var(--primary)]/40 bg-[var(--surface)] p-3.5">
+              <div
+                className="divide-y divide-[var(--hairline)] border-y border-[var(--hairline)]"
+                data-testid="download-offers"
+              >
+                <div className="py-4">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-extrabold">{t('create.offerFreeTitle')}</p>
-                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100">
+                    <p className="font-semibold">{t('create.offerFreeTitle')}</p>
+                    <span className="text-[0.8125rem] font-semibold text-[var(--primary)]">
                       {t('landing.tierFreeBadge')}
                     </span>
                   </div>
                   <p
                     data-testid="pdf-quality"
-                    className="mt-1 text-xs leading-snug text-[var(--muted)]"
+                    className="mt-1 text-sm leading-relaxed text-[var(--muted)]"
                   >
                     {t('create.qualityProofHint')}
                   </p>
                   <button
                     type="button"
-                    className="pcs-btn pcs-btn--primary mt-3 h-11 w-full"
+                    className="pcs-btn pcs-btn--primary pcs-btn--pill mt-4 w-full"
                     onClick={() => void onExport('proof')}
                     disabled={busy}
                     data-testid="export-pdf"
@@ -3550,13 +3554,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   const unlocked = entitled;
                   const available = unlocked || flags.paymentsEnabled;
                   return (
-                    <div
-                      key={kind}
-                      className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5"
-                    >
+                    <div key={kind} className="py-4">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-sm font-extrabold">{t(`landing.tier.${kind}.title`)}</p>
-                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900 dark:bg-amber-900/40 dark:text-amber-100">
+                        <p className="font-semibold">{t(`landing.tier.${kind}.title`)}</p>
+                        <span className="text-[0.8125rem] font-semibold text-[var(--muted)]">
                           {unlocked
                             ? t('create.offerUnlocked')
                             : flags.paymentsEnabled
@@ -3564,12 +3565,12 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                               : t('landing.tierSoon')}
                         </span>
                       </div>
-                      <p className="mt-1 text-xs leading-snug text-[var(--muted)]">
+                      <p className="mt-1 text-sm leading-relaxed text-[var(--muted)]">
                         {t(`landing.tier.${kind}.text`)} {t(`landing.tier.${kind}.point1`)}.
                       </p>
                       <button
                         type="button"
-                        className="pcs-btn mt-3 h-11 w-full"
+                        className="pcs-btn pcs-btn--secondary pcs-btn--pill mt-4 w-full"
                         onClick={() => void onExport(kind)}
                         disabled={busy || !available}
                         data-testid={`export-${kind}`}
@@ -3587,8 +3588,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               </div>
 
               {profile ? (
-                <details className="rounded-xl border border-[var(--border)] p-3 text-xs">
-                  <summary className="cursor-pointer text-sm font-bold">
+                <details className="text-sm">
+                  <summary className="flex min-h-11 cursor-pointer items-center font-semibold">
                     {t('create.printTitle')}
                   </summary>
                   <fieldset className="mt-3 space-y-2">
@@ -3644,13 +3645,17 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                 </details>
               ) : null}
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
-                <button type="button" className="pcs-btn text-xs" onClick={() => setStep(2)}>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hairline)] pt-4">
+                <button
+                  type="button"
+                  className="pcs-btn pcs-btn--pill text-sm"
+                  onClick={() => setStep(2)}
+                >
                   <ArrowLeft size={14} /> {t('create.backToEditor')}
                 </button>
                 <button
                   type="button"
-                  className="text-xs font-semibold text-[var(--primary)]"
+                  className="pcs-text-link min-h-11 text-sm font-medium text-[var(--muted)]"
                   onClick={() => {
                     if (window.confirm(t('create.restartConfirm'))) restart();
                   }}

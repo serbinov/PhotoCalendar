@@ -29,7 +29,7 @@ const emoji = localFont({
 
 const lora = localFont({
   src: './fonts/lora.woff2',
-  preload: false,
+  preload: true,
   weight: '400 700',
   display: 'swap',
   variable: '--font-lora',

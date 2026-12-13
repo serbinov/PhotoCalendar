@@ -26,16 +26,25 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const onGallery = isActive(pathname, '/gallery');
+  const wrap = onGallery ? 'pcs-wrap pcs-wrap--wide' : 'pcs-wrap';
 
   return (
     <div className="flex min-h-screen flex-col">
       <header className="pcs-no-print sticky top-0 z-40">
-        <div className="border-b border-[var(--border)] bg-[var(--surface)]">
-          <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-4 px-4">
-            <Link prefetch={false} href="/" className="flex min-h-11 items-center gap-2.5">
-              <span className="text-base font-extrabold tracking-tight">{t('app.name')}</span>
+        <div className="border-b border-[var(--hairline)] bg-[var(--bg)]">
+          <div className={cn(wrap, 'flex h-16 items-center gap-3')}>
+            <Link prefetch={false} href="/" className="flex min-h-11 min-w-0 items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[var(--text)] text-[13px] font-bold text-[var(--bg)]"
+              >
+                27
+              </span>
+              <span className="pcs-display block min-w-0 truncate text-[1.0625rem] leading-none tracking-[-0.02em] sm:text-[1.25rem]">
+                {t('app.name')}
+              </span>
             </Link>
-            <nav className="ml-3 hidden items-center gap-1 lg:flex" aria-label={t('nav.mainMenu')}>
+            <nav className="ml-6 hidden items-center gap-6 lg:flex" aria-label={t('nav.mainMenu')}>
               {NAV.map((item) => (
                 <Link
                   key={item.href}
@@ -43,17 +52,29 @@ export function AppShell({ children }: { children: ReactNode }) {
                   prefetch={false}
                   aria-current={isActive(pathname, item.href) ? 'page' : undefined}
                   className={cn(
-                    'rounded-full px-3.5 py-1.5 text-sm font-semibold text-[var(--muted)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text)]',
-                    isActive(pathname, item.href) && 'bg-[var(--surface-2)] text-[var(--primary)]',
+                    'relative py-5 text-[0.9375rem] font-medium text-[var(--muted)] transition-colors hover:text-[var(--text)]',
+                    isActive(pathname, item.href) &&
+                      'text-[var(--text)] after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-[var(--text)]',
                   )}
                 >
                   {t(item.key)}
                 </Link>
               ))}
             </nav>
-            <div className="ml-auto flex items-center gap-1">
+            <div className="ml-auto flex shrink-0 items-center gap-1">
               <LocaleSwitcher />
               <ThemeToggle />
+              {onGallery ? null : (
+                <span className="ml-2 hidden sm:block">
+                  <Link
+                    prefetch={false}
+                    href="/gallery"
+                    className="pcs-btn pcs-btn--primary pcs-btn--pill"
+                  >
+                    {t('landing.start')}
+                  </Link>
+                </span>
+              )}
               <div className="lg:hidden">
                 <button
                   type="button"
@@ -72,12 +93,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         {menuOpen ? (
           <div
             id="pcs-mobile-nav"
-            className="border-b border-[var(--border)] bg-[var(--surface)] shadow-lg lg:hidden"
+            className="border-b border-[var(--hairline)] bg-[var(--bg)] lg:hidden"
           >
-            <nav
-              className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-4 py-3"
-              aria-label={t('nav.mobileMenu')}
-            >
+            <nav className={cn(wrap, 'flex flex-col py-3')} aria-label={t('nav.mobileMenu')}>
               {NAV.map((item) => (
                 <Link
                   key={item.href}
@@ -86,8 +104,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                   onClick={() => setMenuOpen(false)}
                   aria-current={isActive(pathname, item.href) ? 'page' : undefined}
                   className={cn(
-                    'rounded-xl px-3 py-2.5 text-base font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-2)]',
-                    isActive(pathname, item.href) && 'bg-[var(--surface-2)] text-[var(--primary)]',
+                    'flex min-h-14 items-center border-b border-[var(--hairline)] text-lg font-medium text-[var(--text)]',
+                    isActive(pathname, item.href) && 'text-[var(--primary)]',
                   )}
                 >
                   {t(item.key)}
@@ -98,7 +116,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   prefetch={false}
                   href="/gallery"
                   onClick={() => setMenuOpen(false)}
-                  className="pcs-btn pcs-btn--primary mt-2 w-full justify-center"
+                  className="pcs-btn pcs-btn--primary pcs-btn--pill mt-4 w-full justify-center"
                 >
                   {t('landing.start')}
                   <ArrowRight size={15} />
@@ -109,10 +127,26 @@ export function AppShell({ children }: { children: ReactNode }) {
         ) : null}
       </header>
       <main className="flex-1">{children}</main>
-      <footer className="mt-8 border-t border-[var(--border)] bg-[var(--surface)] px-4 py-8">
-        <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-2 text-center text-xs text-[var(--muted)]">
-          <span className="font-semibold text-[var(--text)]">{t('app.name')}</span>
-          <span>{t('app.tagline')}</span>
+      <footer className="pcs-no-print mt-16 border-t border-[var(--hairline)] py-10">
+        <div
+          className={cn(wrap, 'flex flex-col gap-6 md:flex-row md:items-end md:justify-between')}
+        >
+          <div className="max-w-md">
+            <span className="pcs-display text-[1.25rem] leading-none">{t('app.name')}</span>
+            <p className="mt-2 text-sm text-[var(--muted)]">{t('app.tagline')}</p>
+          </div>
+          <nav aria-label={t('nav.footer')} className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+            {NAV.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                prefetch={false}
+                className="pcs-text-link inline-flex min-h-11 items-center text-[var(--muted)] hover:text-[var(--text)]"
+              >
+                {t(item.key)}
+              </Link>
+            ))}
+          </nav>
         </div>
       </footer>
     </div>

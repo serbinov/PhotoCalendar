@@ -75,10 +75,10 @@ export function FormatStep({
   return (
     <section aria-labelledby="create-type-size">
       <div className="min-w-0">
-        <h2 id="create-type-size" className="pcs-display text-2xl md:text-3xl">
+        <h2 id="create-type-size" className="pcs-display pcs-h3">
           {t('create.typeSizeTitle')}
         </h2>
-        <p className="mt-1 text-sm text-[var(--muted)]">{t('format.subtitle')}</p>
+        <p className="mt-2 text-[var(--muted)]">{t('format.subtitle')}</p>
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-start">
@@ -86,7 +86,7 @@ export function FormatStep({
           <div
             role="group"
             aria-label={t('create.typeTitle')}
-            className="grid grid-cols-3 gap-1.5 rounded-2xl bg-[var(--surface-2)] p-1.5"
+            className="grid grid-cols-3 gap-1 rounded-2xl bg-[var(--surface-2)] p-1"
           >
             {categories.map((id) => (
               <button
@@ -96,14 +96,14 @@ export function FormatStep({
                 data-testid={`format-category-${id}`}
                 onClick={() => onCategory(id)}
                 className={cn(
-                  'rounded-xl px-2 py-2.5 text-center transition',
+                  'min-h-11 rounded-xl px-2 py-2 text-center transition',
                   category === id
-                    ? 'bg-[var(--surface)] text-[var(--primary)] shadow-sm ring-1 ring-[var(--primary)]/30'
+                    ? 'bg-[var(--text)] text-[var(--bg)]'
                     : 'text-[var(--muted)] hover:text-[var(--text)]',
                 )}
               >
-                <span className="block text-sm font-extrabold">{t(`typeName.${id}`)}</span>
-                <span className="mt-0.5 hidden text-[11px] font-medium leading-tight sm:block">
+                <span className="block text-[0.9375rem] font-semibold">{t(`typeName.${id}`)}</span>
+                <span className="mt-0.5 hidden text-[0.8125rem] leading-tight sm:block">
                   {t(`format.short.${id}`)}
                 </span>
               </button>
@@ -128,8 +128,8 @@ export function FormatStep({
                   className={cn(
                     'flex w-full items-center gap-4 rounded-2xl border p-3 text-left transition',
                     selected
-                      ? 'border-[var(--primary)] bg-[var(--primary)]/8 ring-1 ring-[var(--primary)]'
-                      : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--primary)]/50 hover:shadow-sm',
+                      ? 'border-[var(--text)] bg-[var(--surface)] ring-1 ring-[var(--text)]'
+                      : 'border-[var(--hairline)] bg-[var(--surface)] hover:border-[color-mix(in_srgb,var(--text)_35%,transparent)]',
                   )}
                 >
                   <span className="relative block h-20 w-24 shrink-0 overflow-hidden rounded-xl">
@@ -150,9 +150,9 @@ export function FormatStep({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-2">
-                      <span className="text-base font-bold">{t(item.nameKey)}</span>
+                      <span className="text-base font-semibold">{t(item.nameKey)}</span>
                       {index === 0 ? (
-                        <span className="rounded-full bg-[var(--primary)]/12 px-2 py-0.5 text-[11px] font-bold text-[var(--primary)]">
+                        <span className="text-[0.8125rem] font-semibold text-[var(--primary)]">
                           {t('format.popular')}
                         </span>
                       ) : null}
@@ -161,7 +161,7 @@ export function FormatStep({
                       {mm(item.pageTrimMm)}
                     </span>
                   </span>
-                  {selected ? <Check size={20} className="shrink-0 text-[var(--primary)]" /> : null}
+                  {selected ? <Check size={20} className="shrink-0 text-[var(--text)]" /> : null}
                 </button>
               );
             })}
@@ -169,10 +169,10 @@ export function FormatStep({
             {category ? (
               <div
                 className={cn(
-                  'rounded-2xl border-2 border-dashed p-3 transition',
+                  'rounded-2xl border border-dashed p-3 transition',
                   isCustom
-                    ? 'border-[var(--primary)] bg-[var(--primary)]/8'
-                    : 'border-[var(--border)] bg-[var(--surface)]',
+                    ? 'border-[var(--text)] bg-[var(--surface)] ring-1 ring-[var(--text)]'
+                    : 'border-[color-mix(in_srgb,var(--text)_30%,transparent)] bg-[var(--surface)]',
                 )}
               >
                 <button
@@ -184,19 +184,19 @@ export function FormatStep({
                   }
                   className="flex w-full items-center gap-4 text-left"
                 >
-                  <span className="flex h-20 w-24 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-2)] text-[var(--primary)]">
+                  <span className="flex h-20 w-24 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-2)] text-[var(--text)]">
                     <Ruler size={30} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-base font-bold">{t('format.customTitle')}</span>
+                    <span className="block text-base font-semibold">{t('format.customTitle')}</span>
                     <span className="mt-0.5 block text-sm text-[var(--muted)]">
                       {t('format.customHint')}
                     </span>
                   </span>
-                  {isCustom ? <Check size={20} className="shrink-0 text-[var(--primary)]" /> : null}
+                  {isCustom ? <Check size={20} className="shrink-0 text-[var(--text)]" /> : null}
                 </button>
                 {isCustom && profile ? (
-                  <div className="mt-4 border-t border-[var(--border)] pt-4">
+                  <div className="mt-4 border-t border-[var(--hairline)] pt-4">
                     <CustomSizeFields
                       idPrefix="format"
                       family={category}
@@ -211,14 +211,14 @@ export function FormatStep({
         </div>
 
         <div className="min-w-0 lg:sticky lg:top-20">
-          <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface-2)]/70 p-4 sm:p-6">
+          <div className="rounded-3xl bg-[var(--surface-2)] p-4 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="pcs-label">{t('format.sheetTitle')}</h3>
               {hasMonth ? (
                 <div
                   role="group"
                   aria-label={t('format.sheetTitle')}
-                  className="flex rounded-full bg-[var(--surface)] p-0.5 text-xs font-bold ring-1 ring-[var(--border)]"
+                  className="flex rounded-full bg-[var(--surface)] p-0.5 text-[0.8125rem] font-semibold ring-1 ring-[var(--hairline)]"
                 >
                   {(['cover', 'month'] as const).map((id) => (
                     <button
@@ -228,9 +228,7 @@ export function FormatStep({
                       onClick={() => setSheet(id)}
                       className={cn(
                         'rounded-full px-3 py-1 transition',
-                        sheet === id
-                          ? 'bg-[var(--primary)] text-[var(--primary-contrast)]'
-                          : 'text-[var(--muted)]',
+                        sheet === id ? 'bg-[var(--text)] text-[var(--bg)]' : 'text-[var(--muted)]',
                       )}
                     >
                       {t(`format.sheet.${id}`)}
@@ -315,10 +313,10 @@ export function FormatStep({
                     aria-pressed={styleId === item.id}
                     onClick={() => onStyle(item)}
                     className={cn(
-                      'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold transition',
+                      'inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1 text-[0.8125rem] font-semibold transition',
                       styleId === item.id
-                        ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)]'
-                        : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)]',
+                        ? 'border-[var(--text)] bg-[var(--surface)] text-[var(--text)] ring-1 ring-[var(--text)]'
+                        : 'border-[var(--hairline)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)]',
                     )}
                   >
                     <span
@@ -335,10 +333,10 @@ export function FormatStep({
         </div>
       </div>
 
-      <div className="mt-8 flex justify-end border-t border-[var(--border)] pt-5">
+      <div className="mt-8 flex justify-end border-t border-[var(--hairline)] pt-6">
         <button
           type="button"
-          className="pcs-btn pcs-btn--primary px-6"
+          className="pcs-btn pcs-btn--primary pcs-btn--pill max-sm:w-full"
           onClick={onNext}
           disabled={!profile}
         >

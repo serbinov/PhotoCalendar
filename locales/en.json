@@ -14,7 +14,8 @@
     "openMenu": "Open menu",
     "closeMenu": "Close menu",
     "mainMenu": "Main navigation",
-    "mobileMenu": "Mobile navigation"
+    "mobileMenu": "Mobile navigation",
+    "footer": "Footer links"
   },
   "common": {
     "save": "Save",
@@ -50,8 +51,8 @@
     "cm": "cm"
   },
   "landing": {
-    "heroTitle": "Your year in photos",
-    "heroSubtitle": "Pick a format, add your photos and download a print-ready layout. Your photos stay on your device.",
+    "heroTitle": "A 2027 photo calendar made from your pictures",
+    "heroSubtitle": "Pick a size from A6 to A0, place your photos on the pages and download a print-ready file. Your pictures stay on your device.",
     "start": "Start creating",
     "browseGallery": "Open the builder",
     "featuresTitle": "What you get",
@@ -61,16 +62,16 @@
     "autoText": "The builder picks templates, crops photos and places birthdays — and the result is repeatable.",
     "print": "Print without surprises",
     "printText": "The file already includes trim allowance and crop marks — it is ready for the print shop.",
-    "ctaTitle": "Ready to start?",
+    "ctaTitle": "A 2027 calendar with your photos",
     "ctaText": "Editing and preview are free. Only the high-resolution print PDF is paid.",
-    "stepsTitle": "Three steps to your calendar",
+    "stepsTitle": "A calendar in three steps",
     "step1Title": "Type and size",
     "step1Text": "Three formats: wall flip calendar, desk calendar and a year poster.",
     "step2Title": "Photos and style",
     "step2Text": "Your photos replace the demo ones while the ready-made design keeps its palette and layout.",
     "step3Title": "Review and PDF",
     "step3Text": "Flip through the pages, check the layout and download the print-ready PDF.",
-    "themesTitle": "Themes for every taste",
+    "themesTitle": "Page designs",
     "themesSubtitle": "Classic, warm home, botanical, vivid, monochrome and pastel.",
     "statLocal": "100% local",
     "privacyNote": "No server uploads",
@@ -89,13 +90,13 @@
     "chipLocal": "Photos never leave your device",
     "chipNoSignup": "No sign-up",
     "chipFree": "Free proof PDF",
-    "formatsTitle": "Choose a format",
-    "formatsSubtitle": "The three most popular sizes in each category — and your own if you need something special.",
-    "customTitle": "Need another size?",
+    "formatsTitle": "Calendar sizes",
+    "formatsSubtitle": "The three most popular sizes of each type. Need something special? Set your own.",
+    "customTitle": "Your own size in millimetres",
     "customText": "Set the width and height — we show the sheet in exact proportions and build the calendar for it.",
     "customFamily": "Calendar type",
     "customCta": "Create in this size",
-    "downloadTitle": "Download the way you like",
+    "downloadTitle": "Three kinds of finished files",
     "downloadSubtitle": "The editor and preview are free. Only high quality for print is paid.",
     "tierFreeBadge": "Free",
     "tierPaid": "Paid",
@@ -119,7 +120,12 @@
         "point1": "For photo printing and photo books",
         "point2": "All pages in one archive download"
       }
-    }
+    },
+    "heroEyebrow": "Photo calendars for 2027",
+    "heroFact1": "9 sizes plus your own in mm",
+    "heroFact2": "Free proof PDF",
+    "heroFact3": "No sign-up",
+    "formatsAll": "All sizes"
   },
   "theme": {
     "label": "Theme",

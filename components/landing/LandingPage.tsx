@@ -1,15 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import {
-  ArrowRight,
-  Camera,
-  Check,
-  FileDown,
-  Image as ImageIcon,
-  Lock,
-  ShieldCheck,
-} from 'lucide-react';
+import type { CSSProperties, ReactNode } from 'react';
+import { ArrowRight } from 'lucide-react';
 import { useT } from '@/components/ui/I18nProvider';
 import { AssetImage } from '@/components/marketing/AssetImage';
 import { ThemeCalendarPreview } from '@/components/marketing/ThemeCalendarPreview';
@@ -17,7 +10,6 @@ import { CustomSizeBanner } from './CustomSizeBanner';
 import { FormatScene } from '@/components/marketing/FormatMockup';
 import { FORMAT_CATALOG, FORMAT_FAMILIES } from '@/core/print/formatCatalog';
 import { getProfile } from '@/core/print/printProfiles';
-import { findStyle } from '@/core/templates/styles';
 import { flags } from '@/lib/flags';
 import { PHOTO_LIBRARY, THEME_CARDS, type LibraryPhoto } from '@/lib/photoLibrary';
 import { cn } from '@/lib/utils';
@@ -30,320 +22,319 @@ const FORMAT_PHOTOS: Record<string, LibraryPhoto[]> = {
 
 const REFERENCE_MM: Record<string, number> = { flip: 330, desk: 240, poster: 1250 };
 
-const TRUST = [
-  { icon: Lock, key: 'landing.chipLocal' },
-  { icon: ShieldCheck, key: 'landing.chipNoSignup' },
-  { icon: FileDown, key: 'landing.chipFree' },
-] as const;
+const FACTS = ['landing.heroFact1', 'landing.heroFact2', 'landing.heroFact3'] as const;
 
 const TIERS = [
-  { id: 'free', icon: ImageIcon, paid: false },
-  { id: 'print', icon: FileDown, paid: true },
-  { id: 'raster', icon: ImageIcon, paid: true },
+  { id: 'free', paid: false },
+  { id: 'print', paid: true },
+  { id: 'raster', paid: true },
 ] as const;
 
 const STEPS = [
-  { n: '01', title: 'landing.step1Title', text: 'landing.step1Text' },
-  { n: '02', title: 'landing.step2Title', text: 'landing.step2Text' },
-  { n: '03', title: 'landing.step3Title', text: 'landing.step3Text' },
+  { n: '1', title: 'landing.step1Title', text: 'landing.step1Text' },
+  { n: '2', title: 'landing.step2Title', text: 'landing.step2Text' },
+  { n: '3', title: 'landing.step3Title', text: 'landing.step3Text' },
 ] as const;
+
+const order = (i: number) => ({ '--i': i }) as CSSProperties;
+
+function SectionHead({
+  title,
+  lead,
+  action,
+}: {
+  title: string;
+  lead?: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
+      <div className="max-w-3xl">
+        <h2 className="pcs-display pcs-h2">{title}</h2>
+        {lead ? <p className="pcs-lead mt-4">{lead}</p> : null}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function HeroScene() {
+  return (
+    <div
+      aria-hidden="true"
+      className="pcs-enter-media relative mx-auto aspect-[7/6] w-full max-w-[44rem] lg:aspect-auto lg:h-[min(40rem,calc(100svh-10rem))]"
+    >
+      <div className="absolute left-0 top-0 h-[82%] w-[60%]">
+        <FormatScene
+          profile={getProfile('flip-a4-portrait-wall')}
+          photo={PHOTO_LIBRARY.family}
+          backdrop={false}
+          minFill={1}
+          eager
+        />
+      </div>
+      <div className="absolute bottom-[14%] right-0 h-[3.2%] w-[64%] rounded-sm bg-[linear-gradient(180deg,#e9dccb,#cdb89c)] shadow-[0_14px_22px_-8px_rgba(70,45,20,0.35)] dark:bg-[linear-gradient(180deg,#5a4634,#3d2e22)]" />
+      <div className="absolute bottom-[12.4%] right-[4%] h-[46%] w-[52%]">
+        <FormatScene
+          profile={getProfile('flip-desk-a5-210x148')}
+          photo={PHOTO_LIBRARY.pet}
+          backdrop={false}
+          minFill={1}
+          eager
+        />
+      </div>
+    </div>
+  );
+}
 
 export function LandingPage() {
   const { t, locale } = useT();
   const mm = (w: number, h: number) => `${w} × ${h} ${t('common.mm')}`;
 
   return (
-    <div className="mx-auto w-full max-w-6xl overflow-x-clip px-4">
-      <section className="relative grid gap-12 py-12 md:grid-cols-[1.02fr_0.98fr] md:items-center md:py-20">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -left-24 top-0 -z-10 h-72 w-72 rounded-full bg-[var(--primary)]/10 blur-3xl"
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -right-10 bottom-0 -z-10 h-72 w-72 rounded-full bg-amber-300/20 blur-3xl"
-        />
-        <div>
-          <h1 className="pcs-display text-4xl md:text-[3.4rem]">{t('landing.heroTitle')}</h1>
-          <p className="mt-5 max-w-xl text-base leading-relaxed text-[var(--muted)]">
+    <div className="overflow-x-clip">
+      <section className="pcs-wrap grid items-center gap-10 pb-16 pt-10 lg:min-h-[calc(100svh-4rem)] lg:grid-cols-12 lg:gap-6 lg:py-12">
+        <div className="lg:col-span-5">
+          <p className="pcs-eyebrow pcs-enter">{t('landing.heroEyebrow')}</p>
+          <h1 className="pcs-display pcs-h1 pcs-enter mt-5" style={order(1)}>
+            {t('landing.heroTitle')}
+          </h1>
+          <p className="pcs-lead pcs-enter mt-6" style={order(2)}>
             {t('landing.heroSubtitle')}
           </p>
-          <div className="mt-7 flex flex-wrap gap-3">
+          <div className="pcs-enter mt-8 flex flex-wrap gap-3" style={order(3)}>
             <Link
               prefetch={false}
               href="/gallery"
-              className="pcs-btn pcs-btn--primary pcs-btn--pill"
+              className="pcs-btn pcs-btn--primary pcs-btn--pill max-sm:w-full"
             >
-              {t('landing.start')} <ArrowRight size={17} />
+              {t('landing.start')} <ArrowRight size={17} className="pcs-arrow" />
             </Link>
-            <a href="#formats" className="pcs-btn pcs-btn--pill">
+            <a href="#formats" className="pcs-btn pcs-btn--secondary pcs-btn--pill max-sm:w-full">
               {t('landing.seeFormats')}
             </a>
           </div>
-          <ul className="mt-8 flex flex-wrap gap-2">
-            {TRUST.map(({ icon: Icon, key }) => (
-              <li
-                key={key}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-3 py-1.5 text-xs font-bold text-[var(--muted)] ring-1 ring-[var(--border)]"
-              >
-                <Icon size={13} className="text-[var(--primary)]" />
+          <ul
+            className="pcs-enter mt-10 grid gap-3 border-t border-[var(--hairline)] pt-6 text-sm sm:grid-cols-3"
+            style={order(4)}
+          >
+            {FACTS.map((key) => (
+              <li key={key} className="font-medium leading-snug">
                 {t(key)}
               </li>
             ))}
           </ul>
         </div>
+        <div className="lg:col-span-7">
+          <HeroScene />
+        </div>
+      </section>
 
-        <div
-          className="relative mx-auto h-[440px] w-full max-w-xl overflow-hidden rounded-[28px] shadow-[var(--shadow-lift)] ring-1 ring-black/5"
-          aria-hidden
-        >
-          <div
-            className="absolute inset-0"
-            style={{
-              background:
-                'radial-gradient(120% 100% at 20% 10%, #fdf9f3 0%, #efe6da 58%, #e2d5c4 100%)',
-            }}
-          />
-          <div
-            className="absolute inset-0"
-            style={{
-              background:
-                'linear-gradient(112deg, transparent 18%, rgba(255,255,255,0.55) 30%, transparent 44%), linear-gradient(112deg, transparent 50%, rgba(255,255,255,0.3) 58%, transparent 68%)',
-            }}
-          />
-          <div className="absolute inset-x-0 bottom-0 h-[24%] bg-gradient-to-b from-[#f7f3ee] to-[#e6ddd1]" />
-          <div className="absolute inset-x-0 bottom-[24%] h-[3%] bg-[#fbf8f4] shadow-[0_6px_12px_rgba(60,40,20,0.12)]" />
-          <div className="absolute left-[4%] top-[2%] h-[74%] w-[54%]">
-            <FormatScene
-              profile={getProfile('flip-a4-portrait-wall')}
-              photo={PHOTO_LIBRARY.family}
-              backdrop={false}
-              minFill={1}
-              eager
-            />
-          </div>
-          <div className="absolute bottom-[23%] right-[3%] h-[46%] w-[46%]">
-            <FormatScene
-              profile={getProfile('flip-desk-a5-210x148')}
-              photo={PHOTO_LIBRARY.pet}
-              backdrop={false}
-              minFill={1}
-              eager
-            />
+      <section id="formats" className="scroll-mt-20 py-20 lg:py-28">
+        <div className="pcs-wrap">
+          <SectionHead title={t('landing.formatsTitle')} lead={t('landing.formatsSubtitle')} />
+
+          <div className="mt-14 space-y-14">
+            {FORMAT_FAMILIES.map((family) => (
+              <div
+                key={family}
+                data-testid={`landing-category-${family}`}
+                className="grid gap-6 border-t border-[var(--hairline)] pt-8 lg:grid-cols-12"
+              >
+                <div className="lg:col-span-3">
+                  <h3 className="pcs-display pcs-h3">{t(`typeName.${family}`)}</h3>
+                  <p className="mt-2 text-[var(--muted)]">{t(`typeBlurb.${family}`)}</p>
+                </div>
+                <div className="grid gap-6 sm:grid-cols-3 lg:col-span-9">
+                  {FORMAT_CATALOG[family].map((id, index) => {
+                    const profile = getProfile(id);
+                    const size = profile.pageTrimMm;
+                    return (
+                      <Link
+                        key={id}
+                        prefetch={false}
+                        href={`/gallery/?format=${id}`}
+                        data-testid="landing-format-card"
+                        className="pcs-link-card group flex flex-col"
+                      >
+                        <div className="pcs-zoom-frame aspect-[5/4] rounded-2xl bg-[var(--surface-2)]">
+                          <FormatScene
+                            profile={profile}
+                            photo={FORMAT_PHOTOS[family]![index]}
+                            referenceMm={REFERENCE_MM[family]}
+                            minFill={0.62}
+                          />
+                        </div>
+                        <div className="mt-4 flex items-start justify-between gap-3">
+                          <span className="min-w-0">
+                            <span className="block font-semibold leading-snug">
+                              {t(profile.nameKey)}
+                            </span>
+                            <span className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--muted)]">
+                              <span className="tabular-nums">{mm(size.w, size.h)}</span>
+                              {index === 0 ? (
+                                <span className="text-[var(--primary)]">
+                                  · {t('format.popular')}
+                                </span>
+                              ) : null}
+                            </span>
+                          </span>
+                          <ArrowRight size={18} className="pcs-arrow mt-0.5 shrink-0" />
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </section>
 
-      <section id="formats" className="scroll-mt-24 py-10">
-        <h2 className="pcs-display text-2xl md:text-3xl">{t('landing.formatsTitle')}</h2>
-        <p className="mt-2 max-w-2xl text-sm text-[var(--muted)]">{t('landing.formatsSubtitle')}</p>
+      <CustomSizeBanner />
 
-        <div className="mt-8 space-y-10">
-          {FORMAT_FAMILIES.map((family) => (
-            <div key={family} data-testid={`landing-category-${family}`}>
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="text-lg font-extrabold">{t(`typeName.${family}`)}</h3>
-                <p className="text-sm text-[var(--muted)]">{t(`typeBlurb.${family}`)}</p>
-              </div>
-              <div className="mt-4 grid gap-4 sm:grid-cols-3">
-                {FORMAT_CATALOG[family].map((id, index) => {
-                  const profile = getProfile(id);
-                  const size = profile.pageTrimMm;
-                  return (
-                    <Link
-                      key={id}
-                      prefetch={false}
-                      href={`/gallery/?format=${id}`}
-                      data-testid="landing-format-card"
-                      className="pcs-card pcs-card--interactive group flex flex-col overflow-hidden p-0"
-                    >
-                      <div className="h-64 overflow-hidden">
-                        <FormatScene
-                          profile={profile}
-                          photo={FORMAT_PHOTOS[family]![index]}
-                          referenceMm={REFERENCE_MM[family]}
-                          minFill={0.62}
-                          className="transition duration-500 group-hover:scale-[1.04]"
-                        />
-                      </div>
-                      <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] px-4 py-3">
-                        <span className="min-w-0">
-                          <span className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-bold">{t(profile.nameKey)}</span>
-                            {index === 0 ? (
-                              <span className="rounded-full bg-[var(--primary)]/12 px-2 py-0.5 text-[11px] font-bold text-[var(--primary)]">
-                                {t('format.popular')}
-                              </span>
-                            ) : null}
-                          </span>
-                          <span className="mt-0.5 block text-xs tabular-nums text-[var(--muted)]">
-                            {mm(size.w, size.h)}
-                          </span>
-                        </span>
-                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--primary-contrast)] transition group-hover:translate-x-0.5">
-                          <ArrowRight size={15} />
-                        </span>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
+      <section className="py-20 lg:py-28">
+        <div className="pcs-wrap">
+          <SectionHead
+            title={t('landing.themesTitle')}
+            lead={t('landing.themesSubtitle')}
+            action={
+              <Link
+                prefetch={false}
+                href="/gallery"
+                className="pcs-btn pcs-btn--secondary pcs-btn--pill"
+              >
+                {t('landing.browseGallery')} <ArrowRight size={16} className="pcs-arrow" />
+              </Link>
+            }
+          />
 
-        <div className="mt-10">
-          <CustomSizeBanner />
-        </div>
-      </section>
-
-      <section className="py-10">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="pcs-display text-2xl md:text-3xl">{t('landing.themesTitle')}</h2>
-            <p className="mt-2 max-w-2xl text-sm text-[var(--muted)]">
-              {t('landing.themesSubtitle')}
-            </p>
-          </div>
-          <Link prefetch={false} href="/gallery" className="pcs-btn pcs-btn--ghost text-sm">
-            {t('landing.browseGallery')} <ArrowRight size={15} />
-          </Link>
-        </div>
-
-        {THEME_CARDS.length > 0 ? (
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {THEME_CARDS.map((theme) => {
-              const palette = findStyle(theme.key).palette;
-              return (
+          {THEME_CARDS.length > 0 ? (
+            <div className="mt-14 grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-6 sm:gap-y-10 lg:grid-cols-3">
+              {THEME_CARDS.map((theme) => (
                 <Link
                   key={theme.key}
                   href={theme.href}
                   prefetch={false}
-                  className="pcs-card pcs-card--interactive group flex flex-col overflow-hidden p-0"
+                  className="pcs-link-card group flex flex-col"
                 >
-                  <div className="relative aspect-[4/5] overflow-hidden" aria-hidden="true">
-                    <ThemeCalendarPreview
-                      styleId={theme.key}
-                      photo={theme.photo}
-                      month={4}
-                      year={2027}
-                      locale={locale}
-                    />
-                  </div>
                   <div
-                    className="flex items-center justify-between gap-2 border-t px-3 py-2.5"
-                    style={{ background: palette.bg, borderColor: palette.line }}
+                    className="pcs-zoom-frame relative aspect-[4/5] rounded-2xl ring-1 ring-[var(--hairline)]"
+                    aria-hidden="true"
                   >
-                    <span className="text-sm font-bold" style={{ color: palette.ink }}>
-                      {t(theme.nameKey)}
-                    </span>
-                    <span
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-full transition group-hover:translate-x-0.5"
-                      style={{ background: palette.accent, color: palette.onAccent }}
-                    >
-                      <ArrowRight size={14} />
-                    </span>
+                    <div className="h-full w-full">
+                      <ThemeCalendarPreview
+                        styleId={theme.key}
+                        photo={theme.photo}
+                        month={4}
+                        year={2027}
+                        locale={locale}
+                      />
+                    </div>
                   </div>
+                  <span className="mt-4 flex items-center justify-between gap-3 font-semibold">
+                    {t(theme.nameKey)}
+                    <ArrowRight size={18} className="pcs-arrow shrink-0" />
+                  </span>
                 </Link>
-              );
-            })}
-          </div>
-        ) : null}
-
-        <p className="mt-4 inline-flex items-center gap-1.5 text-xs text-[var(--muted)]">
-          <Camera size={13} /> {t('landing.photoNote')}
-        </p>
+              ))}
+            </div>
+          ) : null}
+        </div>
       </section>
 
-      <section className="py-10" data-testid="landing-download">
-        <h2 className="pcs-display text-2xl md:text-3xl">{t('landing.downloadTitle')}</h2>
-        <p className="mt-2 max-w-2xl text-sm text-[var(--muted)]">
-          {t('landing.downloadSubtitle')}
-        </p>
-        <div className="mt-6 grid gap-4 md:grid-cols-3">
-          {TIERS.map(({ id, icon: Icon, paid }) => (
-            <div
-              key={id}
-              className={cn(
-                'pcs-card flex flex-col p-6',
-                !paid && 'ring-2 ring-[var(--primary)]/40',
-              )}
-            >
-              <div className="flex items-center justify-between">
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-[var(--surface-2)] text-[var(--primary)]">
-                  <Icon size={19} />
-                </span>
-                <span
-                  className={cn(
-                    'rounded-full px-2.5 py-1 text-[11px] font-extrabold',
-                    paid
-                      ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100'
-                      : 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100',
-                  )}
+      <section className="bg-[var(--surface-2)] py-20 lg:py-28" data-testid="landing-download">
+        <div className="pcs-wrap grid gap-12 lg:grid-cols-12 lg:gap-6">
+          <div className="lg:col-span-6">
+            <h2 className="pcs-display pcs-h2">{t('landing.downloadTitle')}</h2>
+            <p className="pcs-lead mt-4">{t('landing.downloadSubtitle')}</p>
+            <ul className="mt-10">
+              {TIERS.map(({ id, paid }) => (
+                <li
+                  key={id}
+                  className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 border-t border-[var(--hairline)] py-6 last:border-b"
                 >
-                  {paid
-                    ? flags.paymentsEnabled
-                      ? t('landing.tierPaid')
-                      : t('landing.tierSoon')
-                    : t('landing.tierFreeBadge')}
+                  <h3 className="pcs-display pcs-h3">{t(`landing.tier.${id}.title`)}</h3>
+                  <span
+                    className={cn(
+                      'self-start text-sm font-semibold',
+                      paid ? 'text-[var(--muted)]' : 'text-[var(--primary)]',
+                    )}
+                  >
+                    {paid
+                      ? flags.paymentsEnabled
+                        ? t('landing.tierPaid')
+                        : t('landing.tierSoon')
+                      : t('landing.tierFreeBadge')}
+                  </span>
+                  <p className="col-span-2">
+                    {t(`landing.tier.${id}.text`)}{' '}
+                    <span className="text-[color-mix(in_srgb,var(--text)_82%,var(--bg))]">
+                      {t(`landing.tier.${id}.point1`)}. {t(`landing.tier.${id}.point2`)}.
+                    </span>
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="lg:col-span-6 lg:pl-6">
+            <div className="overflow-hidden rounded-2xl">
+              <AssetImage
+                src="/previews/desk-calendar.webp"
+                alt={
+                  locale === 'ru'
+                    ? 'Напечатанный настольный календарь на столе'
+                    : 'A printed desk calendar on a table'
+                }
+                className="aspect-[4/3] w-full origin-[35%_30%] scale-[1.12] object-cover"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="py-20 lg:py-28">
+        <div className="pcs-wrap">
+          <SectionHead title={t('landing.stepsTitle')} />
+          <ol className="mt-14 grid gap-10 md:grid-cols-3 md:gap-6">
+            {STEPS.map((step) => (
+              <li key={step.n} className="border-t border-[var(--text)] pt-6">
+                <span className="pcs-display block text-[1.625rem] leading-none sm:text-[2rem] text-[var(--primary)]">
+                  {step.n}
                 </span>
+                <h3 className="pcs-display pcs-h3 mt-5">{t(step.title)}</h3>
+                <p className="mt-2 max-w-sm">{t(step.text)}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="pcs-wrap mb-8">
+        <div className="overflow-hidden rounded-[2rem] bg-[#1e1b2e] px-6 py-16 text-white sm:px-12 lg:px-20 lg:py-20">
+          <div className="grid items-center gap-10 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <h2 className="pcs-display pcs-h2">{t('landing.ctaTitle')}</h2>
+              <p className="pcs-lead mt-4 text-white/80">{t('landing.ctaText')}</p>
+              <Link
+                href="/gallery"
+                prefetch={false}
+                className="pcs-btn pcs-btn--pill pcs-btn--on-primary mt-8"
+              >
+                {t('landing.start')} <ArrowRight size={16} className="pcs-arrow" />
+              </Link>
+            </div>
+            <div className="hidden lg:col-span-5 lg:block" aria-hidden="true">
+              <div className="relative ml-auto h-72 w-full max-w-sm">
+                <FormatScene
+                  profile={getProfile('flip-a4-portrait-wall')}
+                  photo={PHOTO_LIBRARY.travel}
+                  backdrop={false}
+                  minFill={1}
+                />
               </div>
-              <h3 className="mt-4 text-base font-bold">{t(`landing.tier.${id}.title`)}</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-[var(--muted)]">
-                {t(`landing.tier.${id}.text`)}
-              </p>
-              <ul className="mt-4 space-y-1.5 text-sm">
-                {[1, 2].map((n) => (
-                  <li key={n} className="flex items-start gap-2">
-                    <Check size={15} className="mt-0.5 shrink-0 text-[var(--primary)]" />
-                    {t(`landing.tier.${id}.point${n}`)}
-                  </li>
-                ))}
-              </ul>
             </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="py-12">
-        <h2 className="pcs-display text-center text-2xl md:text-3xl">{t('landing.stepsTitle')}</h2>
-        <div className="mt-8 grid gap-4 md:grid-cols-3">
-          {STEPS.map((step) => (
-            <div key={step.n} className="pcs-card p-6">
-              <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--surface-2)] text-sm font-black tabular-nums text-[var(--muted)]">
-                {step.n}
-              </span>
-              <h3 className="mt-4 text-base font-bold">{t(step.title)}</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-[var(--muted)]">{t(step.text)}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="relative my-10 overflow-hidden rounded-3xl">
-        <div className="absolute inset-0">
-          <AssetImage
-            src={PHOTO_LIBRARY.celebration.src}
-            alt={locale === 'ru' ? PHOTO_LIBRARY.celebration.alt : PHOTO_LIBRARY.celebration.altEn}
-            className="h-full w-full object-cover"
-          />
-          <div
-            className="absolute inset-0"
-            style={{
-              background: 'color-mix(in srgb, var(--primary) 88%, transparent)',
-            }}
-          />
-        </div>
-        <div className="relative px-8 py-14 text-center text-[var(--primary-contrast)] md:px-16 md:py-20">
-          <h2 className="pcs-display text-2xl md:text-3xl">{t('landing.ctaTitle')}</h2>
-          <p className="mx-auto mt-3 max-w-2xl text-sm opacity-90">{t('landing.ctaText')}</p>
-          <Link
-            href="/gallery"
-            prefetch={false}
-            className="pcs-btn pcs-btn--pill pcs-btn--on-primary mt-7"
-          >
-            {t('landing.start')} <ArrowRight size={16} />
-          </Link>
+          </div>
         </div>
       </section>
     </div>

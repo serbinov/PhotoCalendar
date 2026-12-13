@@ -197,17 +197,21 @@ export function ProjectsPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-10">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="pcs-wrap py-14 lg:py-20">
+      <div className="flex flex-wrap items-end justify-between gap-6">
         <div>
-          <h1 className="pcs-display text-3xl">{t('projects.title')}</h1>
-          <p className="mt-1 text-sm text-[var(--muted)]">{t('projects.subtitle')}</p>
+          <h1 className="pcs-display pcs-h2">{t('projects.title')}</h1>
+          <p className="pcs-lead mt-3 text-[var(--muted)]">{t('projects.subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="pcs-btn" onClick={() => fileRef.current?.click()}>
+          <button
+            type="button"
+            className="pcs-btn pcs-btn--secondary pcs-btn--pill"
+            onClick={() => fileRef.current?.click()}
+          >
             <Upload size={16} /> {t('projects.openFile')}
           </button>
-          <Link prefetch={false} href="/gallery" className="pcs-btn pcs-btn--primary">
+          <Link prefetch={false} href="/gallery" className="pcs-btn pcs-btn--primary pcs-btn--pill">
             <Plus size={16} /> {t('projects.new')}
           </Link>
           <input
@@ -239,40 +243,46 @@ export function ProjectsPage() {
       ) : null}
 
       {drafts.length === 0 ? (
-        <div className="pcs-card mt-8 p-8 text-center text-sm text-[var(--muted)]">
+        <div className="mt-10 rounded-3xl bg-[var(--surface-2)] px-6 py-16 text-center text-[var(--muted)]">
           <p>{t('projects.empty')}</p>
-          <Link prefetch={false} href="/gallery" className="pcs-btn pcs-btn--primary mt-4">
+          <Link
+            prefetch={false}
+            href="/gallery"
+            className="pcs-btn pcs-btn--primary pcs-btn--pill mt-6"
+          >
             {t('landing.start')}
           </Link>
         </div>
       ) : (
-        <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {drafts.map((draft) => {
             const displayTitle =
               draft.title === String(draft.year)
                 ? t('projects.untitled', { year: draft.year })
                 : draft.title;
             return (
-              <li key={draft.id} className="pcs-card flex flex-col p-4">
+              <li key={draft.id} className="flex flex-col rounded-2xl bg-[var(--surface-2)] p-5">
                 <div className="flex items-start justify-between gap-2">
                   <button type="button" className="text-left" onClick={() => onOpen(draft.id)}>
-                    <span className="block text-base font-semibold">{displayTitle}</span>
-                    <span className="mt-1 block text-xs text-[var(--muted)]">
+                    <span className="pcs-display block text-[1.25rem] leading-tight">
+                      {displayTitle}
+                    </span>
+                    <span className="mt-1 block text-sm text-[var(--muted)]">
                       {t('projects.pagesCount', { count: draft.pages })} · {draft.year}
                     </span>
                   </button>
                 </div>
-                <p className="mt-2 text-xs text-[var(--muted)]">
+                <p className="mt-2 text-sm text-[var(--muted)]">
                   {draft.updatedAt
                     ? t('projects.updatedAt', {
                         date: formatUpdatedAt(draft.updatedAt, locale),
                       })
                     : ''}
                 </p>
-                <div className="mt-3 flex flex-wrap gap-1">
+                <div className="mt-auto flex flex-wrap items-center gap-1 pt-4">
                   <button
                     type="button"
-                    className="pcs-btn flex-1 text-xs"
+                    className="pcs-btn pcs-btn--pill flex-1 text-sm"
                     onClick={() => onOpen(draft.id)}
                   >
                     <FolderOpen size={14} /> {t('projects.open')}
