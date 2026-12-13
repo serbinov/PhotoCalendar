@@ -192,6 +192,35 @@ function topInsetMm(profile: PrintProfile): number {
   return Math.max(profile.safeMm, profile.bindingSafeMm ?? 0);
 }
 
+function estimateLabelWidthMm(text: string, fontSizePt: number): number {
+  const fontMm = fontSizePt * 0.3528;
+  return (Array.from(text).length * 0.62 + 1.2) * fontMm;
+}
+
+function tagCell(objects: ObjNode[], index: number, cell: LayoutRect, label?: ObjNode): void {
+  const counts = new Map<string, number>();
+  const bounds = objects.reduce(
+    (acc, node) => {
+      const right = Math.max(acc.x + acc.w, node.transform.x + node.transform.w);
+      const bottom = Math.max(acc.y + acc.h, node.transform.y + node.transform.h);
+      const x = Math.min(acc.x, node.transform.x);
+      const y = Math.min(acc.y, node.transform.y);
+      return { x, y, w: right - x, h: bottom - y };
+    },
+    { x: cell.x, y: cell.y, w: cell.w, h: cell.h },
+  );
+  for (const node of objects) {
+    let slot: string;
+    if (node === label) slot = 'label';
+    else {
+      const seen = counts.get(node.kind) ?? 0;
+      counts.set(node.kind, seen + 1);
+      slot = `${node.kind}-${seen}`;
+    }
+    node.cell = { index, slot, x: cell.x, y: cell.y, w: cell.w, h: cell.h, bounds };
+  }
+}
+
 function photoAbove(base: LayoutRect, calendar: LayoutRect): LayoutRect | null {
   const h = calendar.y - base.y - PHOTO_GAP_MM;
   return h >= 6 ? { ...base, h } : null;
@@ -1601,6 +1630,7 @@ export function buildStyledPosterPage(ctx: StyledContext, style: StyleDef): Page
     const photoH = cellH * 0.42;
     const emoji = layout.emoji?.trim() || MONTH_EMOJI[month] || style.emoji;
     const cell = { x: blockX, y: blockY, w: cellW, h: cellH };
+    const firstObject = result.objects.length;
     const basePhoto = layout.photoUnderCalendar
       ? cell
       : { x: blockX, y: blockY, w: cellW, h: photoH };
@@ -1639,19 +1669,25 @@ export function buildStyledPosterPage(ctx: StyledContext, style: StyleDef): Page
     const labelY = layout.photoUnderCalendar ? blockY + 0.6 : Math.max(blockY, calendar.y - labelH);
     const calendarNode = monthCalendar(ctx, style, month, calendar);
     calendarNode.z = layout.layerOrder === 'photo-front' ? 1 : 0;
-    result.objects.push(
-      createTextNode({
-        text: `${emoji} ${monthNameCapitalized(month, ctx.locale)}`,
-        fontFamily: STYLE_FONT,
-        fontSizePt: Math.max(7, size.h * 0.024),
-        color: palette.accent,
-        bold: true,
-        align: 'left',
-        verticalAlign: 'middle',
-        transform: box(blockX, labelY, cellW, labelH),
-      }),
-      calendarNode,
-    );
+    const labelText = `${emoji} ${monthNameCapitalized(month, ctx.locale)}`;
+    const labelPt = Math.max(7, size.h * 0.024);
+    const labelNode = createTextNode({
+      text: labelText,
+      fontFamily: STYLE_FONT,
+      fontSizePt: labelPt,
+      color: palette.accent,
+      bold: true,
+      align: 'left',
+      verticalAlign: 'middle',
+      transform: box(
+        blockX,
+        labelY,
+        Math.min(cellW, estimateLabelWidthMm(labelText, labelPt)),
+        labelH,
+      ),
+    });
+    result.objects.push(labelNode, calendarNode);
+    tagCell(result.objects.slice(firstObject), month, cell, labelNode);
   }
 
   if (posterNotes.length) {

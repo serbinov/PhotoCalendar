@@ -65,6 +65,7 @@ import { formatLabel } from '@/core/print/formats';
 import { createDraftProject } from './draftProject';
 import { applyCoverEdits } from './coverEdits';
 import { applyPosterOffsets } from '@/core/templates/posterEdits';
+import { syncedCellEdits } from '@/core/editor/cellSync';
 import { generateDesign } from '@/core/templates/designGenerator';
 import { photoManager } from '@/core/photos/photoManager';
 import { demoPhotoRefs, importDemoPhotos, isDemoPhotoId } from '@/lib/demoPhotos';
@@ -1174,26 +1175,31 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       });
       return;
     }
-    const objectKey = objectKeyFor(node, objectIndex, doc.pages[pageIndex]?.objects ?? []);
+    const pageObjects = doc.pages[pageIndex]?.objects ?? [];
+    const updates = [
+      { key: objectKeyFor(node, objectIndex, pageObjects), edit },
+      ...syncedCellEdits(pageObjects, objectIndex, edit).map((item) => ({
+        key: objectKeyFor(item.node, item.index, pageObjects),
+        edit: item.edit,
+      })),
+    ];
     setObjectEdits((current) => {
       const next = current ?? {};
-      const pageEdits = next[key] ?? {};
-      const previous = pageEdits[objectKey] ?? {};
-      return {
-        ...next,
-        [key]: {
-          ...pageEdits,
-          [objectKey]: {
-            ...previous,
-            ...(edit.transform ? { transform: edit.transform } : {}),
-            ...(edit.visible !== undefined ? { visible: edit.visible } : {}),
-            ...(edit.locked !== undefined ? { locked: edit.locked } : {}),
-            ...(edit.opacity !== undefined ? { opacity: edit.opacity } : {}),
-            ...(edit.z !== undefined ? { z: edit.z } : {}),
-            ...(edit.patch ? { patch: { ...(previous.patch ?? {}), ...edit.patch } } : {}),
-          },
-        },
-      };
+      const pageEdits = { ...(next[key] ?? {}) };
+      for (const update of updates) {
+        const previous = pageEdits[update.key] ?? {};
+        const change = update.edit;
+        pageEdits[update.key] = {
+          ...previous,
+          ...(change.transform ? { transform: change.transform } : {}),
+          ...(change.visible !== undefined ? { visible: change.visible } : {}),
+          ...(change.locked !== undefined ? { locked: change.locked } : {}),
+          ...(change.opacity !== undefined ? { opacity: change.opacity } : {}),
+          ...(change.z !== undefined ? { z: change.z } : {}),
+          ...(change.patch ? { patch: { ...(previous.patch ?? {}), ...change.patch } } : {}),
+        };
+      }
+      return { ...next, [key]: pageEdits };
     });
   };
 
@@ -3162,7 +3168,11 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     onInsert={insertObject}
                     onDelete={deleteObjectAt}
                     onZoomChange={setPreviewZoom}
-                    onBoundary={() => showHint(t('objectEditor.boundary'))}
+                    onBoundary={(edge) =>
+                      showHint(
+                        t(edge === 'cell' ? 'objectEditor.boundaryCell' : 'objectEditor.boundary'),
+                      )
+                    }
                     canApplyToAll={canApplyToAllMonths}
                     onApplyToAll={applySelectionToAllMonths}
                     onConfigureCalendar={openCalendarDesign}

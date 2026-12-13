@@ -21,6 +21,8 @@ export type {
   EmojiNode,
   EventIconNode,
   ObjectBase,
+  ObjectCell,
+  ObjectCellRect,
   ObjectEdit,
   ObjectEdits,
   ObjectId,

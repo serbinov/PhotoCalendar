@@ -1008,3 +1008,19 @@ test('clicking empty canvas clears the selection', async ({ page }) => {
   await expect(select).toHaveValue('');
   await expect(page.getByTestId('scope-hint')).toContainText('на всех месяцах');
 });
+
+test('poster zooms up to 300 percent of real size', async ({ page }) => {
+  await page.goto('/gallery/?format=poster-a3-year');
+  await page.getByRole('button', { name: 'Далее', exact: true }).first().click();
+  await waitForCanvas(page);
+  const zoomIn = page.getByTestId('canvas-toolbar').getByRole('button', { name: 'Приблизить' });
+  for (let step = 0; step < 20 && (await zoomIn.isEnabled()); step += 1) {
+    await zoomIn.click();
+  }
+  await expect(zoomIn).toBeDisabled();
+  const percent = Number(
+    (await page.getByTestId('page-zoom-percent').innerText()).replace('%', ''),
+  );
+  expect(percent).toBeGreaterThanOrEqual(295);
+  expect(percent).toBeLessThanOrEqual(305);
+});

@@ -10,10 +10,25 @@ export interface ObjectTransform {
   rotation: number;
 }
 
+export interface ObjectCellRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Repeating cell an object belongs to, such as one month on a year poster. */
+export interface ObjectCell extends ObjectCellRect {
+  index: number;
+  slot: string;
+  bounds: ObjectCellRect;
+}
+
 export interface ObjectBase {
   id: ObjectId;
   kind: string;
   name?: string;
+  cell?: ObjectCell;
   transform: ObjectTransform;
   opacity: number;
   visible: boolean;

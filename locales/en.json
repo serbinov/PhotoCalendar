@@ -566,6 +566,7 @@
     "done": "Done",
     "resize": "Resize",
     "boundary": "Sheet edge reached",
+    "boundaryCell": "Reached the edge of the month",
     "common": "Object",
     "name": "Layer name",
     "x": "X",

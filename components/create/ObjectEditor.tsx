@@ -30,6 +30,7 @@ import { useT } from '@/components/ui/I18nProvider';
 import { getProfile } from '@/core/print/printProfiles';
 import { renderPageToBlob } from '@/core/export/renderPages';
 import { clampTransformToPage, objectFrameMm, objectType } from '@/core/editor/objectRules';
+import { clampTransformToRect } from '@/core/editor/cellSync';
 import { shiftRuns } from '@/core/editor/textRuns';
 import { objectLabelKey } from '@/core/editor/objectLabels';
 import { monthName } from '@/lib/dateFormat';
@@ -40,6 +41,9 @@ import { cn } from '@/lib/utils';
 import { BoxDragOverlay, type DragBox } from './BoxDragOverlay';
 import { EDITOR_FONTS } from './editorFonts';
 import { CanvasTextEditor, type CanvasTextSelection } from './CanvasTextEditor';
+
+const MAX_ZOOM_PERCENT = 300;
+const MAX_RENDER_PIXELS = 36_000_000;
 
 export const PHOTO_DRAG_TYPE = 'application/x-pcal-photo';
 
@@ -67,7 +71,7 @@ export interface ObjectEditorProps {
   onInsert: (pageIndex: number, type: ObjectInsertType) => void;
   onDelete: (index: number) => void;
   onZoomChange: (zoom: number) => void;
-  onBoundary?: () => void;
+  onBoundary?: (edge: 'page' | 'cell') => void;
   onReplacePhoto?: (index: number) => void;
   canApplyToAll?: boolean;
   onApplyToAll?: () => void;
@@ -155,6 +159,20 @@ export function ObjectEditor({
   const displayedWidth = fitWidth > 0 ? Math.round(fitWidth * zoom) : 0;
   const fitPercent = fitWidth > 0 ? (fitWidth / ((pageSize.w / 25.4) * 96)) * 100 : 100;
   const zoomPercent = Math.round(fitPercent * zoom);
+  const maxZoom = Math.max(4, MAX_ZOOM_PERCENT / Math.max(1, fitPercent));
+  const pageInches = (pageSize.w / 25.4) * (pageSize.h / 25.4);
+  const renderDpi =
+    zoom > 1
+      ? Math.round(
+          Math.max(
+            150,
+            Math.min(
+              Math.sqrt(MAX_RENDER_PIXELS / Math.max(1, pageInches)),
+              ((fitPercent * zoom) / 100) * 96 * 1.5,
+            ),
+          ),
+        )
+      : 110;
   const customIds = new Set(
     Object.values(doc.meta.customObjects ?? {})
       .flat()
@@ -186,7 +204,7 @@ export function ObjectEditor({
 
   useEffect(() => {
     if (!renderPage) return;
-    const renderKey = `${doc.printProfileId}:${pageIndex}:${locale}:${zoom}:${pageSize.w}x${pageSize.h}:${
+    const renderKey = `${doc.printProfileId}:${pageIndex}:${locale}:${zoom}:${renderDpi}:${pageSize.w}x${pageSize.h}:${
       editingTextIndex === null ? 'scene' : 'text-edit'
     }`;
     if (editingTextIndex !== null && urlRef.current && renderKey === lastRenderKey.current) return;
@@ -195,7 +213,7 @@ export function ObjectEditor({
     const run = async () => {
       try {
         const rendered = await renderPageToBlob(renderPage, profile, doc.calendar.year, locale, {
-          dpi: zoom > 1 ? 150 : 110,
+          dpi: renderDpi,
           loadImage: loadPhotoImage,
           bleedMm: 0,
           trimMm: pageSize,
@@ -214,7 +232,7 @@ export function ObjectEditor({
     return () => {
       cancelled = true;
     };
-  }, [doc, renderPage, profile, locale, zoom, pageSize, pageIndex, editingTextIndex]);
+  }, [doc, renderPage, profile, locale, zoom, renderDpi, pageSize, pageIndex, editingTextIndex]);
 
   useEffect(
     () => () => {
@@ -255,7 +273,7 @@ export function ObjectEditor({
     page !== undefined &&
     objectLabelKey(node, page, monthNames) === 'year';
   const canZoomOut = zoom > 1.001;
-  const canZoomIn = zoom < 3.999;
+  const canZoomIn = zoom < maxZoom - 0.001;
   const fontPx =
     editingText && displayedWidth > 0
       ? editingText.fontSizePt * 0.3527777778 * (displayedWidth / pageSize.w)
@@ -286,7 +304,7 @@ export function ObjectEditor({
       <button
         type="button"
         className={iconBtn}
-        onClick={() => onZoomChange(Math.max(1, zoom - 0.25))}
+        onClick={() => onZoomChange(zoom / 1.25 < 1.05 ? 1 : zoom / 1.25)}
         disabled={!canZoomOut}
         aria-label={t('common.zoomOut')}
         title={t('common.zoomOut')}
@@ -302,7 +320,7 @@ export function ObjectEditor({
       <button
         type="button"
         className={iconBtn}
-        onClick={() => onZoomChange(Math.min(4, zoom + 0.25))}
+        onClick={() => onZoomChange(Math.min(maxZoom, zoom * 1.25))}
         disabled={!canZoomIn}
         aria-label={t('common.zoomIn')}
         title={t('common.zoomIn')}
@@ -541,17 +559,18 @@ export function ObjectEditor({
                 const frame = displayFrameMm(node);
                 const rect = normalize(node, pageSize, frame);
                 const rotationOrigin = displayRotationOrigin(node, frame);
+                const cellBounds = node.cell?.bounds;
                 const clampRect = (next: DragBox): DragBox => {
-                  const clamped = clampTransformToPage(
-                    {
-                      ...frame,
-                      x: next.x * pageSize.w,
-                      y: next.y * pageSize.h,
-                      w: next.w * pageSize.w,
-                      h: next.h * pageSize.h,
-                    },
-                    pageSize,
-                  );
+                  const wanted = {
+                    ...frame,
+                    x: next.x * pageSize.w,
+                    y: next.y * pageSize.h,
+                    w: next.w * pageSize.w,
+                    h: next.h * pageSize.h,
+                  };
+                  const clamped = cellBounds
+                    ? clampTransformToRect(wanted, cellBounds)
+                    : clampTransformToPage(wanted, pageSize);
                   return {
                     x: clamped.x / pageSize.w,
                     y: clamped.y / pageSize.h,
@@ -585,7 +604,9 @@ export function ObjectEditor({
                           ? onEditYear
                           : () => onEditText(index)
                     }
-                    onBoundary={onBoundary}
+                    onBoundary={
+                      onBoundary ? () => onBoundary(cellBounds ? 'cell' : 'page') : undefined
+                    }
                     onChange={(next) => {
                       if (node.kind === 'text') {
                         const sx = next.w / Math.max(0.0001, rect.w);
