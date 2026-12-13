@@ -15,7 +15,7 @@ import {
   Loader2,
   Image as ImageIcon,
   Palette,
-  CalendarHeart,
+  Shapes,
   SlidersHorizontal,
   Pencil,
   Redo2,
@@ -104,7 +104,8 @@ import { PhotoEditorDialog, type PhotoEditValue } from './PhotoEditorDialog';
 import { isLowResolution, photoPrintDpi } from '@/core/photos/printResolution';
 import { ObjectEditor, PHOTO_DRAG_TYPE, type ObjectInsertType } from './ObjectEditor';
 import { ObjectInspector } from './ObjectInspector';
-import { AddObjectMenu } from './AddObjectMenu';
+import { AddObjectGrid } from './AddObjectMenu';
+import { PanelSection } from './PanelSection';
 
 const DRAFT_KEY = 'pcs.activeProject';
 const HISTORY_MERGE_MS = 1000;
@@ -143,11 +144,12 @@ const STEPS = [
   { n: 3, key: 'create.stepDownload' },
 ] as const;
 
-type EditorTab = 'photos' | 'design';
+type EditorTab = 'photos' | 'styles' | 'elements';
 
 const EDITOR_TABS: { id: EditorTab; key: string }[] = [
   { id: 'photos', key: 'create.tabPhotos' },
-  { id: 'design', key: 'create.tabDesign' },
+  { id: 'styles', key: 'create.tabStyles' },
+  { id: 'elements', key: 'create.tabElements' },
 ];
 
 const PREVIEW_STYLE = 'warm';
@@ -667,13 +669,13 @@ function SelectField({
   );
 }
 
-type MobilePanel = EditorTab | 'events' | 'object';
+type MobilePanel = EditorTab | 'properties';
 
 const MOBILE_PANELS: Array<{ id: MobilePanel; key: string; icon: typeof ImageIcon }> = [
   { id: 'photos', key: 'create.tabPhotos', icon: ImageIcon },
-  { id: 'design', key: 'create.tabDesign', icon: Palette },
-  { id: 'events', key: 'create.tabEvents', icon: CalendarHeart },
-  { id: 'object', key: 'create.tabObject', icon: SlidersHorizontal },
+  { id: 'styles', key: 'create.tabStyles', icon: Palette },
+  { id: 'elements', key: 'create.tabElements', icon: Shapes },
+  { id: 'properties', key: 'create.tabProperties', icon: SlidersHorizontal },
 ];
 
 const PAGE_DRAG_TYPE = 'application/x-pcal-page';
@@ -870,8 +872,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     return () => cancelAnimationFrame(frame);
   }, [step]);
   const toggleMobilePanel = (panel: MobilePanel) => {
-    if (panel === 'photos' || panel === 'design') setEditorTab(panel);
-    if (panel === 'events') selectObject(null);
+    if (panel !== 'properties') setEditorTab(panel);
     setMobilePanel((current) => (current === panel ? null : panel));
   };
   const [photoEditorKey, setPhotoEditorKey] = useState<string | null>(null);
@@ -1403,7 +1404,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   }, [step, profileId, photos, year, locale, styleId]);
 
   const stylePreviews = useMemo(() => {
-    if (step !== 2 || editorTab !== 'design' || !profile) return null;
+    if (step !== 2 || editorTab !== 'styles' || !profile) return null;
     const previewSlots = photos.length
       ? {
           cover: photos[0],
@@ -2326,11 +2327,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     showHint(t('create.distributedPhotos'));
   };
 
-  const firstCalendarIndex = doc
-    ? (doc.pages[pageIndex]?.objects ?? []).findIndex(
-        (node) => node.kind === 'calendar' && node.visible !== false,
-      )
-    : -1;
   const selectedNode =
     doc && objectSelection !== null ? doc.pages[pageIndex]?.objects[objectSelection] : undefined;
   const selectedIsCustom = selectedNode
@@ -2364,10 +2360,21 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     currentPage?.role === 'month';
 
   const openYearSetting = () => {
-    setEditorTab('design');
+    selectObject(null);
+    setMobilePanel((current) => (current ? 'properties' : current));
     requestAnimationFrame(() => {
+      const section = document.querySelector<HTMLDetailsElement>('[data-section="calendar"]');
+      if (section) section.open = true;
       document.querySelector<HTMLSelectElement>('[data-year-field] select')?.focus();
     });
+  };
+
+  const insertElement = (type: ObjectInsertType) => {
+    if (!doc) return;
+    const nextIndex = doc.pages[pageIndex]?.objects.length ?? 0;
+    insertObject(pageIndex, type);
+    selectObject(nextIndex);
+    setMobilePanel((current) => (current ? null : current));
   };
 
   const applySelectionToAllMonths = () => {
@@ -2693,7 +2700,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
 
   const eventsFields = (
     <>
-      <details className="rounded-lg border border-[var(--border)] p-2" open>
+      <details className="border-t border-[var(--border)] pt-2 first:border-t-0 first:pt-0" open>
         <summary className="cursor-pointer text-sm font-bold">{t('create.birthdaysTitle')}</summary>
         <div className="mt-2">
           <button type="button" className="pcs-btn text-xs" onClick={addBirthday}>
@@ -2762,7 +2769,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
           ) : null}
         </div>
       </details>
-      <details className="rounded-lg border border-[var(--border)] p-2" open>
+      <details className="border-t border-[var(--border)] pt-2 first:border-t-0 first:pt-0" open>
         <summary className="cursor-pointer text-sm font-bold">{t('create.holidaysTitle')}</summary>
         <div className="mt-2">
           <button type="button" className="pcs-btn text-xs" onClick={addHoliday}>
@@ -2831,7 +2838,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
           ) : null}
         </div>
       </details>
-      <details className="rounded-lg border border-[var(--border)] p-2" open>
+      <details className="border-t border-[var(--border)] pt-2 first:border-t-0 first:pt-0" open>
         <summary className="cursor-pointer text-sm font-bold">{t('create.captionsTitle')}</summary>
         <div className="mt-2">
           <button type="button" className="pcs-btn text-xs" onClick={addCaption}>
@@ -2992,7 +2999,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               data-testid="editor-sidebar"
               className={cn(
                 'pcs-card h-fit overflow-hidden p-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:overscroll-contain',
-                mobilePanel === 'photos' || mobilePanel === 'design'
+                mobilePanel && mobilePanel !== 'properties'
                   ? 'max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 max-lg:max-h-[72dvh] max-lg:overflow-y-auto max-lg:rounded-b-none max-lg:pb-40 max-lg:shadow-[0_-12px_40px_rgba(0,0,0,0.18)]'
                   : 'max-lg:hidden',
               )}
@@ -3001,7 +3008,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               <div
                 role="tablist"
                 aria-label={t('create.settings')}
-                className="sticky top-0 z-10 grid grid-cols-2 border-b border-[var(--border)] bg-[var(--surface)]"
+                className="sticky top-0 z-10 grid grid-cols-3 border-b border-[var(--border)] bg-[var(--surface)]"
               >
                 {EDITOR_TABS.map((tab) => (
                   <button
@@ -3081,7 +3088,15 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                 </div>
               ) : null}
 
-              {editorTab === 'design' ? (
+              {editorTab === 'elements' ? (
+                <div className="p-3" role="tabpanel">
+                  <AddObjectGrid
+                    hint={t('create.elementsHint', { page: currentPageLabel })}
+                    onInsert={insertElement}
+                  />
+                </div>
+              ) : null}
+              {editorTab === 'styles' ? (
                 <div className="space-y-3 p-3" role="tabpanel">
                   <p className="text-xs leading-snug text-[var(--muted)]">
                     {t('create.designScopeHint')}
@@ -3128,41 +3143,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   >
                     <Shuffle size={14} /> {t('create.aiDesign')}
                   </button>
-                  <div
-                    data-year-field
-                    className="grid grid-cols-2 gap-2 border-t border-[var(--border)] pt-3"
-                  >
-                    <SelectField
-                      label={t('create.yearLabel')}
-                      value={String(year)}
-                      onChange={(value) => {
-                        setYear(Number(value));
-                        selectObject(null);
-                      }}
-                    >
-                      {[2024, 2025, 2026, 2027, 2028, 2029, 2030].map((value) => (
-                        <option key={value} value={value}>
-                          {value}
-                        </option>
-                      ))}
-                    </SelectField>
-                    <label className="block">
-                      <span className="pcs-label">{t('create.titleLabel')}</span>
-                      <input
-                        className="pcs-input mt-1"
-                        value={title}
-                        maxLength={40}
-                        placeholder={t('create.titlePlaceholder')}
-                        onChange={(event) => setTitle(event.target.value)}
-                      />
-                    </label>
-                  </div>
-                  <details className="rounded-lg border border-[var(--border)] p-2">
-                    <summary className="cursor-pointer text-sm font-bold">
-                      {t('create.panelBadge')}
-                    </summary>
-                    <div className="mt-3 space-y-4">{badgeDesignFields}</div>
-                  </details>
                 </div>
               ) : null}
             </aside>
@@ -3271,7 +3251,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                 data-testid="editor-inspector"
                 className={cn(
                   'flex flex-col gap-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain',
-                  mobilePanel === 'object' || mobilePanel === 'events'
+                  mobilePanel === 'properties'
                     ? cn(
                         'max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 max-lg:max-h-[72dvh] max-lg:overflow-y-auto max-lg:rounded-b-none max-lg:pb-40 max-lg:shadow-[0_-12px_40px_rgba(0,0,0,0.18)]',
                         'max-lg:bg-[var(--bg)] max-lg:p-3',
@@ -3289,15 +3269,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   onEditPhoto={openObjectPhotoEditor}
                   onPatch={patchObject}
                   onDelete={deleteObject}
-                  header={
-                    <AddObjectMenu
-                      onInsert={(type) => {
-                        const nextIndex = doc.pages[pageIndex]?.objects.length ?? 0;
-                        insertObject(pageIndex, type);
-                        selectObject(nextIndex);
-                      }}
-                    />
-                  }
+                  emptyTitle={currentPageLabel}
+                  emptySubtitle={t('create.wholeCalendar')}
+                  onClose={() => selectObject(null)}
                   onReplacePhoto={() => {
                     setEditorTab('photos');
                     setMobilePanel((current) => (current ? 'photos' : current));
@@ -3308,30 +3282,65 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   onResetEdits={selectedHasPageEdits ? resetSelectionEdits : undefined}
                   calendarDesign={calendarDesignFields}
                   emptyContent={
-                    <section data-testid="events-panel" className="pcs-card space-y-3 p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-sm font-semibold">{t('create.tabEvents')}</h3>
-                        {firstCalendarIndex >= 0 ? (
-                          <button
-                            type="button"
-                            className="pcs-text-link text-xs font-semibold text-[var(--primary)]"
-                            onClick={() => selectObject(firstCalendarIndex)}
+                    <>
+                      <PanelSection title={t('create.panelCalendar')} sectionId="calendar">
+                        <div data-year-field className="grid grid-cols-2 gap-2">
+                          <SelectField
+                            label={t('create.yearLabel')}
+                            value={String(year)}
+                            onChange={(value) => {
+                              setYear(Number(value));
+                              selectObject(null);
+                            }}
                           >
-                            {t('create.panelCalendar')}
-                          </button>
-                        ) : null}
-                      </div>
-                      <p className="text-xs leading-snug text-[var(--muted)]">
-                        {t('create.notesHint')}
-                      </p>
-                      {eventsFields}
-                      <details className="rounded-lg border border-[var(--border)] p-2">
-                        <summary className="cursor-pointer text-sm font-bold">
-                          {t('create.sectionNotesText')}
-                        </summary>
-                        <div className="mt-3 space-y-2">{notesTextFields}</div>
-                      </details>
-                    </section>
+                            {[2024, 2025, 2026, 2027, 2028, 2029, 2030].map((value) => (
+                              <option key={value} value={value}>
+                                {value}
+                              </option>
+                            ))}
+                          </SelectField>
+                          <label className="block">
+                            <span className="pcs-label">{t('create.titleLabel')}</span>
+                            <input
+                              className="pcs-input mt-1"
+                              value={title}
+                              maxLength={40}
+                              placeholder={t('create.titlePlaceholder')}
+                              onChange={(event) => setTitle(event.target.value)}
+                            />
+                          </label>
+                        </div>
+                      </PanelSection>
+                      <PanelSection title={t('create.tabEvents')} testId="events-panel">
+                        <p className="text-xs leading-snug text-[var(--muted)]">
+                          {t('create.notesHint')}
+                        </p>
+                        {eventsFields}
+                        <details className="border-t border-[var(--border)] pt-2">
+                          <summary className="cursor-pointer text-sm font-bold">
+                            {t('create.sectionNotesText')}
+                          </summary>
+                          <div className="mt-3 space-y-2">{notesTextFields}</div>
+                        </details>
+                      </PanelSection>
+                      <PanelSection
+                        title={t('create.panelMonthsLook')}
+                        testId="months-look"
+                        defaultOpen={false}
+                      >
+                        <p className="text-xs leading-snug text-[var(--muted)]">
+                          {t('objectEditor.calendarLookHint')}
+                        </p>
+                        <div className="space-y-4">{calendarDesignFields}</div>
+                      </PanelSection>
+                      <PanelSection
+                        title={t('create.panelBadge')}
+                        testId="badge-look"
+                        defaultOpen={false}
+                      >
+                        <div className="space-y-4">{badgeDesignFields}</div>
+                      </PanelSection>
+                    </>
                   }
                   onEditYear={openYearSetting}
                 />

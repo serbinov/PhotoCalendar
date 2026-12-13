@@ -668,7 +668,8 @@
     "editYear": "Change year",
     "yearLinked": "The cover year matches the calendar year. Change it in the Design tab and the dates update with it.",
     "lowRes": "{dpi} dpi",
-    "lowResHint": "Low resolution: {dpi} dpi. The photo will print soft — make the frame smaller or pick a larger photo."
+    "lowResHint": "Low resolution: {dpi} dpi. The photo will print soft — make the frame smaller or pick a larger photo.",
+    "onSheet": "On sheet"
   },
   "create": {
     "title": "Create a calendar",
@@ -946,7 +947,14 @@
     "offerGet": {
       "print": "Download print PDF",
       "raster": "Download raster (PNG)"
-    }
+    },
+    "tabStyles": "Styles",
+    "tabElements": "Elements",
+    "tabProperties": "Properties",
+    "panelMonthsLook": "Month design",
+    "wholeCalendar": "Whole calendar",
+    "propertiesObject": "Selected object",
+    "elementsHint": "Click to place the element on “{page}”; it is selected right away."
   },
   "typeName": {
     "flip": "Flip wall",

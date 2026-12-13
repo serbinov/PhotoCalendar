@@ -90,7 +90,7 @@ async function openEditor(page: Page): Promise<void> {
   await expect(page.getByTestId('to-download')).toBeVisible();
 }
 
-async function openTab(page: Page, name: 'Фото' | 'Дизайн'): Promise<void> {
+async function openTab(page: Page, name: 'Фото' | 'Стили' | 'Элементы'): Promise<void> {
   await page.getByRole('tab', { name }).click();
 }
 
@@ -279,7 +279,7 @@ test('calendar position applies to all months', async ({ page }) => {
 
 test('year selector updates the saved calendar', async ({ page }) => {
   await openEditor(page);
-  await openTab(page, 'Дизайн');
+  await openEvents(page);
   await page.getByRole('combobox', { name: 'Год', exact: true }).selectOption('2028');
   await openDownload(page);
   await expect.poll(() => latestDraftText(page)).toContain('2028');
@@ -304,13 +304,15 @@ test('wizard goes through format, editor and download', async ({ page }) => {
     .first()
     .click();
   await page.getByRole('button', { name: 'Далее', exact: true }).first().click();
-  await openTab(page, 'Дизайн');
+  await openTab(page, 'Стили');
   await page
     .getByRole('button', { name: /Тёплый дом/ })
     .first()
     .click();
   await openEvents(page);
-  const birthdays = page.locator('details', { hasText: 'Дни рождения' });
+  const birthdays = page
+    .getByTestId('events-panel')
+    .locator('details', { hasText: 'Дни рождения' });
   await birthdays.getByRole('button', { name: 'Добавить' }).click();
   await birthdays.getByLabel('Имя').fill('Мама');
   await birthdays.getByLabel('Месяц').selectOption('2');
@@ -325,11 +327,8 @@ test('object editor inserts a text object and edits its size', async ({ page }) 
   await waitForCanvas(page);
   const objects = objectFrames(page);
   const before = await objects.count();
-  await page
-    .getByTestId('add-object')
-    .getByRole('button', { name: 'Добавить', exact: true })
-    .click();
-  await page.getByRole('menuitem', { name: 'Текст', exact: true }).click();
+  await openTab(page, 'Элементы');
+  await page.getByTestId('add-object').getByRole('button', { name: 'Текст', exact: true }).click();
   await expect.poll(async () => objects.count()).toBeGreaterThan(before);
   await expect(page.getByTestId('active-frame')).toBeVisible();
   await expect(page.getByTestId('object-actions')).toBeVisible();
@@ -345,11 +344,8 @@ test('object editor inserts a text object and edits its size', async ({ page }) 
 test('text selection on the canvas updates the color range', async ({ page }) => {
   await openEditor(page);
   await waitForCanvas(page);
-  await page
-    .getByTestId('add-object')
-    .getByRole('button', { name: 'Добавить', exact: true })
-    .click();
-  await page.getByRole('menuitem', { name: 'Текст', exact: true }).click();
+  await openTab(page, 'Элементы');
+  await page.getByTestId('add-object').getByRole('button', { name: 'Текст', exact: true }).click();
   await page.getByRole('button', { name: 'Редактировать текст на листе' }).click();
   const editor = page.locator('[contenteditable="true"]').last();
   await expect(editor).toBeVisible();
@@ -374,7 +370,7 @@ test('text selection on the canvas updates the color range', async ({ page }) =>
 
 test('auto design picks a style and reports it', async ({ page }) => {
   await openEditor(page);
-  await openTab(page, 'Дизайн');
+  await openTab(page, 'Стили');
   await page.getByRole('button', { name: 'Случайное оформление' }).click();
   await expect(page.getByText(/Оформление:/)).toBeVisible();
   await expect(page.locator('button[aria-pressed="true"]').first()).toBeVisible();
@@ -475,7 +471,9 @@ test('layers and keyboard shortcuts', async ({ page }) => {
   const initial = await rows.count();
   expect(initial).toBeGreaterThan(0);
   await selectObjectByLabel(page, 'Фото');
-  await expect(page.getByTestId('object-actions')).toContainText('Заменить');
+  await expect(
+    page.getByTestId('object-actions').getByRole('button', { name: 'Заменить' }),
+  ).toBeVisible();
   await page.keyboard.press('Control+d');
   await expect.poll(async () => rows.count()).toBe(initial + 1);
   await page.waitForTimeout(250);
@@ -523,7 +521,7 @@ test('selected text frame hugs the glyphs', async ({ page }) => {
     .click();
   await page.getByRole('button', { name: /Евро/ }).first().click();
   await page.getByRole('button', { name: 'Далее', exact: true }).first().click();
-  await openTab(page, 'Дизайн');
+  await openTab(page, 'Стили');
   await page
     .getByRole('button', { name: /Семейный/ })
     .first()
@@ -590,13 +588,13 @@ test('download page returns to the clicked page in the editor', async ({ page })
 
 test('reopened project keeps its design style', async ({ page }) => {
   await openEditor(page);
-  await openTab(page, 'Дизайн');
+  await openTab(page, 'Стили');
   await page.getByRole('button', { name: /Пастель/ }).click();
   await openDownload(page);
   await page.goto('/projects/');
   await page.getByRole('button', { name: 'Открыть', exact: true }).first().click();
   await expect(page.getByRole('tab', { name: 'Фото' })).toBeVisible();
-  await openTab(page, 'Дизайн');
+  await openTab(page, 'Стили');
   await expect(page.getByRole('button', { name: /Пастель/ })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -691,7 +689,7 @@ test('project bundle with photos exports and imports back', async ({ page }) => 
 
 test('family style keeps holidays in the saved calendar', async ({ page }) => {
   await openEditor(page);
-  await openTab(page, 'Дизайн');
+  await openTab(page, 'Стили');
   await page.getByRole('button').filter({ hasText: 'Семейный' }).first().click();
   await openEvents(page);
   await page.getByRole('button', { name: 'Добавить праздник' }).click();
@@ -702,7 +700,7 @@ test('family style keeps holidays in the saved calendar', async ({ page }) => {
 
 test('family subtitle and sprigs are separate objects', async ({ page }) => {
   await openEditor(page);
-  await openTab(page, 'Дизайн');
+  await openTab(page, 'Стили');
   await page.getByRole('button').filter({ hasText: 'Семейный' }).first().click();
   await openDownload(page);
   await expect
@@ -718,9 +716,9 @@ test('mobile editor fits the screen', async ({ page }) => {
   await expect(page.getByTestId('events-panel')).toBeHidden();
   await expect(page.getByTestId('page-strip')).toBeVisible({ timeout: 45_000 });
   const tabbar = page.getByTestId('mobile-tabbar');
-  await tabbar.getByRole('button', { name: 'События' }).click();
+  await tabbar.getByRole('button', { name: 'Свойства' }).click();
   await expect(page.getByTestId('events-panel')).toBeVisible();
-  await tabbar.getByRole('button', { name: 'События' }).click();
+  await tabbar.getByRole('button', { name: 'Свойства' }).click();
   await expect(page.getByTestId('events-panel')).toBeHidden();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -791,16 +789,18 @@ test('changing the style keeps manual edits', async ({ page }) => {
     .click();
   await waitForCanvas(page);
   await selectObjectByLabel(page, 'Календарь');
+  await page.locator('summary', { hasText: 'Положение и размер' }).click();
   const y = page.getByRole('spinbutton', { name: 'Y, мм' });
   await y.fill('40');
   await y.blur();
   await expect.poll(async () => Number(await y.inputValue())).toBeCloseTo(40, 0);
-  await openTab(page, 'Дизайн');
+  await openTab(page, 'Стили');
   await page.getByRole('button', { name: /Классика/ }).click();
   await expect(
     page.getByText('Стиль применён. Ваши перемещения и правки сохранены.'),
   ).toBeVisible();
   await selectObjectByLabel(page, 'Календарь');
+  await page.locator('summary', { hasText: 'Положение и размер' }).click();
   await expect.poll(async () => Number(await y.inputValue())).toBeCloseTo(40, 0);
 });
 
@@ -859,7 +859,9 @@ test('a new birthday starts in the month of the open page', async ({ page }) => 
     .getByRole('button', { name: /Апрель/ })
     .click();
   await openEvents(page);
-  const birthdays = page.locator('details', { hasText: 'Дни рождения' });
+  const birthdays = page
+    .getByTestId('events-panel')
+    .locator('details', { hasText: 'Дни рождения' });
   await birthdays.getByRole('button', { name: 'Добавить' }).click();
   await expect(birthdays.getByLabel('Месяц')).toHaveValue('3');
 });
@@ -876,7 +878,6 @@ test('cover year is tied to the calendar year', async ({ page }) => {
   await selectObjectByLabel(page, 'Год');
   await expect(page.getByTestId('year-linked')).toBeVisible();
   await page.getByRole('button', { name: 'Изменить год' }).first().click();
-  await expect(page.getByRole('tab', { name: 'Дизайн' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('combobox', { name: 'Год', exact: true })).toBeFocused();
 });
 
@@ -962,11 +963,8 @@ test('dragging one month onto another swaps their photos', async ({ page }) => {
 test('text format bar appears while editing text on the sheet', async ({ page }) => {
   await openEditor(page);
   await waitForCanvas(page);
-  await page
-    .getByTestId('add-object')
-    .getByRole('button', { name: 'Добавить', exact: true })
-    .click();
-  await page.getByRole('menuitem', { name: 'Текст', exact: true }).click();
+  await openTab(page, 'Элементы');
+  await page.getByTestId('add-object').getByRole('button', { name: 'Текст', exact: true }).click();
   await expect(page.getByTestId('floating-actions')).toHaveCount(0);
   await page.getByTestId('active-frame').dblclick();
   const bar = page.getByTestId('text-format-bar');
@@ -981,7 +979,7 @@ test('text format bar appears while editing text on the sheet', async ({ page })
 
 test('design tab shows style previews', async ({ page }) => {
   await openEditor(page);
-  await openTab(page, 'Дизайн');
+  await openTab(page, 'Стили');
   await expect(page.getByRole('button', { name: /Классика/ }).locator('img')).toBeVisible({
     timeout: 30_000,
   });
@@ -996,6 +994,7 @@ test('page-only edits are marked and can be reset', async ({ page }) => {
   await waitForCanvas(page);
   await selectObjectByLabel(page, 'Календарь');
   await expect(page.getByTestId('page-edited')).toHaveCount(0);
+  await page.locator('summary', { hasText: 'Положение и размер' }).click();
   const y = page.getByRole('spinbutton', { name: 'Y, мм' });
   const original = Number(await y.inputValue());
   await y.fill(String(original - 10));

@@ -2,8 +2,15 @@
 
 import { useRef, useState, type ReactNode } from 'react';
 import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Bold,
   CalendarDays,
   ChevronDown,
+  Italic,
+  Underline,
+  X,
   Pencil,
   SlidersHorizontal,
   Trash2,
@@ -24,6 +31,8 @@ import type {
   TextNode,
 } from '@/types';
 import { useT } from '@/components/ui/I18nProvider';
+import { cn } from '@/lib/utils';
+import { PanelSection } from './PanelSection';
 import { getProfile } from '@/core/print/printProfiles';
 import { EDITOR_FONTS as FONTS } from './editorFonts';
 import { objectLabelKey } from '@/core/editor/objectLabels';
@@ -55,30 +64,35 @@ function NumberField({
   const shown = Number.isFinite(value) ? String(Math.round(value * 100) / 100) : '0';
   return (
     <label className="block">
-      <span className="pcs-label">
-        <span className="flex items-center justify-between gap-1">
-          <span>{label}</span>
-          {suffix ? <span className="text-[10px]">{suffix}</span> : null}
-        </span>
+      <span className="pcs-label">{label}</span>
+      <span className="relative block">
+        <input
+          type="number"
+          value={draft ?? shown}
+          min={min}
+          max={max}
+          step={step}
+          aria-label={suffix ? `${label}, ${suffix}` : label}
+          onChange={(event) => {
+            const raw = event.target.value;
+            setDraft(raw);
+            if (!raw.trim()) return;
+            const next = Number(raw);
+            if (!Number.isFinite(next)) return;
+            onChange(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, next)));
+          }}
+          onBlur={() => setDraft(null)}
+          className={cn(FIELD, suffix && 'pr-9')}
+        />
+        {suffix ? (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-[11px] text-[var(--muted)]"
+          >
+            {suffix}
+          </span>
+        ) : null}
       </span>
-      <input
-        type="number"
-        value={draft ?? shown}
-        min={min}
-        max={max}
-        step={step}
-        aria-label={suffix ? `${label}, ${suffix}` : label}
-        onChange={(event) => {
-          const raw = event.target.value;
-          setDraft(raw);
-          if (!raw.trim()) return;
-          const next = Number(raw);
-          if (!Number.isFinite(next)) return;
-          onChange(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, next)));
-        }}
-        onBlur={() => setDraft(null)}
-        className={FIELD}
-      />
     </label>
   );
 }
@@ -154,11 +168,66 @@ function SelectField({
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
+  return <PanelSection title={title}>{children}</PanelSection>;
+}
+
+function ToggleButton({
+  label,
+  pressed,
+  onClick,
+  children,
+}: {
+  label: string;
+  pressed: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
   return (
-    <div className="space-y-2 rounded-xl border border-[var(--border)] p-2.5">
-      <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--muted)]">{title}</p>
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={cn(
+        'inline-flex h-8 w-8 items-center justify-center rounded-lg transition',
+        pressed
+          ? 'bg-[var(--primary)]/15 text-[var(--primary)]'
+          : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]',
+      )}
+    >
       {children}
-    </div>
+    </button>
+  );
+}
+
+function HeaderAction({
+  label,
+  onClick,
+  danger,
+  testId,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  danger?: boolean;
+  testId?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={cn(
+        'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition hover:bg-[var(--surface-2)]',
+        danger ? 'text-red-600 dark:text-red-400' : 'text-[var(--muted)] hover:text-[var(--text)]',
+      )}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -180,7 +249,9 @@ export interface ObjectInspectorProps {
   onDelete: (pageIndex: number, objectIndex: number, node: ObjNode, custom: boolean) => void;
   calendarDesign?: ReactNode;
   emptyContent?: ReactNode;
-  header?: ReactNode;
+  emptyTitle?: string;
+  emptySubtitle?: string;
+  onClose?: () => void;
   onReplacePhoto?: () => void;
   canApplyToAll?: boolean;
   onApplyToAll?: () => void;
@@ -200,7 +271,9 @@ export function ObjectInspector({
   onDelete,
   calendarDesign,
   emptyContent,
-  header,
+  emptyTitle,
+  emptySubtitle,
+  onClose,
   onReplacePhoto,
   canApplyToAll,
   onApplyToAll,
@@ -250,49 +323,58 @@ export function ObjectInspector({
   };
 
   return (
-    <div className="space-y-2">
-      {header}
+    <div data-testid="properties" className="pcs-card overflow-hidden p-0">
+      <header
+        data-testid={node ? 'object-actions' : 'document-header'}
+        className="flex min-h-14 items-center gap-1 border-b border-[var(--border)] px-3 py-2"
+      >
+        <div className="mr-auto min-w-0">
+          <p className="text-[11px] font-semibold text-[var(--muted)]">
+            {node ? t('create.propertiesObject') : emptySubtitle}
+          </p>
+          <h2 className="truncate text-sm font-semibold">{node ? labelFor(node) : emptyTitle}</h2>
+        </div>
+        {node ? (
+          <>
+            {node.kind === 'photo' && onReplacePhoto && !customIds.has(node.id) ? (
+              <HeaderAction label={t('objectEditor.replacePhoto')} onClick={onReplacePhoto}>
+                <ImageUp size={16} />
+              </HeaderAction>
+            ) : null}
+            {canApplyToAll && onApplyToAll ? (
+              <HeaderAction label={t('objectEditor.allMonths')} onClick={onApplyToAll}>
+                <CopyCheck size={16} />
+              </HeaderAction>
+            ) : null}
+            {onResetEdits ? (
+              <HeaderAction
+                label={t('create.resetHere')}
+                testId="page-edited"
+                onClick={onResetEdits}
+              >
+                <RotateCcw size={16} />
+              </HeaderAction>
+            ) : null}
+            {node.kind === 'calendar' && !customIds.has(node.id) ? null : (
+              <HeaderAction
+                label={t('objectEditor.delete')}
+                danger
+                onClick={() => onDelete(pageIndex, selectedIndex!, node, customIds.has(node.id))}
+              >
+                <Trash2 size={16} />
+              </HeaderAction>
+            )}
+            {onClose ? (
+              <HeaderAction label={t('objectEditor.clearSelection')} onClick={onClose}>
+                <X size={16} />
+              </HeaderAction>
+            ) : null}
+          </>
+        ) : null}
+      </header>
 
       {node ? (
         <>
-          <div
-            data-testid="object-actions"
-            className="pcs-card flex flex-wrap items-center gap-2 p-3"
-          >
-            <span className="mr-auto text-sm font-semibold">{labelFor(node)}</span>
-            {node.kind === 'photo' && onReplacePhoto && !customIds.has(node.id) ? (
-              <button type="button" className="pcs-btn text-xs" onClick={onReplacePhoto}>
-                <ImageUp size={13} /> {t('objectEditor.replacePhoto')}
-              </button>
-            ) : null}
-            {onResetEdits ? (
-              <button
-                type="button"
-                data-testid="page-edited"
-                className="pcs-btn text-xs"
-                title={t('create.editedHere')}
-                onClick={onResetEdits}
-              >
-                <RotateCcw size={13} /> {t('create.resetHere')}
-              </button>
-            ) : null}
-            {canApplyToAll && onApplyToAll ? (
-              <button type="button" className="pcs-btn text-xs" onClick={onApplyToAll}>
-                <CopyCheck size={13} /> {t('objectEditor.allMonths')}
-              </button>
-            ) : null}
-            {node.kind === 'calendar' && !customIds.has(node.id) ? null : (
-              <button
-                type="button"
-                className="pcs-btn pcs-btn--ghost pcs-btn--icon text-red-600"
-                aria-label={t('objectEditor.delete')}
-                title={t('objectEditor.delete')}
-                onClick={() => onDelete(pageIndex, selectedIndex!, node, customIds.has(node.id))}
-              >
-                <Trash2 size={14} />
-              </button>
-            )}
-          </div>
           {node.kind === 'photo' ? (
             <PhotoSection
               node={node}
@@ -331,31 +413,23 @@ export function ObjectInspector({
             customIds.has(node.id) || !calendarDesign ? (
               <CalendarSection node={node} patch={patch} />
             ) : (
-              <section
-                data-testid="calendar-look"
-                className="space-y-3 rounded-xl border border-[var(--border)] p-2.5"
-              >
-                <h3 className="text-sm font-semibold">{t('create.panelCalendar')}</h3>
+              <PanelSection title={t('create.panelMonthsLook')} testId="calendar-look">
                 <p className="text-xs leading-snug text-[var(--muted)]">
                   {t('objectEditor.calendarLookHint')}
                 </p>
                 <div className="space-y-4">{calendarDesign}</div>
-              </section>
+              </PanelSection>
             )
           ) : null}
           {node.kind === 'table' ? <TableSection node={node} patch={patch} /> : null}
           {node.kind === 'decor' ? <ShapeSection node={node} patch={patch} /> : null}
           {node.kind === 'emoji' ? <EmojiSection node={node} patch={patch} /> : null}
-          <details
-            data-testid="object-geometry"
-            className="group rounded-xl border border-[var(--border)] p-2.5"
-            open={node.kind === 'calendar' || node.kind === 'table'}
+          <PanelSection
+            title={t('objectEditor.placement')}
+            testId="object-geometry"
+            defaultOpen={node.kind === 'table'}
           >
-            <summary className="flex cursor-pointer list-none items-center justify-between text-[11px] font-bold uppercase tracking-wide text-[var(--muted)]">
-              {t('objectEditor.placement')}
-              <ChevronDown size={13} className="transition group-open:rotate-180" />
-            </summary>
-            <div className="mt-2 space-y-2">
+            <div className="space-y-2">
               <input
                 value={node.name ?? ''}
                 onChange={(event) => patch({ patch: { name: event.target.value } })}
@@ -425,7 +499,7 @@ export function ObjectInspector({
                 />
               </div>
             </div>
-          </details>
+          </PanelSection>
         </>
       ) : (
         emptyContent
@@ -477,6 +551,17 @@ function TextSection({
         </div>
       ) : (
         <>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm">{t('objectEditor.text')}</span>
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--primary)] hover:underline"
+              aria-label={t('objectEditor.editOnCanvas')}
+              onClick={onEditOnCanvas}
+            >
+              <Pencil size={12} /> {t('objectEditor.onSheet')}
+            </button>
+          </div>
           <textarea
             ref={textRef}
             value={node.text}
@@ -492,13 +577,11 @@ function TextSection({
             onSelect={updateRange}
             onKeyUp={updateRange}
             onMouseUp={updateRange}
-            rows={4}
+            rows={3}
+            aria-label={t('objectEditor.text')}
             className={FIELD}
             placeholder={t('objectEditor.text')}
           />
-          <button type="button" className="pcs-btn w-full text-xs" onClick={onEditOnCanvas}>
-            <Pencil size={13} /> {t('objectEditor.editOnCanvas')}
-          </button>
         </>
       )}
       <SelectField
@@ -529,84 +612,109 @@ function TextSection({
           onChange={(value) => patch({ patch: { lineHeight: value } })}
         />
       </div>
-      <ColorField
-        label={t('objectEditor.colorAll')}
-        value={node.color}
-        onChange={(color) => patch({ patch: { color, runs: [] } })}
-      />
-      <div className="flex flex-wrap gap-3">
-        <CheckField
-          label={t('objectEditor.bold')}
-          checked={node.bold}
-          onChange={(checked) => patch({ patch: { bold: checked } })}
-        />
-        <CheckField
-          label={t('objectEditor.italic')}
-          checked={node.italic}
-          onChange={(checked) => patch({ patch: { italic: checked } })}
-        />
-        <CheckField
-          label={t('objectEditor.underline')}
-          checked={Boolean(node.underline)}
-          onChange={(checked) => patch({ patch: { underline: checked } })}
-        />
-      </div>
-      <SelectField
-        label={t('objectEditor.align')}
-        value={node.align}
-        onChange={(value) => patch({ patch: { align: value as TextNode['align'] } })}
-      >
-        <option value="left">{t('objectEditor.alignLeft')}</option>
-        <option value="center">{t('objectEditor.alignCenter')}</option>
-        <option value="right">{t('objectEditor.alignRight')}</option>
-      </SelectField>
-      <div className="space-y-2 rounded-lg bg-[var(--surface-2)]/60 p-2">
-        <p className="text-[11px] font-semibold">{t('objectEditor.selection')}</p>
-        <p className="text-[10px] text-[var(--muted)]">
-          {t('objectEditor.selectionHint', {
-            start: range.start,
-            end: range.end,
-            color: activeColor,
-          })}
-        </p>
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1" data-testid="text-style-row">
+        <label className="mr-1 inline-flex items-center" title={t('objectEditor.colorAll')}>
+          <span className="sr-only">{t('objectEditor.colorAll')}</span>
           <input
             type="color"
-            value={selectionColorValue}
-            onChange={(event) => setSelectionColorValue(event.target.value)}
-            className="h-8 w-10 cursor-pointer rounded border border-[var(--border)] bg-transparent p-0.5"
+            value={node.color}
+            onChange={(event) => patch({ patch: { color: event.target.value, runs: [] } })}
+            className="h-8 w-8 cursor-pointer rounded-lg border border-[var(--border)] bg-transparent p-0.5"
           />
-          <button
-            type="button"
-            className="pcs-btn flex-1 text-xs"
-            disabled={range.end <= range.start}
-            onClick={() =>
-              patch({
-                patch: {
-                  runs: applyColorToRange(
-                    node.text,
-                    node.runs,
-                    range.start,
-                    range.end,
-                    selectionColorValue,
-                  ),
-                },
-              })
-            }
-          >
-            {t('objectEditor.applySelection')}
-          </button>
+        </label>
+        <ToggleButton
+          label={t('objectEditor.bold')}
+          pressed={node.bold}
+          onClick={() => patch({ patch: { bold: !node.bold } })}
+        >
+          <Bold size={15} />
+        </ToggleButton>
+        <ToggleButton
+          label={t('objectEditor.italic')}
+          pressed={node.italic}
+          onClick={() => patch({ patch: { italic: !node.italic } })}
+        >
+          <Italic size={15} />
+        </ToggleButton>
+        <ToggleButton
+          label={t('objectEditor.underline')}
+          pressed={Boolean(node.underline)}
+          onClick={() => patch({ patch: { underline: !node.underline } })}
+        >
+          <Underline size={15} />
+        </ToggleButton>
+        <span className="mx-1 h-5 w-px bg-[var(--border)]" aria-hidden="true" />
+        <div role="group" aria-label={t('objectEditor.align')} className="flex items-center">
+          {(
+            [
+              ['left', AlignLeft, 'objectEditor.alignLeft'],
+              ['center', AlignCenter, 'objectEditor.alignCenter'],
+              ['right', AlignRight, 'objectEditor.alignRight'],
+            ] as const
+          ).map(([value, Icon, key]) => (
+            <ToggleButton
+              key={value}
+              label={t(key)}
+              pressed={node.align === value}
+              onClick={() => patch({ patch: { align: value } })}
+            >
+              <Icon size={15} />
+            </ToggleButton>
+          ))}
         </div>
-        {node.runs?.length ? (
-          <button
-            type="button"
-            className="text-[11px] font-semibold text-[var(--primary)]"
-            onClick={() => patch({ patch: { runs: [] } })}
-          >
-            {t('objectEditor.clearRuns')}
-          </button>
-        ) : null}
       </div>
+      <details className="group/part" open={range.end > range.start ? true : undefined}>
+        <summary className="flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-[var(--muted)] hover:text-[var(--text)] [&::-webkit-details-marker]:hidden">
+          <ChevronDown size={12} className="transition-transform group-open/part:rotate-180" />
+          {t('objectEditor.selection')}
+        </summary>
+        <div className="mt-2 space-y-2 rounded-lg bg-[var(--surface-2)]/60 p-2">
+          <p className="text-[10px] text-[var(--muted)]">
+            {t('objectEditor.selectionHint', {
+              start: range.start,
+              end: range.end,
+              color: activeColor,
+            })}
+          </p>
+          <div className="flex items-center gap-2">
+            <input
+              type="color"
+              value={selectionColorValue}
+              onChange={(event) => setSelectionColorValue(event.target.value)}
+              className="h-8 w-10 cursor-pointer rounded border border-[var(--border)] bg-transparent p-0.5"
+            />
+            <button
+              type="button"
+              className="pcs-btn flex-1 text-xs"
+              disabled={range.end <= range.start}
+              onClick={() =>
+                patch({
+                  patch: {
+                    runs: applyColorToRange(
+                      node.text,
+                      node.runs,
+                      range.start,
+                      range.end,
+                      selectionColorValue,
+                    ),
+                  },
+                })
+              }
+            >
+              {t('objectEditor.applySelection')}
+            </button>
+          </div>
+          {node.runs?.length ? (
+            <button
+              type="button"
+              className="text-[11px] font-semibold text-[var(--primary)]"
+              onClick={() => patch({ patch: { runs: [] } })}
+            >
+              {t('objectEditor.clearRuns')}
+            </button>
+          ) : null}
+        </div>
+      </details>
     </Section>
   );
 }
