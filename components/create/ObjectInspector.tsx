@@ -9,7 +9,6 @@ import {
   EyeOff,
   Image as ImageIcon,
   Lock,
-  Palette,
   Pencil,
   Shapes,
   SlidersHorizontal,
@@ -207,7 +206,8 @@ export interface ObjectInspectorProps {
     custom: boolean,
   ) => void;
   onDelete: (pageIndex: number, objectIndex: number, node: ObjNode, custom: boolean) => void;
-  onConfigureCalendar?: () => void;
+  calendarDesign?: ReactNode;
+  emptyContent?: ReactNode;
   onEditYear?: () => void;
 }
 
@@ -222,7 +222,8 @@ export function ObjectInspector({
   onEditPhoto,
   onPatch,
   onDelete,
-  onConfigureCalendar,
+  calendarDesign,
+  emptyContent,
   onEditYear,
 }: ObjectInspectorProps) {
   const { t, locale } = useT();
@@ -446,22 +447,19 @@ export function ObjectInspector({
           ) : null}
 
           {node.kind === 'calendar' ? (
-            customIds.has(node.id) || !onConfigureCalendar ? (
+            customIds.has(node.id) || !calendarDesign ? (
               <CalendarSection node={node} patch={patch} />
             ) : (
-              <div
-                data-testid="calendar-look-note"
-                className="space-y-2 rounded-xl border border-[var(--border)] p-2.5 text-xs"
+              <section
+                data-testid="calendar-look"
+                className="space-y-3 rounded-xl border border-[var(--border)] p-2.5"
               >
-                <p className="text-[var(--muted)]">{t('objectEditor.calendarLookHint')}</p>
-                <button
-                  type="button"
-                  className="pcs-btn w-full text-xs"
-                  onClick={onConfigureCalendar}
-                >
-                  <Palette size={13} /> {t('objectEditor.calendarLook')}
-                </button>
-              </div>
+                <h3 className="text-sm font-semibold">{t('create.panelCalendar')}</h3>
+                <p className="text-xs leading-snug text-[var(--muted)]">
+                  {t('objectEditor.calendarLookHint')}
+                </p>
+                <div className="space-y-4">{calendarDesign}</div>
+              </section>
             )
           ) : null}
           {node.kind === 'table' ? <TableSection node={node} patch={patch} /> : null}
@@ -555,7 +553,9 @@ export function ObjectInspector({
             </div>
           </details>
         </>
-      ) : null}
+      ) : (
+        emptyContent
+      )}
     </div>
   );
 }

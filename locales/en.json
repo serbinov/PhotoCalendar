@@ -649,7 +649,7 @@
     "replacePhoto": "Replace",
     "placement": "Position and size",
     "calendarLook": "Calendar look",
-    "calendarLookHint": "Calendar colors, font and grid are shared by all months and set in the Design tab.",
+    "calendarLookHint": "Colours, font and grid change on every month at once.",
     "allMonths": "All months",
     "confirmDeleteCalendar": "Delete the calendar from this page? The month will have no dates.",
     "label": {
@@ -909,7 +909,7 @@
     "pagesNav": "Calendar pages",
     "prevPage": "Previous page",
     "nextPage": "Next page",
-    "pageScopeHint": "What you move or change on the sheet affects this page only. The overall look is in the Design tab.",
+    "pageScopeHint": "What you move and change on the sheet affects this page only. Calendar styling changes on every month at once.",
     "pageScopeNone": "Nothing selected: style, fonts and colours on the Design tab change every month at once. Select an object on the sheet to change it on this page only.",
     "applyToAllMonths": "Apply to all months",
     "appliedToAllMonths": "Position applied to all months.",

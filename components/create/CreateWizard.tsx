@@ -141,15 +141,18 @@ const STEPS = [
   { n: 3, key: 'create.stepDownload' },
 ] as const;
 
-type EditorTab = 'photos' | 'design' | 'events';
+type EditorTab = 'photos' | 'design';
 
 const EDITOR_TABS: { id: EditorTab; key: string }[] = [
   { id: 'photos', key: 'create.tabPhotos' },
   { id: 'design', key: 'create.tabDesign' },
-  { id: 'events', key: 'create.tabEvents' },
 ];
 
 const PREVIEW_STYLE = 'warm';
+
+function randomSeed(): number {
+  return Math.floor(Math.random() * 1_000_000_000);
+}
 
 interface EditorSnapshot {
   typeId: TypeId | null;
@@ -662,7 +665,7 @@ function SelectField({
   );
 }
 
-type MobilePanel = EditorTab | 'object';
+type MobilePanel = EditorTab | 'events' | 'object';
 
 const MOBILE_PANELS: Array<{ id: MobilePanel; key: string; icon: typeof ImageIcon }> = [
   { id: 'photos', key: 'create.tabPhotos', icon: ImageIcon },
@@ -865,10 +868,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     return () => cancelAnimationFrame(frame);
   }, [step]);
   const toggleMobilePanel = (panel: MobilePanel) => {
-    if (panel !== 'object') setEditorTab(panel);
+    if (panel === 'photos' || panel === 'design') setEditorTab(panel);
+    if (panel === 'events') selectObject(null);
     setMobilePanel((current) => (current === panel ? null : panel));
   };
-  const calendarDetailsRef = useRef<HTMLDetailsElement>(null);
   const [photoEditorKey, setPhotoEditorKey] = useState<string | null>(null);
   const [objectPhotoEdit, setObjectPhotoEdit] = useState<{
     pageIndex: number;
@@ -1133,7 +1136,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       : 0;
     const design = generateDesign({
       profile,
-      seed: Math.floor(Math.random() * 1_000_000_000),
+      seed: randomSeed(),
       landscapePhotoShare,
       photoCount: photos.length,
     });
@@ -2294,6 +2297,11 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     showHint(t('create.distributedPhotos'));
   };
 
+  const firstCalendarIndex = doc
+    ? (doc.pages[pageIndex]?.objects ?? []).findIndex(
+        (node) => node.kind === 'calendar' && node.visible !== false,
+      )
+    : -1;
   const selectedNode =
     doc && objectSelection !== null ? doc.pages[pageIndex]?.objects[objectSelection] : undefined;
   const selectedIsCustom = selectedNode
@@ -2330,19 +2338,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setEditorTab('design');
     requestAnimationFrame(() => {
       document.querySelector<HTMLSelectElement>('[data-year-field] select')?.focus();
-    });
-  };
-
-  const openCalendarDesign = () => {
-    setEditorTab('design');
-    requestAnimationFrame(() => {
-      const details = calendarDetailsRef.current;
-      if (!details) return;
-      details.open = true;
-      const panel = details.closest('aside');
-      if (!panel) return;
-      const offset = details.getBoundingClientRect().top - panel.getBoundingClientRect().top - 8;
-      panel.scrollBy({ top: offset, behavior: 'smooth' });
     });
   };
 
@@ -2865,6 +2860,25 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         <p className="pcs-lead mt-3 text-[var(--muted)]">{t('create.subtitle')}</p>
       </header>
 
+      {step === 2 && profile ? (
+        <p
+          data-testid="project-summary"
+          className="mb-3 hidden flex-wrap items-baseline gap-x-2 text-sm text-[var(--muted)] sm:flex"
+        >
+          <span className="font-semibold text-[var(--text)]">
+            {typeId ? `${t(`typeName.${typeId}`)} · ` : ''}
+            {formatLabel(profile.pageTrimMm)} {t('common.mm')}
+          </span>
+          <span>
+            {t('create.downloadSummary', {
+              pages: totalPages,
+              style: style ? t(style.nameKey) : '',
+              year,
+            })}
+          </span>
+        </p>
+      ) : null}
+
       <nav
         aria-label={t('create.stepsNav')}
         className={cn(
@@ -2949,7 +2963,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               data-testid="editor-sidebar"
               className={cn(
                 'pcs-card h-fit overflow-hidden p-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:overscroll-contain',
-                mobilePanel && mobilePanel !== 'object'
+                mobilePanel === 'photos' || mobilePanel === 'design'
                   ? 'max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 max-lg:max-h-[72dvh] max-lg:overflow-y-auto max-lg:rounded-b-none max-lg:pb-40 max-lg:shadow-[0_-12px_40px_rgba(0,0,0,0.18)]'
                   : 'max-lg:hidden',
               )}
@@ -2958,7 +2972,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               <div
                 role="tablist"
                 aria-label={t('create.settings')}
-                className="sticky top-0 z-10 grid grid-cols-3 border-b border-[var(--border)] bg-[var(--surface)]"
+                className="sticky top-0 z-10 grid grid-cols-2 border-b border-[var(--border)] bg-[var(--surface)]"
               >
                 {EDITOR_TABS.map((tab) => (
                   <button
@@ -3114,36 +3128,11 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                       />
                     </label>
                   </div>
-                  <details
-                    ref={calendarDetailsRef}
-                    data-testid="design-calendar"
-                    className="rounded-lg border border-[var(--border)] p-2"
-                  >
-                    <summary className="cursor-pointer text-sm font-bold">
-                      {t('create.panelCalendar')}
-                    </summary>
-                    <div className="mt-3 space-y-4">{calendarDesignFields}</div>
-                  </details>
                   <details className="rounded-lg border border-[var(--border)] p-2">
                     <summary className="cursor-pointer text-sm font-bold">
                       {t('create.panelBadge')}
                     </summary>
                     <div className="mt-3 space-y-4">{badgeDesignFields}</div>
-                  </details>
-                </div>
-              ) : null}
-
-              {editorTab === 'events' ? (
-                <div className="space-y-3 p-3" role="tabpanel">
-                  <p className="text-xs leading-snug text-[var(--muted)]">
-                    {t('create.notesHint')}
-                  </p>
-                  {eventsFields}
-                  <details className="rounded-lg border border-[var(--border)] p-2">
-                    <summary className="cursor-pointer text-sm font-bold">
-                      {t('create.sectionNotesText')}
-                    </summary>
-                    <div className="mt-3 space-y-2">{notesTextFields}</div>
                   </details>
                 </div>
               ) : null}
@@ -3175,7 +3164,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     }
                     canApplyToAll={canApplyToAllMonths}
                     onApplyToAll={applySelectionToAllMonths}
-                    onConfigureCalendar={openCalendarDesign}
                     onEditYear={openYearSetting}
                     onDropPhoto={dropPhotoOnCanvas}
                     warnLowResolution={photoSource !== 'demo'}
@@ -3262,7 +3250,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                 data-testid="editor-inspector"
                 className={cn(
                   'flex flex-col gap-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain',
-                  mobilePanel === 'object'
+                  mobilePanel === 'object' || mobilePanel === 'events'
                     ? cn(
                         'max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 max-lg:max-h-[72dvh] max-lg:overflow-y-auto max-lg:rounded-b-none max-lg:pb-40 max-lg:shadow-[0_-12px_40px_rgba(0,0,0,0.18)]',
                         'max-lg:bg-[var(--bg)] max-lg:p-3',
@@ -3302,7 +3290,33 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   onEditPhoto={openObjectPhotoEditor}
                   onPatch={patchObject}
                   onDelete={deleteObject}
-                  onConfigureCalendar={openCalendarDesign}
+                  calendarDesign={calendarDesignFields}
+                  emptyContent={
+                    <section data-testid="events-panel" className="pcs-card space-y-3 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold">{t('create.tabEvents')}</h3>
+                        {firstCalendarIndex >= 0 ? (
+                          <button
+                            type="button"
+                            className="pcs-text-link text-xs font-semibold text-[var(--primary)]"
+                            onClick={() => selectObject(firstCalendarIndex)}
+                          >
+                            {t('create.panelCalendar')}
+                          </button>
+                        ) : null}
+                      </div>
+                      <p className="text-xs leading-snug text-[var(--muted)]">
+                        {t('create.notesHint')}
+                      </p>
+                      {eventsFields}
+                      <details className="rounded-lg border border-[var(--border)] p-2">
+                        <summary className="cursor-pointer text-sm font-bold">
+                          {t('create.sectionNotesText')}
+                        </summary>
+                        <div className="mt-3 space-y-2">{notesTextFields}</div>
+                      </details>
+                    </section>
+                  }
                   onEditYear={openYearSetting}
                 />
               </div>

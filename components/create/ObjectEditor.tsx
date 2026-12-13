@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Bold,
   CalendarDays,
@@ -140,6 +140,7 @@ export function ObjectEditor({
   const [helpOpen, setHelpOpen] = useState(false);
   const [dropTarget, setDropTarget] = useState<number | null | undefined>(undefined);
   const [viewport, setViewport] = useState({ w: 0, h: 0 });
+  const zoomFocus = useRef<{ x: number; y: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const lastRenderKey = useRef('');
@@ -272,6 +273,17 @@ export function ObjectEditor({
     !customIds.has(node.id) &&
     page !== undefined &&
     objectLabelKey(node, page, monthNames) === 'year';
+  useLayoutEffect(() => {
+    const focus = zoomFocus.current;
+    const container = containerRef.current;
+    const wrapper = wrapperRef.current;
+    if (!focus || !container || !wrapper) return;
+    zoomFocus.current = null;
+    const box = wrapper.getBoundingClientRect();
+    const view = container.getBoundingClientRect();
+    container.scrollLeft += box.left + focus.x * box.width - (view.left + view.width / 2);
+    container.scrollTop += box.top + focus.y * box.height - (view.top + view.height / 2);
+  }, [displayedWidth]);
   const canZoomOut = zoom > 1.001;
   const canZoomIn = zoom < maxZoom - 0.001;
   const fontPx =
@@ -294,6 +306,29 @@ export function ObjectEditor({
     return best;
   };
 
+  const zoomTo = (next: number) => {
+    const container = containerRef.current;
+    const wrapper = wrapperRef.current;
+    if (container && wrapper) {
+      const box = wrapper.getBoundingClientRect();
+      const view = container.getBoundingClientRect();
+      const node = selectedIndex !== null ? objects[selectedIndex] : undefined;
+      if (node && box.width > 0) {
+        const frame = objectFrameMm(node);
+        zoomFocus.current = {
+          x: (frame.x + frame.w / 2) / pageSize.w,
+          y: (frame.y + frame.h / 2) / pageSize.h,
+        };
+      } else if (box.width > 0 && box.height > 0) {
+        zoomFocus.current = {
+          x: Math.min(1, Math.max(0, (view.left + view.width / 2 - box.left) / box.width)),
+          y: Math.min(1, Math.max(0, (view.top + view.height / 2 - box.top) / box.height)),
+        };
+      }
+    }
+    onZoomChange(next);
+  };
+
   const iconBtn = 'pcs-btn pcs-btn--ghost pcs-btn--icon';
   const patchEditingText = (patch: Partial<TextNode>) => {
     if (!editingText || editingTextIndex === null) return;
@@ -304,7 +339,7 @@ export function ObjectEditor({
       <button
         type="button"
         className={iconBtn}
-        onClick={() => onZoomChange(zoom / 1.25 < 1.05 ? 1 : zoom / 1.25)}
+        onClick={() => zoomTo(zoom / 1.25 < 1.05 ? 1 : zoom / 1.25)}
         disabled={!canZoomOut}
         aria-label={t('common.zoomOut')}
         title={t('common.zoomOut')}
@@ -320,7 +355,7 @@ export function ObjectEditor({
       <button
         type="button"
         className={iconBtn}
-        onClick={() => onZoomChange(Math.min(maxZoom, zoom * 1.25))}
+        onClick={() => zoomTo(Math.min(maxZoom, zoom * 1.25))}
         disabled={!canZoomIn}
         aria-label={t('common.zoomIn')}
         title={t('common.zoomIn')}
@@ -519,7 +554,7 @@ export function ObjectEditor({
           <div
             ref={wrapperRef}
             className={cn(
-              'relative',
+              'relative shrink-0',
               zoom > 1.001 && 'mx-auto',
               displayedWidth <= 0 && 'invisible',
             )}
