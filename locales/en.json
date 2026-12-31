@@ -63,7 +63,7 @@
     "print": "Print without surprises",
     "printText": "The file already includes trim allowance and crop marks — it is ready for the print shop.",
     "ctaTitle": "A calendar for any year from your photos",
-    "ctaText": "The editor and the proof PDF are free — no sign-up needed.",
+    "ctaText": "The editor and the PDF with a watermark are free, no sign-up needed.",
     "stepsTitle": "How it works",
     "step1Title": "Choose a format",
     "step1Text": "A wall flip calendar, a desk calendar, a year poster or your own size in millimetres.",
@@ -89,26 +89,14 @@
     "seeFormats": "See formats",
     "chipLocal": "Photos never leave your device",
     "chipNoSignup": "No sign-up",
-    "chipFree": "Free proof PDF",
+    "chipFree": "Free PDF with a watermark",
     "formatsTitle": "Calendar sizes",
     "downloadTitle": "What you get",
-    "downloadSubtitle": "Building the calendar and previewing it is free. The proof PDF is free too, and the print-shop file is optional.",
+    "downloadSubtitle": "Building the calendar and previewing it is free. The PDF with a watermark is free too, the one without it is paid.",
     "tierFreeBadge": "Free",
     "tierPaid": "Paid",
     "tierSoon": "Soon",
     "tier": {
-      "free": {
-        "title": "Proof PDF",
-        "text": "To check the layout on screen, show it to family or print it at home.",
-        "point1": "All pages in one file",
-        "point2": "Low resolution, no payment"
-      },
-      "print": {
-        "title": "Print PDF",
-        "text": "A ready file you can print at home or take to a print shop.",
-        "point1": "High resolution, 300 dpi",
-        "point2": "Bleed and safe margins per format"
-      },
       "raster": {
         "title": "Images (PNG)",
         "text": "Every page as a separate file, if you want to print them like ordinary photos.",
@@ -118,7 +106,7 @@
     },
     "heroEyebrow": "For printing at home or at a print shop",
     "heroFact1": "9 sizes plus your own in mm",
-    "heroFact2": "Free proof PDF",
+    "heroFact2": "Free PDF with a watermark",
     "heroFact3": "No sign-up",
     "formatsAll": "All sizes",
     "stepsEyebrow": "Quick and simple",
@@ -965,13 +953,11 @@
     "downloadSubtitle": "Pick a page. If something is wrong, open it in the editor.",
     "editThisPage": "Edit in the editor",
     "downloadSummary": "{pages} pages · “{style}” style · {year}",
-    "qualityProof": "Proof PDF — for screen only",
     "qualityPrint": "Print-ready PDF",
     "backToEditor": "Back to editor",
     "replaceFromTray": "Pick a new photo from the list to put it on this page.",
     "styleKeepsEdits": "Style applied. Your moves and edits are kept.",
     "styleResetsPlacement": "Style applied. The layout comes from the new style; your texts and photos are kept.",
-    "qualityProofHint": "A 96 dpi file to check the layout. It is not suitable for printing: photos will look soft. The print-ready file (300 dpi) becomes available after payment.",
     "printSpecs": "Print specs",
     "photosSwapped": "Photos swapped.",
     "dragHint": "Drag a photo onto the sheet or a page in the strip. Drag page thumbnails onto each other to swap photos.",
@@ -983,16 +969,12 @@
     "tabObject": "Object",
     "unsignedArtist": "Some sheets still say “Artist: Name Surname”. It will print as it is.",
     "signArtists": "Add names",
-    "offerFreeTitle": "Proof PDF",
-    "offerFreeCta": "Download proof PDF",
     "offerUnlocked": "Unlocked",
-    "offerUnavailable": "Payment is not available yet. You can download the proof PDF for free.",
+    "offerUnavailable": "Payment is not available yet. You can download the PDF with a watermark for free.",
     "offerBuy": {
-      "print": "Buy print PDF",
       "raster": "Buy raster (PNG)"
     },
     "offerGet": {
-      "print": "Download print PDF",
       "raster": "Download raster (PNG)"
     },
     "tabStyles": "Styles",
@@ -1050,8 +1032,16 @@
         "note": "Download the PNG images, 3.2 mm bleed."
       }
     },
-    "specHint": "A second PDF comes with it: sizes, margins, drawings and thumbnails for the print shop.",
-    "specOnly": "Download the specification only"
+    "specOnly": "Download the specification only",
+    "pdfTitle": "Calendar PDF",
+    "pdfHintFree": "Full quality, up to 300 dpi. Every page of the free file has “PhotoCalendar Studio, Free version” printed across it; the paid one does not.",
+    "pdfHintClean": "Full quality, up to 300 dpi, without a watermark. The specification for the print shop comes with it.",
+    "pdfGetFree": "Download free",
+    "pdfGetClean": "Download without watermark",
+    "pdfBuyClean": "Buy without watermark",
+    "pdfGet": "Download PDF",
+    "pdfPaySoon": "Payment will be added later.",
+    "pdfFreeSuffix": "free version"
   },
   "typeName": {
     "flip": "Flip wall",

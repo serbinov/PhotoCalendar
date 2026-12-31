@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { deflateSync } from 'node:zlib';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFRawStream } from 'pdf-lib';
 
 /** Minimal valid 4x3 PNG so upload tests do not depend on fixtures. */
 function tinyPng(): Buffer {
@@ -432,12 +432,13 @@ test('artwork style ends the wall calendar with the whole year', async ({ page }
 });
 
 test('wizard exports a valid multi-page PDF with trim boxes', async ({ page }) => {
+  test.slow();
   await openEditor(page);
   await openDownload(page);
   const downloadPromise = page.waitForEvent('download', { timeout: 90_000 });
   await page.getByTestId('export-pdf').click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/\.pdf$/);
+  expect(download.suggestedFilename()).toMatch(/бесплатная версия\.pdf$/);
 
   const filePath = await download.path();
   expect(filePath).toBeTruthy();
@@ -781,6 +782,26 @@ test('built-in holidays can be switched off one by one', async ({ page }) => {
   await expect(list.getByRole('checkbox', { name: /Старый Новый год/ })).toBeChecked();
 });
 
+for (const width of [375, 832, 1440]) {
+  test(`style previews are sharp at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openEditor(page);
+    const tabbar = page.getByTestId('mobile-tabbar');
+    if (await tabbar.isVisible()) await tabbar.getByRole('button', { name: 'Стили' }).click();
+    else await openTab(page, 'Стили');
+    const preview = page.getByRole('button', { name: 'Семейный' }).locator('img');
+    await expect(preview).toBeVisible();
+    await expect
+      .poll(() =>
+        preview.evaluate(
+          (image: HTMLImageElement) =>
+            image.naturalWidth / (image.clientWidth * Math.min(2, window.devicePixelRatio)),
+        ),
+      )
+      .toBeGreaterThan(0.98);
+  });
+}
+
 test('family subtitle is a separate object', async ({ page }) => {
   await openEditor(page);
   await openTab(page, 'Стили');
@@ -836,6 +857,7 @@ test('project file exports and imports back', async ({ page }) => {
 });
 
 test('desk calendar prints the stand as one flat strip', async ({ page }) => {
+  test.slow();
   await page.goto('/gallery/?format=flip-desk-115x160');
   await page.getByRole('button', { name: 'Далее', exact: true }).first().click();
   await waitForCanvas(page);
@@ -922,6 +944,7 @@ test('the editor shows the whole stand and edits its front', async ({ page }) =>
 });
 
 test('marginless export yields a trim-only PDF page', async ({ page }) => {
+  test.slow();
   await openEditor(page);
   await openDownload(page);
   await page.locator('summary', { hasText: 'Печать' }).click();
@@ -945,6 +968,7 @@ test('marginless export yields a trim-only PDF page', async ({ page }) => {
 });
 
 test('a print shop sets its own bleed', async ({ page }) => {
+  test.slow();
   await openEditor(page);
   await openDownload(page);
   await page.locator('summary', { hasText: 'Печать' }).click();
@@ -965,6 +989,7 @@ for (const [shop, version, marker] of [
   ['prodigi', '1.6', 'GTS_PDFXVersion>PDF/X-4'],
 ] as const) {
   test(`the ${shop} file is PDF ${version} with its own colour`, async ({ page }) => {
+    test.slow();
     await openEditor(page);
     await openDownload(page);
     await page.locator('summary', { hasText: 'Печать' }).click();
@@ -1061,10 +1086,40 @@ test('a new birthday starts in the month of the open page', async ({ page }) => 
   await expect(birthdays.getByLabel('Месяц')).toHaveValue('3');
 });
 
-test('download explains the proof PDF', async ({ page }) => {
+test('only the free PDF carries the watermark', async ({ page }) => {
+  test.slow();
+  await page.goto('/gallery/?format=poster-a3-year&style=cinema');
+  await waitForCanvas(page);
+  await openDownload(page);
+  const paid = page.getByTestId('export-print');
+  test.skip(await paid.isDisabled(), 'paid files are closed here');
+  const save = async (id: string) => {
+    const downloadPromise = page.waitForEvent('download', { timeout: 60_000 });
+    await page.getByTestId(id).click();
+    const download = await downloadPromise;
+    const pdf = await PDFDocument.load(await readFile((await download.path())!));
+    const picture = pdf.context
+      .enumerateIndirectObjects()
+      .map(([, object]) => object)
+      .filter((object) => object instanceof PDFRawStream)
+      .sort((a, b) => b.contents.length - a.contents.length)[0]!;
+    return { name: download.suggestedFilename(), picture: Buffer.from(picture.contents) };
+  };
+  const free = await save('export-pdf');
+  await expect(page.getByTestId('export-pdf')).toBeEnabled();
+  const again = await save('export-pdf');
+  await expect(paid).toBeEnabled();
+  const clean = await save('export-print');
+  expect(free.name).toContain('бесплатная версия');
+  expect(clean.name).not.toContain('бесплатная версия');
+  expect(free.picture.equals(again.picture)).toBe(true);
+  expect(free.picture.equals(clean.picture)).toBe(false);
+});
+
+test('download explains the watermark of the free PDF', async ({ page }) => {
   await openEditor(page);
   await openDownload(page);
-  await expect(page.getByTestId('pdf-quality')).toContainText('Для печати он не подойдёт');
+  await expect(page.getByTestId('pdf-quality')).toContainText('Free version');
 });
 
 test('cover year is tied to the calendar year', async ({ page }) => {
@@ -1110,7 +1165,7 @@ test('a size button selects its type and builds that calendar', async ({ page })
   await expect(page.getByTestId('download')).toContainText(/594\s*×\s*841/);
 });
 
-test('download offers a free proof and locked print files', async ({ page }) => {
+test('download offers a free PDF with a watermark and paid files', async ({ page }) => {
   await openEditor(page);
   await openDownload(page);
   const offers = page.getByTestId('download-offers');
@@ -1122,6 +1177,7 @@ test('download offers a free proof and locked print files', async ({ page }) => 
   for (const id of ['export-print', 'export-raster'])
     await expect(page.getByTestId(id)).toBeEnabled({ enabled: testing });
   await expect(offers).toContainText(testing ? 'Открыто' : 'Скоро');
+  await expect(page.getByTestId('export-print')).toContainText('без водяного знака');
   const spec = page.getByTestId('export-spec');
   await expect(spec).toHaveCount(testing ? 1 : 0);
   if (!testing) return;

@@ -1,3 +1,4 @@
+import { drawWatermark, WATERMARK_FAMILY, type Watermark } from './watermark';
 import type { DrawnShape, ObjNode, Page } from '@/types';
 import type { PrintProfile, SizeMm } from '@/types/print';
 import type { Locale } from '@/lib/locales';
@@ -29,6 +30,8 @@ export interface RenderOptions {
   foldBottomMm?: number;
   /** Omit emoji-only decorations (small thumbnails skip the 466 KB emoji font). */
   skipEmoji?: boolean;
+  /** Printed over the finished page, a part of the picture. */
+  watermark?: Watermark;
 }
 
 export interface RenderedPage {
@@ -884,6 +887,7 @@ export async function renderPageToBlob(
   const fonts = document.fonts;
   if (fonts && typeof fonts.load === 'function') {
     const families = neededFontFamilies(page, options.skipEmoji);
+    if (options.watermark) families.push(WATERMARK_FAMILY);
     await Promise.all(
       fontLoadDescriptors(families).map((font) => fonts.load(font, ' 0').catch(() => undefined)),
     );
@@ -950,6 +954,9 @@ export async function renderPageToBlob(
       ctx.clip();
     }
     drawFace();
+    if (options.watermark) {
+      drawWatermark(ctx, options.watermark, trim.w * pxPerMm, trim.h * pxPerMm);
+    }
     ctx.restore();
   }
 

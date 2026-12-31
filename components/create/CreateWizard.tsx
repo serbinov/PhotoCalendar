@@ -153,6 +153,7 @@ import { ObjectInspector } from './ObjectInspector';
 import { AddObjectGrid } from './AddObjectMenu';
 import { PanelSection } from './PanelSection';
 import { DraftNumberInput } from './DraftNumberInput';
+import { FREE_WATERMARK } from '@/core/export/watermark';
 import { holidaysOf } from '@/core/events/holidays';
 
 const DRAFT_KEY = 'pcs.activeProject';
@@ -2396,12 +2397,12 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     historyGuard.current = true;
   };
 
-  const onExport = async (kind: 'proof' | 'print' | 'raster' | 'spec') => {
+  const onExport = async (kind: 'free' | 'print' | 'raster' | 'spec') => {
     if (!doc) return;
     setBusy(true);
     setBanner(t(kind === 'raster' ? 'create.exportingImages' : 'create.exporting'));
     try {
-      if (kind !== 'proof' && !flags.testDownloads && !hasEntitlement(EXPORT_SKU)) {
+      if (kind !== 'free' && !flags.testDownloads && !hasEntitlement(EXPORT_SKU)) {
         const checkout = await createCheckout(doc.id);
         if (checkout.status === 'redirect' && checkout.redirectUrl) {
           window.location.assign(checkout.redirectUrl);
@@ -2413,14 +2414,14 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         }
         setEntitled(true);
       }
-      const dpi = kind === 'proof' ? 96 : 300;
+      const dpi = 300;
       const exportProfile = getProfile(doc.printProfileId);
       const caption = (doc.meta.title || doc.meta.author || doc.meta.studio || '').trim();
       const baseName = pdfFileName(t(exportProfile.nameKey), caption, doc.calendar.year).replace(
         /\.pdf$/,
         '',
       );
-      const printFile = `${baseName}.pdf`;
+      const printFile = `${baseName}${kind === 'free' ? ` - ${t('create.pdfFreeSuffix')}` : ''}.pdf`;
       if (kind === 'raster') {
         const { exportDocumentPngs } = await import('@/core/export/exportDocument');
         const rendered = await exportDocumentPngs(doc, {
@@ -2444,6 +2445,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
           marginless: targetBleedMm(printMargins, exportProfile) === 0,
           bleedOnly: true,
           color: targetColor(printMargins),
+          watermark: kind === 'free' ? FREE_WATERMARK : undefined,
           loadImage: loadPhotoImage,
         });
         downloadFile(printFile, result.bytes, 'application/pdf');
@@ -2469,6 +2471,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       setBusy(false);
     }
   };
+
+  const paidOpen = entitled || flags.testDownloads;
+  const paidAvailable = paidOpen || flags.paymentsEnabled;
 
   const saveDraft = () => {
     if (!doc) return null;
@@ -3631,7 +3636,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                       previews={stylePreviews}
                       sheet="month"
                       widthPx={140}
-                      className="grid-cols-2"
+                      className="grid-cols-[repeat(auto-fill,minmax(max(7.5rem,22%),1fr))]"
                       onStyle={chooseStyle}
                     />
                     <button
@@ -4076,80 +4081,97 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   ) : null}
                   <div className="py-4">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="font-semibold">{t('create.offerFreeTitle')}</p>
+                      <p className="font-semibold">{t('create.pdfTitle')}</p>
                       <span className="text-[0.8125rem] font-semibold text-[var(--primary)]">
-                        {t('landing.tierFreeBadge')}
+                        {t(entitled ? 'create.offerUnlocked' : 'landing.tierFreeBadge')}
                       </span>
                     </div>
                     <p
                       data-testid="pdf-quality"
                       className="mt-1 text-sm leading-relaxed text-[var(--muted)]"
                     >
-                      {t('create.qualityProofHint')}
+                      {t(entitled ? 'create.pdfHintClean' : 'create.pdfHintFree')}
+                    </p>
+                    {entitled ? null : (
+                      <button
+                        type="button"
+                        className="pcs-btn pcs-btn--primary pcs-btn--pill mt-4 w-full"
+                        onClick={() => void onExport('free')}
+                        disabled={busy}
+                        data-testid="export-pdf"
+                      >
+                        {busy ? (
+                          <Loader2 size={16} className="animate-spin" />
+                        ) : (
+                          <FileDown size={16} />
+                        )}
+                        {t('create.pdfGetFree')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className={cn(
+                        'pcs-btn pcs-btn--pill w-full',
+                        entitled ? 'pcs-btn--primary mt-4' : 'pcs-btn--secondary mt-2',
+                      )}
+                      onClick={() => void onExport('print')}
+                      disabled={busy || !paidAvailable}
+                      data-testid="export-print"
+                    >
+                      {paidOpen ? <FileDown size={16} /> : <Lock size={16} />}
+                      {t(
+                        entitled
+                          ? 'create.pdfGet'
+                          : paidOpen
+                            ? 'create.pdfGetClean'
+                            : 'create.pdfBuyClean',
+                      )}
+                    </button>
+                    {paidAvailable ? null : (
+                      <p className="mt-2 text-center text-[0.8125rem] text-[var(--muted)]">
+                        {t('create.pdfPaySoon')}
+                      </p>
+                    )}
+                    {paidOpen ? (
+                      <button
+                        type="button"
+                        className="pcs-text-link mx-auto mt-1 flex min-h-11 items-center text-sm font-medium"
+                        onClick={() => void onExport('spec')}
+                        disabled={busy}
+                        data-testid="export-spec"
+                      >
+                        {t('create.specOnly')}
+                      </button>
+                    ) : null}
+                  </div>
+
+                  <div className="py-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-semibold">{t('landing.tier.raster.title')}</p>
+                      <span className="text-[0.8125rem] font-semibold text-[var(--muted)]">
+                        {t(
+                          paidOpen
+                            ? 'create.offerUnlocked'
+                            : paidAvailable
+                              ? 'landing.tierPaid'
+                              : 'landing.tierSoon',
+                        )}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-sm leading-relaxed text-[var(--muted)]">
+                      {t('landing.tier.raster.text')} {t('landing.tier.raster.point1')}.
                     </p>
                     <button
                       type="button"
-                      className="pcs-btn pcs-btn--primary pcs-btn--pill mt-4 w-full"
-                      onClick={() => void onExport('proof')}
-                      disabled={busy}
-                      data-testid="export-pdf"
+                      className="pcs-btn pcs-btn--secondary pcs-btn--pill mt-4 w-full"
+                      onClick={() => void onExport('raster')}
+                      disabled={busy || !paidAvailable}
+                      data-testid="export-raster"
                     >
-                      {busy ? (
-                        <Loader2 size={16} className="animate-spin" />
-                      ) : (
-                        <FileDown size={16} />
-                      )}
-                      {t('create.offerFreeCta')}
+                      {paidOpen ? <FileDown size={16} /> : <Lock size={16} />}
+                      {t(paidOpen ? 'create.offerGet.raster' : 'create.offerBuy.raster')}
                     </button>
                   </div>
-
-                  {(['print', 'raster'] as const).map((kind) => {
-                    const unlocked = entitled || flags.testDownloads;
-                    const available = unlocked || flags.paymentsEnabled;
-                    return (
-                      <div key={kind} className="py-4">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="font-semibold">{t(`landing.tier.${kind}.title`)}</p>
-                          <span className="text-[0.8125rem] font-semibold text-[var(--muted)]">
-                            {unlocked
-                              ? t('create.offerUnlocked')
-                              : flags.paymentsEnabled
-                                ? t('landing.tierPaid')
-                                : t('landing.tierSoon')}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-sm leading-relaxed text-[var(--muted)]">
-                          {t(`landing.tier.${kind}.text`)} {t(`landing.tier.${kind}.point1`)}.
-                          {kind === 'print' ? ` ${t('create.specHint')}` : ''}
-                        </p>
-                        <button
-                          type="button"
-                          className="pcs-btn pcs-btn--secondary pcs-btn--pill mt-4 w-full"
-                          onClick={() => void onExport(kind)}
-                          disabled={busy || !available}
-                          data-testid={`export-${kind}`}
-                        >
-                          {unlocked || !flags.paymentsEnabled ? (
-                            <FileDown size={16} />
-                          ) : (
-                            <Lock size={16} />
-                          )}
-                          {t(unlocked ? `create.offerGet.${kind}` : `create.offerBuy.${kind}`)}
-                        </button>
-                        {kind === 'print' && unlocked ? (
-                          <button
-                            type="button"
-                            className="pcs-btn pcs-btn--secondary pcs-btn--pill mt-2 w-full"
-                            onClick={() => void onExport('spec')}
-                            disabled={busy}
-                            data-testid="export-spec"
-                          >
-                            <FileDown size={16} /> {t('create.specOnly')}
-                          </button>
-                        ) : null}
-                      </div>
-                    );
-                  })}
                 </div>
 
                 {profile ? (

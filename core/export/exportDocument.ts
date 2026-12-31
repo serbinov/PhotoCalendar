@@ -22,6 +22,7 @@ export interface DocumentExportOptions {
   color?: PdfColor;
   loadImage: RenderOptions['loadImage'];
   maxMegapixels?: number;
+  watermark?: RenderOptions['watermark'];
 }
 
 export interface DocumentExportResult {
@@ -62,6 +63,7 @@ export async function exportDocumentPngs(
         dpi: options.dpi,
         loadImage: options.loadImage,
         maxMegapixels: options.maxMegapixels,
+        watermark: options.watermark,
         foldBottomMm: componentForPage(profile, page, index).foldBottomMm,
       }),
     );
@@ -92,6 +94,7 @@ export async function exportDocumentPdf(
       loadImage: options.loadImage,
       maxMegapixels: options.maxMegapixels,
       foldBottomMm: component.foldBottomMm,
+      watermark: options.watermark,
       ...(options.marginless ? { bleedMm: 0 } : {}),
     });
     renderedPages.push(rendered);

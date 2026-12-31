@@ -27,7 +27,11 @@ export function PosterLayoutPicker({
   return (
     <section>
       <h3 className="mb-2 text-sm font-semibold">{t('create.posterLayout')}</h3>
-      <div role="group" aria-label={t('create.posterLayout')} className="grid grid-cols-2 gap-2">
+      <div
+        role="group"
+        aria-label={t('create.posterLayout')}
+        className="grid grid-cols-[repeat(auto-fill,minmax(max(7.5rem,22%),1fr))] gap-2"
+      >
         {OPTIONS.map(({ id, key }) => (
           <button
             key={id}

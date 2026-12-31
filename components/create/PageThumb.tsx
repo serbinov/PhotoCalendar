@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 export interface PageThumbProps {
   doc: ProjectDoc;
   pageIndex: number;
+  /** Smallest drawing width; a larger place on the screen gets a larger drawing. */
   widthPx?: number;
   className?: string;
   /** Fit the whole page inside the parent box instead of keeping the page aspect. */
@@ -25,6 +26,15 @@ export interface PageThumbProps {
 }
 
 const MAX_PARALLEL_RENDERS = 3;
+const MAX_RENDER_PX = 900;
+const RENDER_STEP_PX = 40;
+
+/** Screen dots under an element, rounded up so that small resizes do not draw again. */
+function screenDots(cssPx: number): number {
+  const dots = cssPx * Math.min(2, window.devicePixelRatio || 1);
+  return Math.min(MAX_RENDER_PX, Math.ceil(dots / RENDER_STEP_PX) * RENDER_STEP_PX);
+}
+
 let activeRenders = 0;
 const waitingRenders: Array<() => void> = [];
 
@@ -48,12 +58,14 @@ async function enqueue<T>(task: () => Promise<T>): Promise<T> {
 export function PageThumb({
   doc,
   pageIndex,
-  widthPx = 380,
+  widthPx: minWidthPx = 380,
   className,
   contain = false,
   flat = false,
   eager = false,
 }: PageThumbProps) {
+  const [shownPx, setShownPx] = useState(0);
+  const widthPx = contain ? minWidthPx : Math.max(minWidthPx, shownPx);
   const profile = getProfile(doc.printProfileId);
   const page = doc.pages[pageIndex];
   const pageSize = page ? componentTrimMm(profile, page.components.kind) : profile.pageTrimMm;
@@ -95,7 +107,9 @@ export function PageThumb({
     }
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((item) => item.isIntersecting)) {
+        const shown = entries.find((item) => item.isIntersecting);
+        if (shown) {
+          setShownPx((current) => Math.max(current, screenDots(shown.boundingClientRect.width)));
           setVisible(true);
           observer.disconnect();
         }
@@ -105,6 +119,17 @@ export function PageThumb({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  useEffect(() => {
+    const element = rootRef.current;
+    if (!element || !visible || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      const dots = screenDots(entry?.contentRect.width ?? 0);
+      setShownPx((current) => Math.max(current, dots));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [visible]);
 
   useEffect(() => {
     if (!visible) return;
