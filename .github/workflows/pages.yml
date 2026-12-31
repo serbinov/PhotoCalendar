@@ -27,6 +27,8 @@ jobs:
       - name: Build static export
         env:
           NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
+          # Temporary, for testing: paid files are free for every visitor. Remove before selling.
+          NEXT_PUBLIC_TEST_DOWNLOADS: 'true'
           NEXT_TELEMETRY_DISABLED: '1'
         run: npm run build
       - uses: actions/configure-pages@v5
