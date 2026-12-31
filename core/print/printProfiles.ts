@@ -1,5 +1,6 @@
 import { PAGE_FORMATS } from './formats';
-import { DESK_TENT_RULES, DESK_TENT_SPECS, type DeskTentSpec } from './deskTentSpecs';
+import { DESK_TENT_RULES, DESK_TENT_SPECS, deskTentSpec, type DeskTentSpec } from './deskTentSpecs';
+import { withCalendarMinimums } from './printShops';
 import type { PrintComponent, PrintFamily, PrintProfile, SizeMm } from '@/types/print';
 import { clampCustomSize, customProfileId, parseCustomProfileId } from './customProfile';
 
@@ -54,7 +55,17 @@ function deskTentProfile(spec: DeskTentSpec): PrintProfile {
     family: 'desk',
     nameKey: `print.profile.${spec.id}`,
     construction: 'desk-tent',
-    components: [cover(spec.blockMm), months(spec.blockMm), backing(spec.frontMm)],
+    components: [
+      cover(spec.blockMm),
+      months(spec.blockMm),
+      {
+        kind: 'backing',
+        labelKey: 'print.component.base',
+        trimMm: spec.frontMm,
+        foldBottomMm: spec.depthMm,
+        copies: 1,
+      },
+    ],
     pageTrimMm: spec.blockMm,
     bleedMm: DESK_TENT_RULES.bleedMm,
     safeMm: DESK_TENT_RULES.safeMm,
@@ -64,7 +75,7 @@ function deskTentProfile(spec: DeskTentSpec): PrintProfile {
     padAreaMm: {
       w: spec.blockMm.w,
       h: spec.blockMm.h,
-      x: 0,
+      x: DESK_TENT_RULES.sideMm,
       y: DESK_TENT_RULES.lipMm,
     },
     deskTentSpecId: spec.id,
@@ -78,7 +89,7 @@ function deskTentProfile(spec: DeskTentSpec): PrintProfile {
   };
 }
 
-export const PRINT_PROFILES: PrintProfile[] = [
+const SHEET_PROFILES: PrintProfile[] = [
   {
     id: 'flip-a6-portrait-wall',
     family: 'flip',
@@ -506,6 +517,30 @@ export const PRINT_PROFILES: PrintProfile[] = [
     mvp: false,
   },
   {
+    id: 'poster-a1-year',
+    family: 'poster',
+    nameKey: 'print.profile.poster-a1-year',
+    construction: 'poster',
+    components: [
+      {
+        kind: 'poster',
+        labelKey: 'print.component.poster',
+        trimMm: PAGE_FORMATS['a1-portrait'],
+        copies: 1,
+      },
+    ],
+    pageTrimMm: PAGE_FORMATS['a1-portrait'],
+    bleedMm: 3,
+    safeMm: 8,
+    block: { ...POSTER_BLOCK },
+    colorMode: 'rgb-preview',
+    previewRef: '/templates/previews/poster-a1-year.svg',
+    mockup: 'poster',
+    popularity: 56,
+    paperWeightGsm: [200, 250],
+    mvp: false,
+  },
+  {
     id: 'poster-a2-year',
     family: 'poster',
     nameKey: 'print.profile.poster-a2-year',
@@ -531,6 +566,8 @@ export const PRINT_PROFILES: PrintProfile[] = [
   },
 ];
 
+export const PRINT_PROFILES: PrintProfile[] = SHEET_PROFILES.map(withCalendarMinimums);
+
 export const DEFAULT_PROFILE_ID = 'flip-a4-portrait-wall';
 
 /** Trim size of the component a page belongs to; falls back to the page trim. */
@@ -555,14 +592,7 @@ export function buildCustomProfile(family: PrintFamily, requested: SizeMm): Prin
   if (cached) return cached;
   let built: PrintProfile;
   if (family === 'desk') {
-    const lipMm = DESK_TENT_RULES.lipMm;
-    const spec: DeskTentSpec = {
-      id,
-      blockMm: size,
-      frontMm: { w: size.w, h: size.h + lipMm },
-      depthMm: Math.round(Math.min(120, Math.max(60, size.h * 0.68))),
-    };
-    const base = deskTentProfile(spec);
+    const base = deskTentProfile(deskTentSpec(id, size));
     built = { ...base, nameKey: 'print.profile.custom', previewRef: base.previewRef };
   } else if (family === 'poster') {
     const base = baseProfile('poster-a3-year');

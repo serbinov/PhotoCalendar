@@ -25,3 +25,18 @@
 | `travel.webp`        | Unsplash (исходный демо-набор)                                                                       |
 | `vineyard.webp`      | Wikimedia Commons — “Vineyard during sunrise (Unsplash).jpg”                                         |
 | `winter-snow.webp`   | Wikimedia Commons — “Clouds Over Mount Kilimanjaro (Unsplash).jpg”                                   |
+
+# Фото главной страницы (public/landing)
+
+Изображения из макета главной (Stitch), переданного владельцем проекта; уменьшены и переведены в WebP.
+
+Снимки отредактированы: сетки месяцев перерисованы на русском и английском
+(`scripts/bake-landing-photos.mjs`), а `room-*.webp` — те же снимки, с которых убран календарь
+(`scripts/bake-room-plates.mjs`).
+
+`wall-a*.webp` и `desk-*.webp` — снимки по размерам, сгенерированные владельцем проекта 30.12.2026.
+Подписи напечатаны на двух языках, все настенные календари повешены в одну комнату в общем масштабе
+(`scripts/bake-size-photos.mjs`).
+
+`sizes-*.webp` — снимки с тремя размерами в ряд того же происхождения; подписи и сетки напечатаны
+заново на двух языках тем же скриптом.

@@ -95,7 +95,6 @@ function minimalCalendar(input: {
     style: 'minimal',
     hideHeader: true,
     headerRule: input.headerRule,
-    numberAlign: 'center',
     showGridLines: false,
     showAdjacentDays: false,
     highlightToday: false,

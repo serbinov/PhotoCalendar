@@ -9,7 +9,10 @@ export type ObjectLabelKey =
   | 'monthBadge'
   | 'monthIcon'
   | 'notes'
+  | 'monthCaption'
+  | 'heading'
   | 'sprig'
+  | 'decor'
   | 'frame'
   | 'calendar'
   | 'photo';
@@ -17,11 +20,19 @@ export type ObjectLabelKey =
 const NAMED: Record<string, ObjectLabelKey> = {
   'cover-year': 'year',
   'cover-caption': 'coverCaption',
+  'stand-title': 'coverCaption',
   'cover-subtitle': 'coverSubtitle',
   'family-subtitle': 'coverSubtitle',
   'month-photo': 'photo',
+  'month-badge-fill': 'monthBadge',
   'month-badge-text': 'monthTitle',
+  'month-caption': 'monthCaption',
+  'year-heading': 'heading',
+  'month-note': 'notes',
+  'month-holiday-note': 'notes',
   'block-outline': 'frame',
+  'cover-decor': 'decor',
+  'month-layout': 'decor',
 };
 
 function inside(inner: ObjNode, outer: ObjNode): boolean {
@@ -48,8 +59,11 @@ export function objectLabelKey(
   monthNames: string[],
 ): ObjectLabelKey | null {
   const name = node.name ?? '';
+  if (node.kind === 'decor' && node.shape.startsWith('sprig')) return 'sprig';
   if (NAMED[name]) return NAMED[name];
+  if (node.cell?.slot === 'badge') return 'monthBadge';
   if (node.cell?.slot === 'label') return 'monthTitle';
+  if (node.cell?.slot === 'caption') return 'monthCaption';
   if (node.cell?.slot === 'emoji') return 'monthIcon';
   if (name.startsWith('family-sprig')) return 'sprig';
   if (node.kind === 'calendar') return 'calendar';

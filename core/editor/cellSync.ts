@@ -5,6 +5,9 @@ const LOCAL_PATCH_KEYS = new Set([
   'text',
   'runs',
   'photoId',
+  'crop',
+  'contentRotation',
+  'filters',
   'cropRect',
   'cropAuto',
   'panX',
@@ -73,7 +76,10 @@ export function syncedCellEdits(
       const scaleH = source.h > 0 ? target.h / source.h : 1;
       next.transform = clampTransformToRect(
         {
-          x: other.cell.x + (target.x - cell.x),
+          x:
+            cell.slot === 'emoji'
+              ? other.transform.x + (target.x - source.x)
+              : other.cell.x + (target.x - cell.x),
           y: other.cell.y + (target.y - cell.y),
           w: other.transform.w * scaleW,
           h: other.transform.h * scaleH,

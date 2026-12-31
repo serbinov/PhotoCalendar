@@ -1,3 +1,5 @@
+import type { DrawnShape } from './editor';
+
 export type WeekStartsOn = 0 | 1;
 
 export interface CalendarDay {
@@ -146,6 +148,10 @@ export interface CalendarLayout {
   photoScaleX?: number;
   /** Photo block height multiplier. */
   photoScaleY?: number;
+  /** Year poster: a small photo above every month, or one large photo for the whole sheet. */
+  posterLayout?: 'months' | 'single';
+  /** Print every photo in black and white. */
+  photoGrayscale?: boolean;
   /** Notes/birthdays font stack; falls back to the style font. */
   notesFontFamily?: string;
   /** Notes font scale relative to the block, 0.5..2.5. */
@@ -158,7 +164,6 @@ export interface CalendarLayout {
   showGridLines?: boolean;
   showAdjacentDays?: boolean;
   highlightToday?: boolean;
-  numberAlign?: 'left' | 'center';
   /** Draw a border around every visible block on month pages. */
   blockOutline?: boolean;
   blockOutlineColor?: string;
@@ -180,19 +185,7 @@ export interface FamilyBlockLayout {
   italic?: boolean;
 }
 
-export type BadgeStyle =
-  | 'pill'
-  | 'bar'
-  | 'brush'
-  | 'rounded'
-  | 'outline'
-  | 'underline'
-  | 'tag'
-  | 'shadow'
-  | 'double'
-  | 'flag'
-  | 'oval'
-  | 'split';
+export type BadgeStyle = 'plain' | 'pill' | 'bar' | 'rounded' | 'outline' | 'oval' | DrawnShape;
 
 export const DEFAULT_CALENDAR_LAYOUT: CalendarLayout = {
   scaleX: 1,
@@ -203,7 +196,7 @@ export const DEFAULT_CALENDAR_LAYOUT: CalendarLayout = {
   photoUnderCalendar: false,
   backgroundVisible: false,
   fontScale: 1,
-  outlineEvents: false,
+  outlineEvents: true,
   layerOrder: 'calendar-front',
   rowGapMm: 0,
   columnGapMm: 0,

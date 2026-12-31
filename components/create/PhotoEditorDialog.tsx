@@ -12,18 +12,26 @@ import type { PhotoRef } from '@/types';
 import { useT } from '@/components/ui/I18nProvider';
 import { loadPhotoImage } from '@/lib/photoImages';
 import { cn } from '@/lib/utils';
+import { drawCroppedPhoto } from '@/core/export/renderPages';
 import {
   MAX_CROP_ZOOM,
-  cropFromView,
-  effectiveCropAspect,
-  panCrop,
-  viewFromCrop,
-  zoomCrop,
+  fitWindow,
+  largestWindow,
+  moveWindow,
+  rectFromWindow,
+  resizeWindow,
+  windowFromRect,
+  windowZoom,
+  zoomWindow,
+  type CropHandle,
   type CropRect,
-  type CropView,
+  type CropWindow,
 } from '@/core/photos/cropModel';
+import { PhotoModeControl, type PhotoMode } from './PhotoModeControl';
 
 export interface PhotoEditValue {
+  /** How the picked part is placed in its frame on the page. */
+  mode: PhotoMode;
   /** Manual crop inside the image; undefined keeps the automatic crop. */
   crop?: CropRect;
   rotation: number;
@@ -48,7 +56,30 @@ export interface PhotoEditorDialogProps {
 }
 
 const PRINT_PPI = 150;
-const STAGE_PADDING = 36;
+const STAGE_PADDING = 28;
+const PREVIEW_BOX = { w: 264, h: 168 };
+
+const HANDLES: CropHandle[] = [
+  { x: -1, y: -1 },
+  { x: 0, y: -1 },
+  { x: 1, y: -1 },
+  { x: 1, y: 0 },
+  { x: 1, y: 1 },
+  { x: 0, y: 1 },
+  { x: -1, y: 1 },
+  { x: -1, y: 0 },
+];
+
+const CURSORS: Record<string, string> = {
+  '-1-1': 'nwse-resize',
+  '11': 'nwse-resize',
+  '1-1': 'nesw-resize',
+  '-11': 'nesw-resize',
+  '0-1': 'ns-resize',
+  '01': 'ns-resize',
+  '10': 'ew-resize',
+  '-10': 'ew-resize',
+};
 const FINE_LIMIT = 15;
 
 const DEFAULT_FILTERS = {
@@ -162,6 +193,8 @@ export function PhotoEditorDialog({
   const { t } = useT();
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const previewRef = useRef<HTMLCanvasElement>(null);
+  const grip = useRef<CropHandle | null>(null);
   const applyRef = useRef<HTMLButtonElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ distance: number; zoom: number } | null>(null);
@@ -171,24 +204,37 @@ export function PhotoEditorDialog({
   const [edit, setEdit] = useState<PhotoEditValue>(value);
   const [manual, setManual] = useState(Boolean(value.crop));
   const [dragging, setDragging] = useState(false);
+  const [freeShape, setFreeShape] = useState(true);
 
-  const imageAspect = photo.width && photo.height ? photo.width / photo.height : 1;
+  const imageSize = { w: Math.max(1, photo.width), h: Math.max(1, photo.height) };
   const frameAspect = frameMm.w / Math.max(0.001, frameMm.h);
-  const cropAspect = effectiveCropAspect(frameMm.w, frameMm.h, edit.rotation);
-  const [view, setView] = useState<CropView>(() =>
-    viewFromCrop(
-      value.crop ?? startCrop,
-      imageAspect,
-      effectiveCropAspect(frameMm.w, frameMm.h, value.rotation),
-    ),
-  );
-  const rect = cropFromView(view, imageAspect, cropAspect);
-  const ppi = Math.round(
-    Math.min(
-      ((rect.w * photo.width) / Math.max(1, frameMm.w)) * 25.4,
-      ((rect.h * photo.height) / Math.max(1, frameMm.h)) * 25.4,
-    ),
-  );
+  const lockedAspect = edit.mode === 'cover' || !freeShape ? frameAspect : undefined;
+  const wholeWindow = (mode: PhotoMode, rotation: number): CropWindow => {
+    const quarterTurned = Math.abs(Math.round(rotation / 90)) % 2 === 1;
+    const photoAspect = quarterTurned ? imageSize.h / imageSize.w : imageSize.w / imageSize.h;
+    return {
+      cx: 0.5,
+      cy: 0.5,
+      ...largestWindow(mode === 'cover' ? frameAspect : photoAspect, imageSize, rotation),
+    };
+  };
+  const [win, setWin] = useState<CropWindow>(() => {
+    const start = value.crop ?? (value.mode === 'cover' ? startCrop : undefined);
+    if (!start) return wholeWindow(value.mode, value.rotation);
+    return fitWindow(
+      windowFromRect(start, imageSize, value.rotation),
+      imageSize,
+      value.rotation,
+      value.mode === 'cover' ? frameAspect : undefined,
+    );
+  });
+  const rect = rectFromWindow(win, imageSize, edit.rotation);
+  const zoomValue = windowZoom(win, imageSize, edit.rotation);
+  const perInch = [
+    (win.w / Math.max(1, frameMm.w)) * 25.4,
+    (win.h / Math.max(1, frameMm.h)) * 25.4,
+  ] as const;
+  const ppi = Math.round(edit.mode === 'contain' ? Math.max(...perInch) : Math.min(...perInch));
 
   useEffect(() => {
     let cancelled = false;
@@ -221,22 +267,30 @@ export function PhotoEditorDialog({
     applyRef.current?.focus({ preventScroll: true });
   }, []);
 
-  const frame = (() => {
-    const availW = Math.max(1, stage.w - STAGE_PADDING * 2);
-    const availH = Math.max(1, stage.h - STAGE_PADDING * 2);
-    const w = Math.min(availW, availH * frameAspect);
-    const h = w / frameAspect;
-    return { x: (stage.w - w) / 2, y: (stage.h - h) / 2, w, h };
-  })();
   const radians = (edit.rotation * Math.PI) / 180;
-  const sourceW = rect.w * photo.width;
-  const sourceH = rect.h * photo.height;
-  const cos = Math.abs(Math.cos(radians));
-  const sin = Math.abs(Math.sin(radians));
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const turnedW = imageSize.w * Math.abs(cos) + imageSize.h * Math.abs(sin);
+  const turnedH = imageSize.w * Math.abs(sin) + imageSize.h * Math.abs(cos);
   const scale = Math.max(
-    (frame.w * cos + frame.h * sin) / Math.max(1, sourceW),
-    (frame.w * sin + frame.h * cos) / Math.max(1, sourceH),
+    0.0001,
+    Math.min(
+      Math.max(1, stage.w - STAGE_PADDING * 2) / turnedW,
+      Math.max(1, stage.h - STAGE_PADDING * 2) / turnedH,
+    ),
   );
+  const frame = (() => {
+    const localX = (win.cx - 0.5) * imageSize.w;
+    const localY = (win.cy - 0.5) * imageSize.h;
+    const w = win.w * scale;
+    const h = win.h * scale;
+    return {
+      x: stage.w / 2 + (localX * cos - localY * sin) * scale - w / 2,
+      y: stage.h / 2 + (localX * sin + localY * cos) * scale - h / 2,
+      w,
+      h,
+    };
+  })();
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -249,20 +303,13 @@ export function PhotoEditorDialog({
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, stage.w, stage.h);
     if (image) {
-      const naturalW = image.naturalWidth || photo.width;
-      const naturalH = image.naturalHeight || photo.height;
-      const k = scale * (photo.width / Math.max(1, naturalW));
       ctx.save();
-      ctx.translate(frame.x + frame.w / 2, frame.y + frame.h / 2);
+      ctx.translate(stage.w / 2, stage.h / 2);
       ctx.rotate(radians);
       ctx.filter = filterCss(edit);
-      ctx.drawImage(
-        image,
-        -(rect.x * naturalW + (rect.w * naturalW) / 2) * k,
-        -(rect.y * naturalH + (rect.h * naturalH) / 2) * k,
-        naturalW * k,
-        naturalH * k,
-      );
+      const w = imageSize.w * scale;
+      const h = imageSize.h * scale;
+      ctx.drawImage(image, -w / 2, -h / 2, w, h);
       ctx.restore();
     }
     ctx.save();
@@ -274,55 +321,105 @@ export function PhotoEditorDialog({
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.lineWidth = 2;
     ctx.strokeRect(frame.x, frame.y, frame.w, frame.h);
-    if (dragging) {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (const part of [1 / 3, 2 / 3]) {
-        ctx.moveTo(frame.x + frame.w * part, frame.y);
-        ctx.lineTo(frame.x + frame.w * part, frame.y + frame.h);
-        ctx.moveTo(frame.x, frame.y + frame.h * part);
-        ctx.lineTo(frame.x + frame.w, frame.y + frame.h * part);
-      }
-      ctx.stroke();
+    ctx.strokeStyle = `rgba(255, 255, 255, ${dragging ? 0.6 : 0.28})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const part of [1 / 3, 2 / 3]) {
+      ctx.moveTo(frame.x + frame.w * part, frame.y);
+      ctx.lineTo(frame.x + frame.w * part, frame.y + frame.h);
+      ctx.moveTo(frame.x, frame.y + frame.h * part);
+      ctx.lineTo(frame.x + frame.w, frame.y + frame.h * part);
     }
+    ctx.stroke();
     ctx.restore();
   });
 
-  const touchCrop = (next: CropView) => {
-    setView(next);
+  const previewScale = Math.min(PREVIEW_BOX.w / frameMm.w, PREVIEW_BOX.h / frameMm.h);
+  const previewW = Math.max(1, frameMm.w * previewScale);
+  const previewH = Math.max(1, frameMm.h * previewScale);
+
+  useEffect(() => {
+    const canvas = previewRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const ratio = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+    canvas.width = Math.round(previewW * ratio);
+    canvas.height = Math.round(previewH * ratio);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, previewW, previewH);
+    if (!image) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, previewW, previewH);
+    ctx.clip();
+    ctx.filter = filterCss(edit);
+    drawCroppedPhoto(
+      ctx,
+      image,
+      image.naturalWidth || photo.width,
+      image.naturalHeight || photo.height,
+      previewW,
+      previewH,
+      { crop: edit.mode, cropRect: rect, contentRotation: edit.rotation },
+    );
+    ctx.restore();
+  });
+
+  const touchWindow = (next: CropWindow) => {
+    setWin(next);
     setManual(true);
   };
 
-  const panByScreen = (dx: number, dy: number) => {
-    const c = Math.cos(radians);
-    const s = Math.sin(radians);
-    const localX = dx * c + dy * s;
-    const localY = -dx * s + dy * c;
-    touchCrop(
-      panCrop(
-        view,
-        -localX / scale / Math.max(1, photo.width),
-        -localY / scale / Math.max(1, photo.height),
-        imageAspect,
-        cropAspect,
-      ),
-    );
-  };
+  const moveByScreen = (dx: number, dy: number) =>
+    touchWindow(moveWindow(win, dx / scale, dy / scale, imageSize, edit.rotation));
 
-  const setZoom = (zoom: number) => touchCrop(zoomCrop(view, zoom, imageAspect, cropAspect));
+  const setZoom = (zoom: number) => touchWindow(zoomWindow(win, zoom, imageSize, edit.rotation));
 
   const setRotation = (rotation: number) => {
     setEdit((current) => ({ ...current, rotation }));
+    const turned = Math.round((rotation - edit.rotation) / 90) % 2 !== 0;
+    setWin(
+      manual
+        ? fitWindow(
+            turned && !lockedAspect ? { ...win, w: win.h, h: win.w } : win,
+            imageSize,
+            rotation,
+            lockedAspect,
+          )
+        : wholeWindow(edit.mode, rotation),
+    );
     setManual(true);
+  };
+
+  const setMode = (mode: PhotoMode) => {
+    setEdit((current) => ({ ...current, mode }));
+    setFreeShape(true);
+    setWin(
+      manual
+        ? fitWindow(win, imageSize, edit.rotation, mode === 'cover' ? frameAspect : undefined)
+        : mode === 'cover' && startCrop && edit.rotation === value.rotation
+          ? fitWindow(
+              windowFromRect(startCrop, imageSize, edit.rotation),
+              imageSize,
+              edit.rotation,
+              frameAspect,
+            )
+          : wholeWindow(mode, edit.rotation),
+    );
+  };
+
+  const setShape = (free: boolean) => {
+    setFreeShape(free);
+    if (!free) touchWindow(fitWindow(win, imageSize, edit.rotation, frameAspect));
   };
 
   const quarter = quarterOf(edit.rotation);
   const fine = Math.max(-FINE_LIMIT, Math.min(FINE_LIMIT, edit.rotation - quarter));
 
   const reset = () => {
-    setEdit({ rotation: 0, ...DEFAULT_FILTERS });
-    setView({ cx: 0.5, cy: 0.5, zoom: 1 });
+    setEdit((current) => ({ mode: current.mode, rotation: 0, ...DEFAULT_FILTERS }));
+    setWin(wholeWindow(edit.mode, 0));
     setManual(false);
   };
 
@@ -370,21 +467,21 @@ export function PhotoEditorDialog({
     }
     const step = event.shiftKey ? 40 : 8;
     const moves: Record<string, [number, number]> = {
-      ArrowLeft: [step, 0],
-      ArrowRight: [-step, 0],
-      ArrowUp: [0, step],
-      ArrowDown: [0, -step],
+      ArrowLeft: [-step, 0],
+      ArrowRight: [step, 0],
+      ArrowUp: [0, -step],
+      ArrowDown: [0, step],
     };
     const move = moves[event.key];
     if (move) {
       event.preventDefault();
-      panByScreen(move[0], move[1]);
+      moveByScreen(move[0], move[1]);
     } else if (event.key === '+' || event.key === '=') {
       event.preventDefault();
-      setZoom(view.zoom * 1.1);
+      setZoom(zoomValue * 1.1);
     } else if (event.key === '-' || event.key === '_') {
       event.preventDefault();
-      setZoom(view.zoom / 1.1);
+      setZoom(zoomValue / 1.1);
     }
   });
 
@@ -395,7 +492,7 @@ export function PhotoEditorDialog({
   }, []);
 
   const onWheelZoom = useEffectEvent((deltaY: number) => {
-    setZoom(view.zoom * Math.exp(-deltaY * 0.0015));
+    setZoom(zoomValue * Math.exp(-deltaY * 0.0015));
   });
 
   useEffect(() => {
@@ -409,17 +506,19 @@ export function PhotoEditorDialog({
     return () => element.removeEventListener('wheel', onWheel);
   }, []);
 
-  const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+  const onPointerDown = (event: ReactPointerEvent<HTMLElement>, handle: CropHandle | null) => {
+    event.preventDefault();
+    if (!pointers.current.size) grip.current = handle;
     event.currentTarget.setPointerCapture(event.pointerId);
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
-      pinch.current = { distance: Math.hypot(a!.x - b!.x, a!.y - b!.y), zoom: view.zoom };
+      pinch.current = { distance: Math.hypot(a!.x - b!.x, a!.y - b!.y), zoom: zoomValue };
     }
     setDragging(true);
   };
 
-  const onPointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+  const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
     const previous = pointers.current.get(event.pointerId);
     if (!previous) return;
     const next = { x: event.clientX, y: event.clientY };
@@ -430,13 +529,32 @@ export function PhotoEditorDialog({
       setZoom(pinch.current.zoom * (distance / Math.max(1, pinch.current.distance)));
       return;
     }
-    panByScreen(next.x - previous.x, next.y - previous.y);
+    const dx = next.x - previous.x;
+    const dy = next.y - previous.y;
+    if (grip.current) {
+      touchWindow(
+        resizeWindow(
+          win,
+          grip.current,
+          dx / scale,
+          dy / scale,
+          imageSize,
+          edit.rotation,
+          lockedAspect,
+        ),
+      );
+    } else {
+      moveByScreen(dx, dy);
+    }
   };
 
-  const onPointerUp = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+  const onPointerUp = (event: ReactPointerEvent<HTMLElement>) => {
     pointers.current.delete(event.pointerId);
     if (pointers.current.size < 2) pinch.current = null;
-    if (!pointers.current.size) setDragging(false);
+    if (!pointers.current.size) {
+      grip.current = null;
+      setDragging(false);
+    }
   };
 
   const slider = (
@@ -479,20 +597,42 @@ export function PhotoEditorDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="photo-editor-title"
-        className="flex max-h-[96vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-[var(--bg)] shadow-2xl lg:grid lg:h-[min(86vh,760px)] lg:grid-cols-[minmax(0,1fr)_300px]"
+        className="flex max-h-[96vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-[var(--bg)] shadow-2xl lg:grid lg:h-[min(86vh,760px)] lg:grid-cols-[minmax(0,1fr)_320px]"
       >
-        <div className="relative flex min-h-[48vh] flex-col bg-[#14161f] lg:min-h-0">
+        <div className="relative flex min-h-[42vh] flex-col bg-[#14161f] lg:min-h-0">
           <div ref={stageRef} className="relative min-h-0 flex-1">
             <canvas
               ref={canvasRef}
               data-testid="photo-editor-stage"
               aria-label={t('photoEditor.stage')}
-              className="absolute inset-0 h-full w-full cursor-grab touch-none active:cursor-grabbing"
-              onPointerDown={onPointerDown}
+              className="absolute inset-0 h-full w-full cursor-move touch-none"
+              onPointerDown={(event) => onPointerDown(event, null)}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
             />
+            {image
+              ? HANDLES.filter((handle) => !lockedAspect || (handle.x !== 0 && handle.y !== 0)).map(
+                  (handle) => (
+                    <span
+                      key={`${handle.x}${handle.y}`}
+                      data-testid={`crop-handle${handle.x}${handle.y}`}
+                      className="absolute flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center"
+                      style={{
+                        left: frame.x + (frame.w * (handle.x + 1)) / 2,
+                        top: frame.y + (frame.h * (handle.y + 1)) / 2,
+                        cursor: CURSORS[`${handle.x}${handle.y}`],
+                      }}
+                      onPointerDown={(event) => onPointerDown(event, handle)}
+                      onPointerMove={onPointerMove}
+                      onPointerUp={onPointerUp}
+                      onPointerCancel={onPointerUp}
+                    >
+                      <span className="h-4 w-4 rounded-full border-2 border-[var(--canvas-accent)] bg-white shadow" />
+                    </span>
+                  ),
+                )
+              : null}
             {!image ? (
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-sm text-white/80">
                 {failed ? (
@@ -525,12 +665,48 @@ export function PhotoEditorDialog({
             </button>
           </div>
 
+          <PhotoModeControl value={edit.mode} onChange={setMode} />
+
           <div className="space-y-2">
+            <p className="pcs-label">{t('photoEditor.onSheet')}</p>
+            <div className="flex justify-center rounded-[var(--radius-lg)] bg-[var(--surface-3)] p-3">
+              <canvas
+                ref={previewRef}
+                data-testid="photo-editor-preview"
+                role="img"
+                aria-label={t('photoEditor.onSheet')}
+                className="shadow-[var(--shadow)]"
+                style={{ width: previewW, height: previewH }}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2 border-t border-[var(--border)] pt-3">
+            {edit.mode === 'cover' ? null : (
+              <div className="flex gap-1.5" role="group" aria-label={t('photoEditor.shape')}>
+                {[true, false].map((free) => (
+                  <button
+                    key={String(free)}
+                    type="button"
+                    aria-pressed={freeShape === free}
+                    onClick={() => setShape(free)}
+                    className={cn(
+                      'min-h-9 flex-1 rounded-full border px-3 text-xs font-semibold transition',
+                      freeShape === free
+                        ? 'border-[var(--primary)] text-[var(--primary)]'
+                        : 'border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)]',
+                    )}
+                  >
+                    {t(free ? 'photoEditor.shapeFree' : 'photoEditor.shapeFrame')}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 className="pcs-btn pcs-btn--icon"
-                onClick={() => setZoom(view.zoom / 1.2)}
+                onClick={() => setZoom(zoomValue / 1.2)}
                 aria-label={t('photoEditor.zoomOut')}
                 title={t('photoEditor.zoomOut')}
               >
@@ -539,18 +715,18 @@ export function PhotoEditorDialog({
               <div className="flex-1">
                 {slider(
                   t('photoEditor.zoom'),
-                  Number(view.zoom.toFixed(2)),
+                  Number(zoomValue.toFixed(2)),
                   1,
                   MAX_CROP_ZOOM,
                   0.01,
-                  `${Math.round(view.zoom * 100)}%`,
+                  `${Math.round(zoomValue * 100)}%`,
                   setZoom,
                 )}
               </div>
               <button
                 type="button"
                 className="pcs-btn pcs-btn--icon"
-                onClick={() => setZoom(view.zoom * 1.2)}
+                onClick={() => setZoom(zoomValue * 1.2)}
                 aria-label={t('photoEditor.zoomIn')}
                 title={t('photoEditor.zoomIn')}
               >
@@ -612,7 +788,7 @@ export function PhotoEditorDialog({
                   aria-pressed={activePreset === preset.id}
                   onClick={() => applyPreset(preset)}
                   className={cn(
-                    'rounded-full border px-2.5 py-1 text-[11px] font-semibold transition',
+                    'min-h-8 rounded-full border px-3 text-xs font-semibold transition',
                     activePreset === preset.id
                       ? 'border-[var(--primary)] bg-[var(--primary)] text-white'
                       : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)]',
@@ -651,10 +827,11 @@ export function PhotoEditorDialog({
             )}
           </div>
 
-          <div className="mt-auto space-y-2 border-t border-[var(--border)] pt-3">
-            <button type="button" className="pcs-btn w-full text-xs" onClick={reset}>
-              <Undo2 size={14} /> {t('photoEditor.reset')}
-            </button>
+          <button type="button" className="pcs-btn w-full text-xs" onClick={reset}>
+            <Undo2 size={14} /> {t('photoEditor.reset')}
+          </button>
+
+          <div className="sticky -bottom-4 -mx-4 -mb-4 mt-auto border-t border-[var(--border)] bg-[var(--bg)] p-4">
             <div className="flex gap-2">
               <button type="button" className="pcs-btn flex-1" onClick={onCancel}>
                 {t('photoEditor.cancel')}

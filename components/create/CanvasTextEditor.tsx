@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { TextNode } from '@/types';
+import { fontWeightOf, withEvenDigits } from '@/core/editor/fonts';
 import { textSpans } from '@/core/editor/textRuns';
 
 export interface CanvasTextSelection {
@@ -127,6 +128,18 @@ export function CanvasTextEditor({
     }
   }, [node.text, node.runs, node.color]);
 
+  useEffect(() => {
+    const element = editorRef.current;
+    if (!element) return;
+    element.focus({ preventScroll: true });
+    if (selectionRef.current.end > selectionRef.current.start) return;
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    range.collapse(false);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+  }, []);
+
   const reportSelection = () => {
     const element = editorRef.current;
     if (!element) return;
@@ -176,12 +189,12 @@ export function CanvasTextEditor({
         aria-multiline="true"
         className="w-full cursor-text whitespace-pre-wrap break-words outline-none"
         style={{
-          fontFamily: node.fontFamily,
+          fontFamily: withEvenDigits(node.fontFamily),
           fontSize: `${Math.max(4, fontPx)}px`,
           lineHeight: node.lineHeight,
           color: node.color,
           textAlign: node.align,
-          fontWeight: node.bold ? 700 : 400,
+          fontWeight: fontWeightOf(node.bold, node.fontWeight),
           fontStyle: node.italic ? 'italic' : 'normal',
           textDecoration: node.underline ? 'underline' : 'none',
           caretColor: node.color,

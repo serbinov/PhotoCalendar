@@ -23,6 +23,8 @@ export interface PrintComponent {
   trimMm: SizeMm;
   /** Optional dieline reference (SVG file under public/templates). */
   dielineRef?: string;
+  /** Bottom panel of a folded stand: `trimMm` is one face, the back face repeats it turned by 180°. */
+  foldBottomMm?: number;
   /** Number of printed copies of this component. */
   copies: number;
 }

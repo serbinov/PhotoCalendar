@@ -10,14 +10,13 @@ for (const viewport of ['tablet', 'mobile'] as const) {
       const strip = await page
         .getByRole('navigation', { name: 'Страницы календаря' })
         .boundingBox();
-      const bar = await page
-        .getByRole('button', { name: 'Далее: скачать' })
-        .locator('xpath=ancestor::div[contains(@class,"sticky")][1]')
-        .boundingBox();
+      const bar = await page.getByTestId('mobile-tabbar').boundingBox();
       expect(strip).not.toBeNull();
       expect(bar).not.toBeNull();
       expect(strip!.y + strip!.height).toBeLessThanOrEqual(bar!.y);
       expect(strip!.y + strip!.height).toBeLessThanOrEqual(VIEWPORTS[viewport].height);
+      expect(bar!.y + bar!.height).toBeLessThanOrEqual(VIEWPORTS[viewport].height + 1);
+      await expect(page.getByRole('button', { name: 'Далее: скачать' })).toBeInViewport();
       expect(await hasHorizontalOverflow(page)).toBe(false);
     });
   });

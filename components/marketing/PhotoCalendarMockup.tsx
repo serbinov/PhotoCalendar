@@ -64,7 +64,7 @@ export function PhotoCalendarMockup({
             ))}
           </div>
         ) : null}
-        <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[9px] font-extrabold tracking-wide text-[#512dcb] shadow-sm">
+        <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[9px] font-extrabold tracking-wide text-[#7a2843] shadow-sm">
           {year}
         </span>
       </div>
@@ -76,14 +76,14 @@ export function PhotoCalendarMockup({
         )}
       >
         <div className="flex items-baseline justify-between">
-          <span className="text-[9px] font-extrabold uppercase tracking-[0.1em] text-[#1e1e24]">
+          <span className="text-[9px] font-extrabold uppercase tracking-[0.1em] text-[#1e1b1c]">
             {title}
           </span>
-          <span className="text-[7px] font-semibold text-[#8a8794]">{year}</span>
+          <span className="text-[7px] font-semibold text-[var(--muted)]">{year}</span>
         </div>
         <div className="mt-0.5 grid min-h-0 flex-1 grid-cols-7 grid-rows-[auto_repeat(6,minmax(0,1fr))] items-center gap-y-0 overflow-hidden text-center">
           {headers.map((label, i) => (
-            <span key={`w-${i}`} className="text-[5.5px] font-bold uppercase text-[#a8a4b0]">
+            <span key={`w-${i}`} className="text-[5.5px] font-bold uppercase text-[var(--muted)]">
               {label}
             </span>
           ))}
@@ -92,8 +92,8 @@ export function PhotoCalendarMockup({
               key={day.iso + index}
               className={cn(
                 'text-[6.5px] font-medium leading-none tabular-nums',
-                day.isCurrentMonth ? 'text-[#3a3744]' : 'text-[#c9c6d0]',
-                day.isCurrentMonth && day.isWeekend && 'text-[#e11d48]',
+                day.isCurrentMonth ? 'text-[var(--text)]' : 'text-[var(--muted)]/60',
+                day.isCurrentMonth && day.isWeekend && 'text-[var(--primary)]',
               )}
             >
               {day.date}

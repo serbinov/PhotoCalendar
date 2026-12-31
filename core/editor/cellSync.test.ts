@@ -83,6 +83,19 @@ describe('poster month cells', () => {
     }
   });
 
+  it('keeps every icon next to its own month name when one icon moves', () => {
+    const objects = posterObjects();
+    const index = objects.findIndex((node) => node.cell?.slot === 'emoji');
+    const icon = objects[index]!;
+    const synced = syncedCellEdits(objects, index, {
+      transform: { ...icon.transform, x: icon.transform.x - 1 },
+    });
+    expect(synced).toHaveLength(11);
+    for (const item of synced) {
+      expect(item.edit.transform!.x - item.node.transform.x).toBeCloseTo(-1, 5);
+    }
+  });
+
   it('never copies text, photos or crops to other months', () => {
     const objects = posterObjects();
     const label = objects.findIndex((node) => node.cell?.slot === 'label');

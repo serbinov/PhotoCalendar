@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { ObjNode, ObjectEdit, ObjectTransform, ProjectDoc, TextNode } from '@/types';
 import { useT } from '@/components/ui/I18nProvider';
+import { unfoldedStand } from '@/core/print/deskTentSpecs';
 import { getProfile } from '@/core/print/printProfiles';
 import { renderPageToBlob } from '@/core/export/renderPages';
 import { clampTransformToPage, objectFrameMm, objectType } from '@/core/editor/objectRules';
@@ -28,10 +29,23 @@ import { isLowResolution, photoPrintDpi } from '@/core/photos/printResolution';
 import { cn } from '@/lib/utils';
 import { BoxDragOverlay, type DragBox } from './BoxDragOverlay';
 import { EDITOR_FONTS } from './editorFonts';
+import type { PhotoMode } from './PhotoModeControl';
+import { PhotoToolbar, photoToolbarPlace } from './PhotoToolbar';
+import { SheetDimensions } from './SheetDimensions';
+import { StandCreases, StandPanels } from './StandStrip';
 import { CanvasTextEditor, type CanvasTextSelection } from './CanvasTextEditor';
 
 const MAX_ZOOM_PERCENT = 300;
 const MAX_RENDER_PIXELS = 36_000_000;
+
+/** Space the corner buttons need on each side of the sheet, in CSS pixels. */
+const CORNER_BUTTONS_PX = 164;
+const SHEET_MARGIN_PX = 20;
+/** Room for the size lines above and beside the sheet. */
+const DIMENSIONS_PX = 28;
+const BUTTON_ROW_PX = 60;
+/** Room for the stand panel names beside the sheet. */
+const PANEL_NAMES_PX = 156;
 
 export const PHOTO_DRAG_TYPE = 'application/x-pcal-photo';
 
@@ -58,9 +72,13 @@ export interface ObjectEditorProps {
   onZoomChange: (zoom: number) => void;
   onBoundary?: (edge: 'page' | 'cell') => void;
   toolbarStart?: ReactNode;
-  tall?: boolean;
+  className?: string;
   onEditYear?: () => void;
   onDropPhoto?: (objectIndex: number | null, photoId: string) => void;
+  onEditPhoto?: (objectIndex: number) => void;
+  onPhotoMode?: (objectIndex: number, mode: PhotoMode) => void;
+  onTurnPhoto?: (objectIndex: number) => void;
+  onReplacePhoto?: () => void;
   warnLowResolution?: boolean;
 }
 
@@ -89,6 +107,13 @@ function normalize(
   };
 }
 
+/** Small decoration is caught before the photo it peeks out from. */
+function hitLayer(node: ObjNode, page: { w: number; h: number }): number {
+  const { w, h } = node.transform;
+  const small = node.kind === 'decor' && w * h < page.w * page.h * 0.1;
+  return Math.max(1, 1000 + Math.round(node.z * 100) + (small ? 10 : 0));
+}
+
 export function ObjectEditor({
   doc,
   pageIndex,
@@ -104,9 +129,13 @@ export function ObjectEditor({
   onZoomChange,
   onBoundary,
   toolbarStart,
-  tall,
+  className,
   onEditYear,
   onDropPhoto,
+  onEditPhoto,
+  onPhotoMode,
+  onTurnPhoto,
+  onReplacePhoto,
   warnLowResolution,
 }: ObjectEditorProps) {
   const { t } = useT();
@@ -114,7 +143,7 @@ export function ObjectEditor({
   const [loading, setLoading] = useState(true);
   const [helpOpen, setHelpOpen] = useState(false);
   const [dropTarget, setDropTarget] = useState<number | null | undefined>(undefined);
-  const [viewport, setViewport] = useState({ w: 0, h: 0 });
+  const [area, setArea] = useState({ w: 0, h: 0 });
   const zoomFocus = useRef<{ x: number; y: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -125,18 +154,29 @@ export function ObjectEditor({
   const profile = getProfile(doc.printProfileId);
   const component = profile.components.find((item) => item.kind === page?.components.kind);
   const pageSize = component?.trimMm ?? profile.pageTrimMm;
+  const stand = component?.foldBottomMm ? component : undefined;
+  const sheetSize = unfoldedStand(stand)?.trimMm ?? pageSize;
   const pageAspect = pageSize.w / Math.max(0.001, pageSize.h);
-  const availableWidth = Math.max(0, viewport.w);
-  const availableHeight = Math.max(0, viewport.h);
+  const sheetAspect = sheetSize.w / Math.max(0.001, sheetSize.h);
+  const freeHeight = area.h - SHEET_MARGIN_PX - DIMENSIONS_PX;
+  const corners = area.w - freeHeight * sheetAspect >= CORNER_BUTTONS_PX * 2;
+  const stackedTextBar = !corners && area.w < 460 && editingTextIndex !== null;
+  const paddingTop = corners
+    ? DIMENSIONS_PX
+    : BUTTON_ROW_PX + SHEET_MARGIN_PX + (stackedTextBar ? BUTTON_ROW_PX - SHEET_MARGIN_PX : 0);
+  const paddingSide = DIMENSIONS_PX;
+  const paddingBottom = area.w < 480 ? 12 : SHEET_MARGIN_PX;
+  const availableWidth = Math.max(0, area.w - paddingSide * 2);
+  const availableHeight = Math.max(0, area.h - paddingTop - paddingBottom);
   const fitWidth =
     availableWidth > 0 && availableHeight > 0
-      ? Math.max(80, Math.min(availableWidth, availableHeight * pageAspect))
+      ? Math.max(80, Math.min(availableWidth, availableHeight * sheetAspect))
       : 0;
   const displayedWidth = fitWidth > 0 ? Math.round(fitWidth * zoom) : 0;
   const fitPercent = fitWidth > 0 ? (fitWidth / ((pageSize.w / 25.4) * 96)) * 100 : 100;
   const zoomPercent = Math.round(fitPercent * zoom);
   const maxZoom = Math.max(4, MAX_ZOOM_PERCENT / Math.max(1, fitPercent));
-  const pageInches = (pageSize.w / 25.4) * (pageSize.h / 25.4);
+  const pageInches = (sheetSize.w / 25.4) * (sheetSize.h / 25.4);
   const renderDpi =
     zoom > 1
       ? Math.round(
@@ -170,21 +210,7 @@ export function ObjectEditor({
     const element = containerRef.current;
     if (!element || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
-      const style = getComputedStyle(element);
-      const insetX =
-        parseFloat(style.paddingLeft) +
-        parseFloat(style.paddingRight) +
-        parseFloat(style.borderLeftWidth) +
-        parseFloat(style.borderRightWidth);
-      const insetY =
-        parseFloat(style.paddingTop) +
-        parseFloat(style.paddingBottom) +
-        parseFloat(style.borderTopWidth) +
-        parseFloat(style.borderBottomWidth);
-      setViewport({
-        w: Math.round(element.offsetWidth - insetX),
-        h: Math.round(element.offsetHeight - insetY),
-      });
+      setArea({ w: element.offsetWidth, h: element.offsetHeight });
     });
     observer.observe(element);
     return () => observer.disconnect();
@@ -205,6 +231,7 @@ export function ObjectEditor({
           loadImage: loadPhotoImage,
           bleedMm: 0,
           trimMm: pageSize,
+          foldBottomMm: stand?.foldBottomMm,
         });
         if (cancelled) return;
         const created = URL.createObjectURL(rendered.blob);
@@ -220,7 +247,18 @@ export function ObjectEditor({
     return () => {
       cancelled = true;
     };
-  }, [doc, renderPage, profile, locale, zoom, renderDpi, pageSize, pageIndex, editingTextIndex]);
+  }, [
+    doc,
+    renderPage,
+    profile,
+    locale,
+    zoom,
+    renderDpi,
+    pageSize,
+    stand,
+    pageIndex,
+    editingTextIndex,
+  ]);
 
   useEffect(
     () => () => {
@@ -231,7 +269,23 @@ export function ObjectEditor({
   );
 
   const objects = page?.objects ?? [];
-  const selectedNode = selectedIndex !== null ? objects[selectedIndex] : undefined;
+  const selectedPhoto = selectedIndex !== null ? objects[selectedIndex] : undefined;
+  const photoBar =
+    onEditPhoto &&
+    selectedIndex !== null &&
+    selectedPhoto?.kind === 'photo' &&
+    selectedPhoto.visible !== false &&
+    doc.photos.some((photo) => photo.id === selectedPhoto.photoId) &&
+    displayedWidth > 0
+      ? {
+          node: selectedPhoto,
+          index: selectedIndex,
+          ...photoToolbarPlace(normalize(selectedPhoto, pageSize), {
+            w: displayedWidth,
+            h: displayedWidth / pageAspect,
+          }),
+        }
+      : null;
   const isLinkedYear = (node: ObjNode) =>
     Boolean(onEditYear) &&
     node.kind === 'text' &&
@@ -259,7 +313,7 @@ export function ObjectEditor({
     const bounds = wrapperRef.current?.getBoundingClientRect();
     if (!bounds || bounds.width <= 0) return null;
     const x = ((clientX - bounds.left) / bounds.width) * pageSize.w;
-    const y = ((clientY - bounds.top) / bounds.height) * pageSize.h;
+    const y = ((clientY - bounds.top) / bounds.height) * sheetSize.h;
     let best: number | null = null;
     objects.forEach((node, index) => {
       if (node.kind !== 'photo' || node.visible === false) return;
@@ -282,7 +336,7 @@ export function ObjectEditor({
         const frame = objectFrameMm(node);
         zoomFocus.current = {
           x: (frame.x + frame.w / 2) / pageSize.w,
-          y: (frame.y + frame.h / 2) / pageSize.h,
+          y: (frame.y + frame.h / 2) / sheetSize.h,
         };
       } else if (box.width > 0 && box.height > 0) {
         zoomFocus.current = {
@@ -294,7 +348,10 @@ export function ObjectEditor({
     onZoomChange(next);
   };
 
-  const iconBtn = 'pcs-btn pcs-btn--ghost pcs-btn--icon';
+  const iconBtn =
+    'pcs-btn pcs-btn--ghost pcs-btn--icon rounded-full! size-9! pointer-coarse:size-10!';
+  const pill =
+    'pointer-events-auto flex items-center rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5';
   const patchEditingText = (patch: Partial<TextNode>) => {
     if (!editingText || editingTextIndex === null) return;
     onPatch(pageIndex, editingTextIndex, editingText, { patch }, customIds.has(editingText.id));
@@ -305,7 +362,7 @@ export function ObjectEditor({
   };
 
   const zoomControls = (
-    <div className="flex items-center gap-0.5">
+    <div className={pill}>
       <button
         type="button"
         className={iconBtn}
@@ -314,11 +371,14 @@ export function ObjectEditor({
         aria-label={t('common.zoomOut')}
         title={t('common.zoomOut')}
       >
-        <Minus size={14} />
+        <Minus size={16} />
       </button>
       <span
         data-testid="page-zoom-percent"
-        className="min-w-[44px] text-center text-xs font-semibold tabular-nums"
+        className={cn(
+          'min-w-[44px] text-center font-mono text-xs font-semibold tabular-nums',
+          area.w < 420 && 'hidden',
+        )}
       >
         {zoomPercent}%
       </span>
@@ -330,56 +390,89 @@ export function ObjectEditor({
         aria-label={t('common.zoomIn')}
         title={t('common.zoomIn')}
       >
-        <Plus size={14} />
+        <Plus size={16} />
       </button>
+    </div>
+  );
+
+  const extraControls = (
+    <div className={cn(pill, 'relative')}>
       <button
         type="button"
-        className={cn(iconBtn, 'hidden! xl:inline-flex!')}
+        className={iconBtn}
         onClick={() => onZoomChange(1)}
         disabled={!canZoomOut}
         aria-label={t('objectEditor.fit')}
         title={t('objectEditor.fit')}
       >
-        <Maximize2 size={14} />
+        <Maximize2 size={16} />
       </button>
-      <span className="mx-1 hidden h-5 w-px bg-[var(--border)] sm:block" />
       <button
         type="button"
-        className={cn(iconBtn, 'hidden! sm:inline-flex!')}
+        className={iconBtn}
         onClick={() => setHelpOpen((value) => !value)}
         aria-expanded={helpOpen}
         aria-label={t('objectEditor.help')}
         title={t('objectEditor.help')}
       >
-        <HelpCircle size={15} />
+        <HelpCircle size={16} />
       </button>
+      {helpOpen ? (
+        <div
+          role="note"
+          className={cn(
+            'absolute right-0 w-72 max-w-[calc(100vw-3rem)] space-y-2 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-3 text-[0.8125rem] leading-snug text-[var(--muted)] shadow-[var(--shadow-lift)]',
+            corners ? 'bottom-full mb-2' : 'top-full mt-2',
+          )}
+        >
+          <p>{t('objectEditor.frameHint')}</p>
+          <p>{t('objectEditor.hotkeysHint')}</p>
+        </div>
+      ) : null}
     </div>
   );
 
-  const selectionTools =
-    selectedNode && selectedIndex !== null ? (
-      <>
-        <span className="mr-1 hidden text-xs font-semibold text-[var(--muted)] sm:inline">
-          {t('objectEditor.selected')}: {labelFor(selectedNode)}
-        </span>
-      </>
-    ) : null;
+  const editedCenter = editingText
+    ? (editingText.transform.y + editingText.transform.h / 2) / sheetSize.h
+    : 1;
 
   return (
-    <div className="space-y-2">
+    <div
+      className={cn(
+        'relative overflow-hidden rounded-[var(--radius-card)] bg-[var(--surface-3)]',
+        className,
+      )}
+    >
       <div
         data-testid="canvas-toolbar"
-        className="relative flex min-h-[52px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2"
+        className={cn(
+          'pointer-events-none absolute z-10',
+          corners ? 'inset-3' : 'inset-x-2 top-2 flex items-center justify-between gap-1.5',
+        )}
       >
         {editingTextIndex !== null ? (
-          <div data-testid="text-format-bar" className="flex min-w-0 flex-1 items-center gap-1">
+          <div
+            data-testid="text-format-bar"
+            className={cn(
+              pill,
+              'min-w-0 gap-1 pl-2',
+              corners
+                ? 'absolute left-1/2 w-max max-w-full -translate-x-1/2 shadow-[var(--shadow-lift)]'
+                : 'flex-1',
+              stackedTextBar && 'flex-wrap rounded-[1.375rem]! p-1.5',
+              corners && (editedCenter > 0.5 ? 'top-0' : 'bottom-0'),
+            )}
+          >
             {editingText ? (
               <>
                 <select
                   aria-label={t('objectEditor.font')}
                   value={editingText.fontFamily}
                   onChange={(event) => patchEditingText({ fontFamily: event.target.value })}
-                  className="h-8 min-w-0 max-w-[9rem] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-1.5 text-xs"
+                  className={cn(
+                    'h-9 min-w-0 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 text-[0.8125rem]',
+                    stackedTextBar ? 'basis-full' : 'max-w-[10rem]',
+                  )}
                 >
                   {!EDITOR_FONTS.some((font) => font.value === editingText.fontFamily) ? (
                     <option value={editingText.fontFamily}>—</option>
@@ -402,7 +495,7 @@ export function ObjectEditor({
                     if (Number.isFinite(value) && value > 0)
                       patchEditingText({ fontSizePt: value });
                   }}
-                  className="h-8 w-14 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-1.5 text-xs tabular-nums"
+                  className="h-9 w-14 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 text-[0.8125rem] tabular-nums"
                 />
                 <input
                   type="color"
@@ -411,7 +504,7 @@ export function ObjectEditor({
                   onChange={(event) =>
                     patchEditingText({ color: event.target.value, runs: undefined })
                   }
-                  className="h-8 w-8 shrink-0 cursor-pointer rounded-lg border border-[var(--border)] bg-transparent p-0.5"
+                  className="h-9 w-9 shrink-0 cursor-pointer rounded-full border border-[var(--border)] bg-transparent p-0.5"
                 />
                 <button
                   type="button"
@@ -445,7 +538,7 @@ export function ObjectEditor({
             ) : null}
             <button
               type="button"
-              className="pcs-btn pcs-btn--primary ml-auto shrink-0 text-xs"
+              className="pcs-btn pcs-btn--primary ml-auto shrink-0 rounded-full! text-[0.8125rem]"
               onClick={() => onEditText(null)}
             >
               <Check size={14} />
@@ -453,36 +546,34 @@ export function ObjectEditor({
             </button>
           </div>
         ) : (
-          <div className="flex min-w-0 items-center gap-2">
-            {toolbarStart}
-            {selectionTools ? (
-              <div data-testid="selection-actions" className="flex items-center gap-0.5">
-                {selectionTools}
-              </div>
+          <>
+            {toolbarStart ? (
+              <div className={cn(pill, corners && 'absolute left-0 top-0')}>{toolbarStart}</div>
             ) : null}
-          </div>
+            {corners ? (
+              <>
+                <div className="absolute right-0 top-0">{zoomControls}</div>
+                <div className="absolute bottom-0 right-0">{extraControls}</div>
+              </>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                {zoomControls}
+                {extraControls}
+              </div>
+            )}
+          </>
         )}
-        {editingTextIndex === null ? <div className="ml-auto shrink-0">{zoomControls}</div> : null}
-        {helpOpen ? (
-          <div
-            role="note"
-            className="absolute right-2 top-full z-[200] mt-1 w-72 space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-xs leading-snug text-[var(--muted)] shadow-[var(--shadow-lift)]"
-          >
-            <p>{t('objectEditor.frameHint')}</p>
-            <p>{t('objectEditor.hotkeysHint')}</p>
-          </div>
-        ) : null}
       </div>
 
       <div
         ref={containerRef}
         className={cn(
-          'relative flex overflow-auto rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-4',
-          tall
-            ? 'h-[clamp(320px,calc(100dvh-23rem),1200px)] lg:h-[clamp(420px,calc(100dvh-17rem),1200px)]'
-            : 'h-[clamp(240px,calc(100dvh-34.5rem),1000px)] lg:h-[clamp(380px,calc(100dvh-25rem),1000px)]',
+          'relative isolate flex h-full overflow-auto',
           zoom > 1.001 ? 'items-start justify-start' : 'items-center justify-center',
         )}
+        style={{
+          padding: `${paddingTop}px ${paddingSide}px ${paddingBottom}px`,
+        }}
         data-testid="canvas-area"
         onPointerDownCapture={(event) => {
           const active = document.activeElement;
@@ -537,9 +628,20 @@ export function ObjectEditor({
               alt=""
               data-testid="page-preview"
               data-canvas-blank=""
-              className="block h-auto w-full rounded-lg shadow-[var(--shadow)]"
+              className="pcs-sheet-shadow block h-auto w-full"
             />
-            <div className="absolute inset-0" data-canvas-blank="">
+            {stand ? <StandCreases component={stand} /> : <SheetDimensions size={pageSize} />}
+            {stand && (area.w - displayedWidth) / 2 >= PANEL_NAMES_PX ? (
+              <StandPanels
+                component={stand}
+                className="pointer-events-none absolute inset-y-0 left-full ml-3 w-max"
+              />
+            ) : null}
+            <div
+              className="absolute inset-x-0 top-0"
+              style={{ height: `${(pageSize.h / sheetSize.h) * 100}%` }}
+              data-canvas-blank=""
+            >
               {objects.map((node, index) => {
                 if (node.kind === 'background' || node.visible === false) return null;
                 const custom = customIds.has(node.id);
@@ -574,7 +676,7 @@ export function ObjectEditor({
                     active={active}
                     rotation={node.transform.rotation ?? 0}
                     rotationOrigin={rotationOrigin}
-                    zIndex={active ? 100000 : Math.max(1, 1000 + Math.round(node.z * 10))}
+                    zIndex={active ? 100000 : hitLayer(node, pageSize)}
                     moveOnly={node.locked}
                     locked={node.locked}
                     clampRect={clampRect}
@@ -582,11 +684,13 @@ export function ObjectEditor({
                     resizeLabel={t('objectEditor.resize')}
                     onSelect={() => onSelect(index)}
                     onDoubleClick={
-                      node.kind !== 'text'
-                        ? undefined
-                        : isLinkedYear(node)
-                          ? onEditYear
-                          : () => onEditText(index)
+                      node.kind === 'photo' && onEditPhoto
+                        ? () => onEditPhoto(index)
+                        : node.kind !== 'text'
+                          ? undefined
+                          : isLinkedYear(node)
+                            ? onEditYear
+                            : () => onEditText(index)
                     }
                     onBoundary={
                       onBoundary ? () => onBoundary(cellBounds ? 'cell' : 'page') : undefined
@@ -644,7 +748,7 @@ export function ObjectEditor({
                         key={`lowres-${node.id}-${index}`}
                         data-testid="low-res-badge"
                         title={t('objectEditor.lowResHint', { dpi: Math.round(dpi) })}
-                        className="pointer-events-none absolute z-[99999] inline-flex items-center gap-1 rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-amber-950 shadow"
+                        className="pointer-events-none absolute z-[99999] inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-amber-950 shadow"
                         style={{
                           left: `${(box.x + box.w) * 100}%`,
                           top: `${box.y * 100}%`,
@@ -657,6 +761,20 @@ export function ObjectEditor({
                     );
                   })
                 : null}
+              {photoBar ? (
+                <PhotoToolbar
+                  node={photoBar.node}
+                  left={photoBar.left}
+                  top={photoBar.top}
+                  compact={photoBar.compact}
+                  onCrop={() => onEditPhoto?.(photoBar.index)}
+                  onMode={(mode) => onPhotoMode?.(photoBar.index, mode)}
+                  onTurn={() => onTurnPhoto?.(photoBar.index)}
+                  onReplace={
+                    onReplacePhoto && !customIds.has(photoBar.node.id) ? onReplacePhoto : undefined
+                  }
+                />
+              ) : null}
               {dropTarget !== undefined ? (
                 <div
                   data-testid="drop-target"
@@ -705,7 +823,10 @@ export function ObjectEditor({
           </div>
         )}
         {loading && url ? (
-          <Loader2 size={18} className="absolute right-4 top-4 animate-spin text-[var(--muted)]" />
+          <Loader2
+            size={18}
+            className="absolute bottom-3 left-1/2 -ml-2 animate-spin text-[var(--muted)]"
+          />
         ) : null}
       </div>
     </div>

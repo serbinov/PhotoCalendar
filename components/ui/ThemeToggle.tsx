@@ -13,7 +13,7 @@ export function ThemeToggle() {
   return (
     <button
       type="button"
-      className="pcs-btn pcs-btn--ghost pcs-btn--icon"
+      className="pcs-btn pcs-btn--round"
       onClick={() => setThemeMode(next)}
       aria-label={label}
       aria-pressed={resolved === 'dark'}

@@ -27,7 +27,15 @@ const SCREENS: Screen[] = [
   },
   { name: 'format', open: openFormatStep, fullPage: false },
   { name: 'editor', open: openEditorStep, fullPage: false },
-  { name: 'download', open: openDownloadStep, fullPage: true },
+  {
+    name: 'download',
+    open: async (page) => {
+      await openDownloadStep(page);
+      await scrollThrough(page);
+      await expect(page.locator('main .animate-spin')).toHaveCount(0, { timeout: 25_000 });
+    },
+    fullPage: true,
+  },
   {
     name: 'projects',
     open: (page) => page.goto('/projects/').then(() => undefined),

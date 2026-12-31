@@ -148,6 +148,11 @@ export function createPhotoManager(options: PhotoManagerOptions = {}) {
         const storedBlob = scaled.blob !== file ? scaled.blob : file;
         const size = await scaledDimensions(storedBlob, scaled.width, scaled.height);
 
+        if (typeof createImageBitmap === 'function' && !(size.width > 0 && size.height > 0)) {
+          rejected.push({ name, reason: 'unsupported-format' });
+          continue;
+        }
+
         const id = uid('photo');
         const ref: PhotoRef = {
           id,

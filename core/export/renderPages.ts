@@ -1,14 +1,15 @@
-import type { ObjNode, Page } from '@/types';
+import type { DrawnShape, ObjNode, Page } from '@/types';
 import type { PrintProfile, SizeMm } from '@/types/print';
 import type { Locale } from '@/lib/locales';
 import { generateCalendar } from '@/core/calendar/calendarEngine';
 import { buildYearGrid, monthTitle } from '@/core/calendar/calendarLayout';
-import { brushPolygon } from '@/core/editor/brushPath';
-import { EMOJI_FONT } from '@/core/editor/fonts';
+import { paintedLayers } from '@/core/editor/drawnShapes';
+import { EMOJI_FONT, EVEN_DIGITS, fontWeightOf, withEvenDigits } from '@/core/editor/fonts';
 import { stripVariationSelectors, wrapTextWithRuns } from '@/core/editor/textRuns';
 import { qrBit, qrMatrix } from '@/core/qr/qr';
 import { weekdayShort } from '@/lib/dateFormat';
 import { componentTrimMm } from '@/core/print/printProfiles';
+import { largestWindow, windowFromRect, type PixelSize } from '@/core/photos/cropModel';
 import { extendIntoBleed } from './prepress';
 
 export interface RenderOptions {
@@ -22,6 +23,8 @@ export interface RenderOptions {
   trimMm?: SizeMm;
   /** Override the bleed width; previews use 0. */
   bleedMm?: number;
+  /** Render a folded stand flat: front face, blank bottom of this height, back face turned by 180°. */
+  foldBottomMm?: number;
   /** Omit emoji-only decorations (small thumbnails skip the 466 KB emoji font). */
   skipEmoji?: boolean;
 }
@@ -49,6 +52,12 @@ function cssFilter(filters: NonNullable<Extract<ObjNode, { kind: 'photo' }>['fil
   return parts.length ? parts.join(' ') : 'none';
 }
 
+function photoFilter(node: Extract<ObjNode, { kind: 'photo' }>): string {
+  const own = node.filters ? cssFilter(node.filters) : 'none';
+  if (node.tone !== 'mono') return own;
+  return own === 'none' ? 'grayscale(1)' : `${own} grayscale(1)`;
+}
+
 function roundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -71,6 +80,32 @@ function roundedRect(
   ctx.closePath();
 }
 
+const ARCH_MAX_RISE = 0.6;
+
+function photoOutline(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  pxPerMm: number,
+  border?: Extract<ObjNode, { kind: 'photo' }>['border'],
+): void {
+  const radius = (border?.radiusMm ?? 0) * pxPerMm;
+  if (!border?.arch) {
+    roundedRect(ctx, 0, 0, w, h, radius);
+    return;
+  }
+  const rise = Math.min(w / 2, h * ARCH_MAX_RISE);
+  const foot = Math.min(radius, w / 2, h - rise);
+  ctx.beginPath();
+  ctx.moveTo(0, rise);
+  ctx.ellipse(w / 2, rise, w / 2, rise, 0, Math.PI, Math.PI * 2);
+  ctx.lineTo(w, h - foot);
+  ctx.arcTo(w, h, w - foot, h, foot);
+  ctx.lineTo(foot, h);
+  ctx.arcTo(0, h, 0, h - foot, foot);
+  ctx.closePath();
+}
+
 function drawText(
   ctx: CanvasRenderingContext2D,
   node: Extract<ObjNode, { kind: 'text' }>,
@@ -78,7 +113,7 @@ function drawText(
   dpi: number,
 ): void {
   const fontSize = Math.max(1, node.fontSizePt * (dpi / 72));
-  ctx.font = `${node.italic ? 'italic ' : ''}${node.bold ? '700' : '400'} ${fontSize}px ${node.fontFamily}`;
+  ctx.font = `${node.italic ? 'italic ' : ''}${fontWeightOf(node.bold, node.fontWeight)} ${fontSize}px ${withEvenDigits(node.fontFamily)}`;
   ctx.fillStyle = node.color;
   ctx.textBaseline = 'top';
   const maxWidth = node.transform.w * pxPerMm;
@@ -157,7 +192,7 @@ function drawTable(
       ctx.beginPath();
       ctx.rect(col * cellW, row * cellH, cellW, cellH);
       ctx.clip();
-      ctx.font = `${header ? '700' : '400'} ${fontPx}px ${node.fontFamily}`;
+      ctx.font = `${header ? '700' : '400'} ${fontPx}px ${withEvenDigits(node.fontFamily)}`;
       ctx.fillStyle = header ? node.headerTextColor : node.color;
       ctx.textBaseline = 'top';
       const innerW = Math.max(1, cellW - padding * 2);
@@ -256,7 +291,12 @@ function drawYearCalendar(
   }
 }
 
-function drawMonthCalendar(
+/** How much of a column a two-digit date may take at large sizes. */
+const DATE_FILL = 0.8;
+const CENTRED_DATE_FILL = 0.74;
+
+/** Weekday names and dates always share the centre or the left edge of their column. */
+export function drawMonthCalendar(
   ctx: CanvasRenderingContext2D,
   node: Extract<ObjNode, { kind: 'calendar' }>,
   year: number,
@@ -280,8 +320,6 @@ function drawMonthCalendar(
   );
   const minimal = node.style === 'minimal';
   const hideHeader = node.hideHeader === true;
-  const numberAlign: CanvasTextAlign =
-    (node.numberAlign ?? (minimal ? 'center' : 'left')) === 'center' ? 'center' : 'left';
   const headerPx = hideHeader ? 0 : Math.max(4, node.headerSizePt * (dpi / 72) * 1.15);
   const fallbackWeekdayPx = (minimal ? 6 : 3.2) * pxPerMm;
   const weekdayFontPx = node.weekdaySizePt
@@ -302,52 +340,95 @@ function drawMonthCalendar(
   );
   const cellW = (widthPx - columnGap * (cols - 1)) / cols;
   const cellH = (heightPx - cellsTop - rowGap * (rows - 1)) / rows;
-  const columnX = (column: number) => column * (cellW + columnGap);
   const rowY = (row: number) => cellsTop + row * (cellH + rowGap);
   const eventLabels = !minimal && Boolean(node.events?.length);
-  const dayFont = Math.max(
-    2,
-    Math.min(cellH * (eventLabels ? 0.45 : minimal ? 0.9 : 0.78), node.daySizePt * (dpi / 72)),
-  );
+  const family = withEvenDigits(node.fontFamily);
+  const dayWeight =
+    node.bold === undefined ? (minimal ? 700 : 400) : fontWeightOf(node.bold, node.fontWeight);
+  const dayStyle = `${node.italic ? 'italic ' : ''}${dayWeight}`;
+  const corner = node.dayAlign === 'corner';
+  const flush = node.dayAlign === 'left';
+  const top = corner || node.dayAlign === 'top';
+  const fit = node.dayFit ?? (eventLabels || top ? 0.42 : minimal ? 0.9 : 0.78);
+  const headers = Array.from({ length: 7 }, (_, i) => {
+    const label = weekdayShort((i + node.weekStartsOn) % 7, locale);
+    return node.narrowWeekdays ? label.slice(0, 1).toUpperCase() : label;
+  });
+  const weekdayWeight =
+    node.fontWeight === undefined ? (minimal ? 700 : 600) : Math.max(500, Math.min(700, dayWeight));
+  let dayFont = Math.max(2, Math.min(cellH * fit, node.daySizePt * (dpi / 72)));
+  let pairW = 0;
+  let pairEm = 0;
+  if (flush || node.dayFit) {
+    ctx.font = `${dayStyle} 200px ${family}`;
+    pairEm = ctx.measureText('28').width / 200;
+  }
+  if (node.dayFit && !flush) dayFont = Math.min(dayFont, (cellW * CENTRED_DATE_FILL) / pairEm);
+  if (flush) {
+    dayFont = Math.min(dayFont, (widthPx * DATE_FILL) / (pairEm * (cols - 1 + DATE_FILL)));
+    ctx.font = `${weekdayWeight} ${Math.min(dayFont, weekdayFontPx)}px ${family}`;
+    pairW = Math.max(pairEm * dayFont, ctx.measureText(headers[cols - 1]!).width);
+  }
+  const columnX = (column: number) =>
+    flush ? (column * (widthPx - pairW)) / (cols - 1) : column * (cellW + columnGap);
+  const inset = top ? Math.min(cellW, cellH) * 0.1 : 0;
   const weekdayDrawFont = Math.min(dayFont, weekdayFontPx);
+  const lineOffset = 0.6 * pxPerMm;
+  const middleOffset = (sample: string, weight: string, fontPx: number) => {
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = `${weight} 200px ${family}`;
+    const box = ctx.measureText(sample);
+    ctx.font = `${weight} ${fontPx}px ${family}`;
+    return ((box.actualBoundingBoxAscent - box.actualBoundingBoxDescent) / 400) * fontPx;
+  };
 
   ctx.save();
+  if (node.weekendFill) {
+    ctx.fillStyle = node.weekendFill;
+    const bottom = rowY(rows - 1) + cellH;
+    const weekend = Array.from({ length: cols }, (_, i) => (i + node.weekStartsOn) % 7);
+    weekend.forEach((dow, i) => {
+      if (dow !== 6 && (dow !== 0 || i > 0)) return;
+      const span = dow === 6 && i + 1 < cols ? cellW * 2 + columnGap : cellW;
+      roundedRect(ctx, columnX(i), gridTop, span, bottom - gridTop, cellW * 0.24);
+      ctx.fill();
+    });
+  }
   ctx.textBaseline = 'middle';
   if (!hideHeader) {
     ctx.fillStyle = node.headerColor;
-    ctx.font = `700 ${Math.max(3, node.headerSizePt * (dpi / 72))}px ${node.fontFamily}`;
-    ctx.textAlign = 'left';
-    ctx.fillText(title ?? monthTitle(year, month, locale), 0, headerPx / 2);
+    ctx.font = `700 ${Math.max(3, node.headerSizePt * (dpi / 72))}px ${withEvenDigits(node.fontFamily)}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(title ?? monthTitle(year, month, locale), widthPx / 2, headerPx / 2);
   }
 
-  ctx.font = `${minimal ? 700 : 600} ${weekdayDrawFont}px ${node.fontFamily}`;
-  ctx.textAlign = numberAlign;
-  const headers = Array.from({ length: 7 }, (_, i) =>
-    weekdayShort((i + node.weekStartsOn) % 7, locale),
-  );
-  const cellInsetX = Math.max(0.4 * pxPerMm, cellW * 0.08);
-  const cellInsetY = Math.max(0.3 * pxPerMm, Math.min(cellInsetX, cellH * 0.08));
+  ctx.textAlign = flush || corner ? 'left' : 'center';
+  const weekdayY =
+    gridTop +
+    weekdayPx / 2 +
+    middleOffset(headers[0]!.slice(0, 1), String(weekdayWeight), weekdayDrawFont);
   headers.forEach((label, i) => {
     const dow = (i + node.weekStartsOn) % 7;
     const weekendHeader = dow === 0 || dow === 6;
-    ctx.fillStyle = minimal ? (weekendHeader ? node.weekendColor : node.color) : node.mutedColor;
-    const headerX = numberAlign === 'center' ? columnX(i) + cellW / 2 : columnX(i) + cellInsetX;
-    ctx.fillText(label, headerX, gridTop + weekdayPx / 2);
+    ctx.fillStyle =
+      node.weekdayColor ??
+      (minimal ? (weekendHeader ? node.weekendColor : node.color) : node.mutedColor);
+    ctx.fillText(label, columnX(i) + (flush ? 0 : corner ? inset : cellW / 2), weekdayY);
   });
 
   if (node.headerRule) {
     ctx.strokeStyle = node.gridLineColor;
     ctx.lineWidth = Math.max(0.4, 0.2 * pxPerMm);
     ctx.beginPath();
-    ctx.moveTo(0, cellsTop - 0.6 * pxPerMm);
-    ctx.lineTo(widthPx, cellsTop - 0.6 * pxPerMm);
+    ctx.moveTo(0, cellsTop - lineOffset);
+    ctx.lineTo(widthPx, cellsTop - lineOffset);
     ctx.stroke();
   }
 
   if (node.showGridLines) {
     ctx.strokeStyle = node.gridLineColor;
     ctx.lineWidth = Math.max(0.4, (minimal ? 0.12 : 0.15) * pxPerMm);
-    const gridStart = minimal ? cellsTop : gridTop;
+    const gridStart = minimal || top ? cellsTop : gridTop;
     ctx.beginPath();
     for (let r = 0; r < rows; r += 1) {
       const y = rowY(r);
@@ -357,13 +438,13 @@ function drawMonthCalendar(
     const bottom = rowY(rows - 1) + cellH;
     ctx.moveTo(0, bottom);
     ctx.lineTo(widthPx, bottom);
-    if (minimal) {
+    if (minimal && !flush && !node.rowLinesOnly) {
       for (let c = 1; c < cols; c += 1) {
         const x = columnX(c);
         ctx.moveTo(x, gridStart);
         ctx.lineTo(x, bottom);
       }
-    } else {
+    } else if (!minimal) {
       for (let c = 0; c < cols; c += 1) {
         const x = columnX(c);
         ctx.moveTo(x, gridStart);
@@ -376,10 +457,8 @@ function drawMonthCalendar(
     ctx.stroke();
   }
 
-  ctx.textAlign = numberAlign;
-  const dayWeight = node.bold === undefined ? (minimal ? 700 : 400) : node.bold ? 700 : 400;
-  ctx.font = `${node.italic ? 'italic ' : ''}${dayWeight} ${dayFont}px ${node.fontFamily}`;
-  ctx.textBaseline = minimal ? 'middle' : 'top';
+  ctx.textAlign = 'center';
+  const digitOffset = middleOffset('0', dayStyle, dayFont);
   calendar.days.forEach((day, index) => {
     if (Math.floor(index / cols) >= rows) return;
     if (!day.isCurrentMonth && !node.showAdjacentDays) return;
@@ -395,20 +474,21 @@ function drawMonthCalendar(
     ctx.fillStyle = color;
     const cellX = columnX(col);
     const cellY = rowY(row);
-    const x = numberAlign === 'center' ? cellX + cellW / 2 : cellX + cellInsetX;
-    const y = minimal ? cellY + cellH / 2 : cellY + cellInsetY;
+    const dateW = flush || corner ? ctx.measureText(String(day.date)).width : 0;
+    const x = flush || corner ? cellX + inset + dateW / 2 : cellX + cellW / 2;
+    const y = top ? cellY + inset + digitOffset * 2 : cellY + cellH / 2 + digitOffset;
     ctx.fillText(String(day.date), x, y);
 
     if (!minimal && day.isCurrentMonth) {
       const event = node.events?.find((item) => item.day === day.date);
       if (event?.label) {
-        const labelFont = Math.max(3, Math.min(dayFont * 0.7, cellH * 0.22));
+        const labelFont = Math.max(3, Math.min(dayFont * 0.7, cellH * (top ? 0.24 : 0.2)));
         ctx.save();
-        ctx.font = `600 ${labelFont}px ${node.fontFamily}`;
+        ctx.font = `600 ${labelFont}px ${withEvenDigits(node.fontFamily)}`;
         ctx.fillStyle = event.color ?? node.highlightColor ?? node.weekendColor;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        const maxWidth = cellW * 0.92;
+        ctx.textAlign = corner ? 'left' : 'center';
+        ctx.textBaseline = 'middle';
+        const maxWidth = top ? cellW - inset * 2 : cellW * 0.92;
         let label = event.label;
         if (ctx.measureText(label).width > maxWidth) {
           while (label.length > 1 && ctx.measureText(`${label}…`).width > maxWidth) {
@@ -416,7 +496,11 @@ function drawMonthCalendar(
           }
           label = `${label}…`;
         }
-        ctx.fillText(label, cellX + cellW / 2, y + dayFont * 1.05);
+        ctx.fillText(
+          label,
+          corner ? cellX + inset : x,
+          top ? cellY + cellH - inset - labelFont / 2 : (y + cellY + cellH * 0.95) / 2,
+        );
         ctx.restore();
       }
     }
@@ -425,63 +509,123 @@ function drawMonthCalendar(
       ctx.save();
       ctx.strokeStyle = node.highlightColor ?? node.weekendColor;
       ctx.lineWidth = Math.max(0.6, 0.35 * pxPerMm);
-      const inset = Math.min(cellW, cellH) * 0.1;
-      ctx.strokeRect(cellX + inset, cellY + inset, cellW - inset * 2, cellH - inset * 2);
+      const edge = Math.min(cellW, cellH) * (minimal ? 0.04 : 0.05);
+      const textW = ctx.measureText(String(day.date)).width || dayFont;
+      const outlineH = minimal ? Math.min(cellH - edge * 2, dayFont * 1.7) : cellH - edge * 2;
+      const outlineW = minimal ? Math.max(outlineH, textW + dayFont * 0.8) : cellW - edge * 2;
+      roundedRect(
+        ctx,
+        minimal ? x - outlineW / 2 : cellX + edge,
+        cellY + (cellH - outlineH) / 2,
+        outlineW,
+        outlineH,
+        minimal ? outlineH / 2 : Math.min(cellW, cellH) * 0.12,
+      );
+      ctx.stroke();
       ctx.restore();
     }
   });
   ctx.restore();
 }
+export function drawShapeLayers(
+  ctx: CanvasRenderingContext2D,
+  shape: DrawnShape,
+  w: number,
+  h: number,
+  paint: { fill: string; stroke: string; strokeWidth: number },
+): void {
+  const layers = paintedLayers(shape, w, h, paint);
+  const ownEdge = layers.some((layer) => layer.paint === 'edge');
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const alpha = ctx.globalAlpha;
+  for (const layer of layers) {
+    const line = layer.paint === 'line' || layer.paint === 'edge';
+    ctx.beginPath();
+    for (const ring of layer.rings) {
+      for (let index = 0; index < ring.length; index += 2) {
+        if (index) ctx.lineTo(ring[index]!, ring[index + 1]!);
+        else ctx.moveTo(ring[index]!, ring[index + 1]!);
+      }
+      if (!line) ctx.closePath();
+    }
+    ctx.globalAlpha = alpha * (layer.alpha ?? 1);
+    if (line) {
+      ctx.strokeStyle = layer.color;
+      ctx.lineWidth = layer.width ?? 1;
+      ctx.stroke();
+      continue;
+    }
+    ctx.fillStyle = layer.color;
+    ctx.fill('evenodd');
+    if (layer.paint === 'fill' && paint.strokeWidth && !ownEdge) {
+      ctx.strokeStyle = paint.stroke;
+      ctx.lineWidth = paint.strokeWidth;
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = alpha;
+}
+
+/** What the frame shows while no part of the photo is picked by hand. */
+function wholePhotoWindow(
+  size: PixelSize,
+  rotation: number,
+  mode: 'cover' | 'contain' | 'stretch',
+  frameAspect: number,
+): PixelSize {
+  if (mode === 'cover') return largestWindow(frameAspect, size, rotation);
+  const radians = (rotation * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(radians));
+  const sin = Math.abs(Math.sin(radians));
+  const box = { w: size.w * cos + size.h * sin, h: size.w * sin + size.h * cos };
+  return mode === 'contain' ? box : largestWindow(box.w / box.h, size, rotation);
+}
+
 /**
  * Draws an explicit crop window (and/or horizon rotation) so the frame shows
  * exactly the selected part of the photo, letterbox-free for cover crops.
  */
-function drawCroppedPhoto(
+export function drawCroppedPhoto(
   ctx: CanvasRenderingContext2D,
   image: CanvasImageSource,
   imageWidth: number,
   imageHeight: number,
   w: number,
   h: number,
-  node: Extract<ObjNode, { kind: 'photo' }>,
+  node: Pick<Extract<ObjNode, { kind: 'photo' }>, 'crop' | 'cropRect' | 'contentRotation'>,
 ): void {
-  const rect = node.cropRect;
-  const sx = rect ? rect.x * imageWidth : 0;
-  const sy = rect ? rect.y * imageHeight : 0;
-  const sw = rect ? Math.max(1, rect.w * imageWidth) : imageWidth;
-  const sh = rect ? Math.max(1, rect.h * imageHeight) : imageHeight;
-  if (node.crop === 'stretch' && (node.contentRotation ?? 0) === 0) {
-    ctx.drawImage(image, sx, sy, sw, sh, 0, 0, w, h);
-    return;
-  }
-  const radians = ((node.contentRotation ?? 0) * Math.PI) / 180;
-  const cos = Math.abs(Math.cos(radians));
-  const sin = Math.abs(Math.sin(radians));
-  const coverWidth = w * cos + h * sin;
-  const coverHeight = w * sin + h * cos;
+  const rotation = node.contentRotation ?? 0;
+  const size = { w: imageWidth, h: imageHeight };
+  const rect = node.cropRect ?? { x: 0, y: 0, w: 1, h: 1 };
+  const shown = node.cropRect
+    ? windowFromRect(rect, size, rotation)
+    : wholePhotoWindow(size, rotation, node.crop, w / h);
+  const scaleX = w / shown.w;
+  const scaleY = h / shown.h;
+  const even = node.crop === 'contain' ? Math.min(scaleX, scaleY) : Math.max(scaleX, scaleY);
+  const boxW = rect.w * imageWidth;
+  const boxH = rect.h * imageHeight;
   ctx.translate(w / 2, h / 2);
-  ctx.rotate(radians);
-  if (node.crop === 'stretch') {
-    ctx.drawImage(
-      image,
-      sx,
-      sy,
-      sw,
-      sh,
-      -coverWidth / 2,
-      -coverHeight / 2,
-      coverWidth,
-      coverHeight,
-    );
-    return;
+  if (node.crop === 'stretch') ctx.scale(scaleX, scaleY);
+  else ctx.scale(even, even);
+  if (node.crop !== 'cover') {
+    ctx.beginPath();
+    ctx.rect(-shown.w / 2, -shown.h / 2, shown.w, shown.h);
+    ctx.clip();
   }
-  const scale =
-    node.crop === 'contain'
-      ? Math.min(w / (sw * cos + sh * sin), h / (sw * sin + sh * cos))
-      : Math.max(coverWidth / sw, coverHeight / sh);
-  const dw = sw * scale;
-  const dh = sh * scale;
-  ctx.drawImage(image, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
+  ctx.rotate((rotation * Math.PI) / 180);
+  ctx.drawImage(
+    image,
+    rect.x * imageWidth,
+    rect.y * imageHeight,
+    Math.max(1, boxW),
+    Math.max(1, boxH),
+    -boxW / 2,
+    -boxH / 2,
+    boxW,
+    boxH,
+  );
 }
 
 function drawObject(
@@ -510,10 +654,10 @@ function drawObject(
       const ih = 'height' in image ? Number(image.height) : 0;
       if (iw && ih) {
         ctx.save();
-        roundedRect(ctx, 0, 0, w, h, (border?.radiusMm ?? 0) * pxPerMm);
+        photoOutline(ctx, w, h, pxPerMm, border);
         ctx.clip();
-        if (node.filters && cssFilter(node.filters) !== 'none')
-          ctx.filter = cssFilter(node.filters);
+        const filter = photoFilter(node);
+        if (filter !== 'none') ctx.filter = filter;
         if (node.cropRect || (node.contentRotation ?? 0) !== 0) {
           drawCroppedPhoto(ctx, image, iw, ih, w, h, node);
         } else {
@@ -535,13 +679,13 @@ function drawObject(
       }
     } else {
       ctx.fillStyle = '#e5e7eb';
-      roundedRect(ctx, 0, 0, w, h, (border?.radiusMm ?? 0) * pxPerMm);
+      photoOutline(ctx, w, h, pxPerMm, border);
       ctx.fill();
     }
     if (border && border.widthMm > 0) {
       ctx.strokeStyle = border.color;
       ctx.lineWidth = border.widthMm * pxPerMm;
-      roundedRect(ctx, 0, 0, w, h, border.radiusMm * pxPerMm);
+      photoOutline(ctx, w, h, pxPerMm, border);
       ctx.stroke();
     }
   } else if (node.kind === 'text') {
@@ -575,16 +719,12 @@ function drawObject(
       ctx.moveTo(0, h / 2);
       ctx.lineTo(w, h / 2);
       ctx.stroke();
-    } else if (node.shape === 'brush') {
-      const points = brushPolygon(w, h);
-      ctx.beginPath();
-      ctx.moveTo(points[0] ?? 0, points[1] ?? 0);
-      for (let i = 2; i < points.length; i += 2) {
-        ctx.lineTo(points[i] ?? 0, points[i + 1] ?? 0);
-      }
-      ctx.closePath();
-      ctx.fill();
-      if (node.strokeWidthMm) ctx.stroke();
+    } else if (node.shape !== 'rect') {
+      drawShapeLayers(ctx, node.shape, w, h, {
+        fill: node.fill,
+        stroke: node.stroke,
+        strokeWidth: node.strokeWidthMm * pxPerMm,
+      });
     } else {
       roundedRect(ctx, 0, 0, w, h, (node.radiusMm ?? 0) * pxPerMm);
       ctx.fill();
@@ -596,7 +736,7 @@ function drawObject(
     ctx.arc(4 * pxPerMm, h / 2, 2.6 * pxPerMm, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = node.color;
-    ctx.font = `500 ${Math.max(2, node.fontSizePt * (dpi / 72))}px ${node.fontFamily}`;
+    ctx.font = `500 ${Math.max(2, node.fontSizePt * (dpi / 72))}px ${withEvenDigits(node.fontFamily)}`;
     ctx.textBaseline = 'middle';
     ctx.fillText(
       `${node.person} · ${node.dayLabel}`,
@@ -659,6 +799,8 @@ function effectiveDpi(
 
 const WEBFONT_RULES: Array<{ family: string; re: RegExp }> = [
   { family: 'Nunito', re: /(?:^|,)\s*['"]?Nunito['"]?\s*(?:,|$)/i },
+  { family: 'Raleway', re: /(?:^|,)\s*['"]?Raleway['"]?\s*(?:,|$)/i },
+  { family: 'PCS Spline Mono', re: /PCS Spline Mono/i },
   { family: 'PCS Lora', re: /PCS Lora/i },
   { family: 'PCS Montserrat', re: /PCS Montserrat/i },
   { family: 'PCS Playfair', re: /PCS Playfair/i },
@@ -692,6 +834,9 @@ function neededFontFamilies(page: Page, skipEmoji = false): string[] {
     if (typeof fontFamily === 'string') {
       for (const rule of WEBFONT_RULES) {
         if (rule.re.test(fontFamily)) families.add(rule.family);
+      }
+      for (const rule of EVEN_DIGITS) {
+        if (rule.font.test(fontFamily)) families.add(rule.digits);
       }
       if (!skipEmoji && isDedicatedEmojiFont(fontFamily)) families.add('PCS Emoji');
     }
@@ -734,22 +879,24 @@ export async function renderPageToBlob(
   if (fonts && typeof fonts.load === 'function') {
     const families = neededFontFamilies(page, options.skipEmoji);
     await Promise.all(
-      fontLoadDescriptors(families).map((font) => fonts.load(font).catch(() => undefined)),
+      fontLoadDescriptors(families).map((font) => fonts.load(font, ' 0').catch(() => undefined)),
     );
   }
   const requested = options.dpi ?? 300;
   const trim = options.trimMm ?? componentTrimMm(profile, page.components.kind);
   const bleed = options.bleedMm ?? profile.bleedMm;
+  const foldBottom = options.foldBottomMm ?? 0;
+  const sheet = foldBottom > 0 ? { w: trim.w, h: trim.h * 2 + foldBottom } : trim;
   const { dpi, clamped } = effectiveDpi(
     profile,
     requested,
     options.maxMegapixels ?? 60,
-    trim,
+    sheet,
     bleed,
   );
   const pxPerMm = dpi / 25.4;
-  const mediaW = trim.w + bleed * 2;
-  const mediaH = trim.h + bleed * 2;
+  const mediaW = sheet.w + bleed * 2;
+  const mediaH = sheet.h + bleed * 2;
   const widthPx = Math.round(mediaW * pxPerMm);
   const heightPx = Math.round(mediaH * pxPerMm);
 
@@ -770,20 +917,35 @@ export async function renderPageToBlob(
     }
   }
 
-  // Shift into the bleed area so the trim art is positioned correctly.
-  ctx.save();
-  ctx.translate(bleed * pxPerMm, bleed * pxPerMm);
   const ordered = [...page.objects].sort((a, b) => a.z - b.z);
-  for (const node of ordered) {
-    if (!node.visible) continue;
-    if (node.kind === 'background') continue;
-    if (options.skipEmoji && node.kind === 'text' && isDedicatedEmojiFont(node.fontFamily)) {
-      continue;
+  const drawFace = () => {
+    for (const node of ordered) {
+      if (!node.visible) continue;
+      if (node.kind === 'background') continue;
+      if (options.skipEmoji && node.kind === 'text' && isDedicatedEmojiFont(node.fontFamily)) {
+        continue;
+      }
+      if (options.skipEmoji && node.kind === 'emoji') continue;
+      drawObject(ctx, bleedReady(node, trim, bleed), year, locale, pxPerMm, dpi, images);
     }
-    if (options.skipEmoji && node.kind === 'emoji') continue;
-    drawObject(ctx, bleedReady(node, trim, bleed), year, locale, pxPerMm, dpi, images);
+  };
+
+  for (const turned of foldBottom > 0 ? [false, true] : [false]) {
+    ctx.save();
+    if (turned) {
+      ctx.translate(widthPx, heightPx);
+      ctx.rotate(Math.PI);
+    }
+    // Shift into the bleed area so the trim art is positioned correctly.
+    ctx.translate(bleed * pxPerMm, bleed * pxPerMm);
+    if (foldBottom > 0) {
+      ctx.beginPath();
+      ctx.rect(-bleed * pxPerMm, -bleed * pxPerMm, widthPx, (trim.h + bleed) * pxPerMm);
+      ctx.clip();
+    }
+    drawFace();
+    ctx.restore();
   }
-  ctx.restore();
 
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((result) => {
@@ -798,21 +960,8 @@ export async function renderPageToBlob(
 function bleedReady(node: ObjNode, trim: SizeMm, bleed: number): ObjNode {
   const edgeArt =
     (node.kind === 'photo' && !node.border?.radiusMm) ||
-    (node.kind === 'decor' && node.shape === 'rect' && !node.radiusMm);
+    (node.kind === 'decor' &&
+      ((node.shape === 'rect' && !node.radiusMm) || node.shape === 'brushEdge'));
   if (!edgeArt) return node;
   return { ...node, transform: extendIntoBleed(node.transform, trim, bleed) };
-}
-
-export async function renderPagesToBlobs(
-  pages: Page[],
-  profile: PrintProfile,
-  year: number,
-  locale: Locale,
-  options: RenderOptions,
-): Promise<RenderedPage[]> {
-  const results: RenderedPage[] = [];
-  for (const page of pages) {
-    results.push(await renderPageToBlob(page, profile, year, locale, options));
-  }
-  return results;
 }

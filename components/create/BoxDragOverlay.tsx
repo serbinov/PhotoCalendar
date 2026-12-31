@@ -65,6 +65,14 @@ const HANDLES: Array<{ handle: Handle; left: string; top: string; cursor: string
   { handle: 'w', left: '0%', top: '50%', cursor: 'ew-resize' },
 ];
 
+const EDGE_EPSILON = 1e-6;
+
+const differs = (a: DragBox, b: DragBox) =>
+  Math.abs(a.x - b.x) > EDGE_EPSILON ||
+  Math.abs(a.y - b.y) > EDGE_EPSILON ||
+  Math.abs(a.w - b.w) > EDGE_EPSILON ||
+  Math.abs(a.h - b.h) > EDGE_EPSILON;
+
 const clamp01 = (value: number, min = 0, max = 1) => Math.max(min, Math.min(max, value));
 
 function resize(rect: DragBox, handle: Handle, dx: number, dy: number): DragBox {
@@ -168,13 +176,17 @@ export function BoxDragOverlay({
       const dy = (event.clientY - drag.startY + scrolled) / drag.boundsH;
       if (Math.abs(dx) > 0.003 || Math.abs(dy) > 0.003) movedRef.current = true;
       let next: DragBox;
+      let atEdge = false;
       const rotated = drag.rotation % 360 !== 0;
       if (drag.handle === 'move') {
         const wantedX = drag.startRect.x + dx;
         const wantedY = drag.startRect.y + dy;
         const x = rotated ? wantedX : clamp01(wantedX, 0, 1 - drag.startRect.w);
         const y = rotated ? wantedY : clamp01(wantedY, 0, 1 - drag.startRect.h);
-        if (wantedX !== x || wantedY !== y) boundaryRef.current = true;
+        atEdge = differs(
+          { ...drag.startRect, x: wantedX, y: wantedY },
+          { ...drag.startRect, x, y },
+        );
         next = { ...drag.startRect, x, y };
       } else if (rotated) {
         next = resizeRotatedBox(
@@ -189,14 +201,7 @@ export function BoxDragOverlay({
         next = resize(drag.startRect, drag.handle, dx, dy);
       }
       const clamped = clampRef.current ? clampRef.current(next) : next;
-      if (
-        clamped.x !== next.x ||
-        clamped.y !== next.y ||
-        clamped.w !== next.w ||
-        clamped.h !== next.h
-      ) {
-        boundaryRef.current = true;
-      }
+      boundaryRef.current = atEdge || differs(clamped, next);
       next = clamped;
       previewRef.current = next;
       setPreview(next);
@@ -295,7 +300,7 @@ export function BoxDragOverlay({
         className={cn(
           'touch-none absolute border-2',
           active
-            ? 'pointer-events-auto cursor-move border-[#8b5cf6] bg-[#8b5cf6]/5'
+            ? 'pointer-events-auto cursor-move border-[var(--canvas-accent)] outline outline-1 outline-white/90'
             : 'pointer-events-none border-transparent',
         )}
         style={{
@@ -314,7 +319,7 @@ export function BoxDragOverlay({
                 role="button"
                 tabIndex={-1}
                 aria-label={resizeLabel}
-                className="pcs-handle pointer-events-auto absolute h-2.5 w-2.5 touch-none rounded-sm border border-[#8b5cf6] bg-white shadow-sm"
+                className="pcs-handle pointer-events-auto absolute h-3 w-3 touch-none rounded-full border-2 border-[var(--canvas-accent)] bg-white shadow-sm"
                 style={{
                   left: item.left,
                   top: item.top,
@@ -340,7 +345,7 @@ export function BoxDragOverlay({
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => event.stopPropagation()}
         >
-          <div className="flex items-center rounded-full border border-[#8b5cf6] bg-white/95 px-1 py-0.5 shadow-sm">
+          <div className="flex items-center rounded-full border border-[var(--canvas-accent)] bg-white/95 px-1 py-0.5 shadow-sm">
             <button
               type="button"
               data-testid="block-reset"
@@ -350,7 +355,7 @@ export function BoxDragOverlay({
                 event.stopPropagation();
                 onReset();
               }}
-              className="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold text-[#6d28d9] hover:bg-[#f5f3ff]"
+              className="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold text-[var(--canvas-accent)] hover:bg-black/5"
             >
               <RotateCcw size={11} />
               {resetLabel}

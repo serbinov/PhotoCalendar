@@ -3,11 +3,26 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Copy, Download, FileArchive, FolderOpen, Plus, Trash2, Upload } from 'lucide-react';
+import {
+  ArrowRight,
+  Copy,
+  Download,
+  FileArchive,
+  FolderOpen,
+  Plus,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { PageThumb } from '@/components/create/PageThumb';
+import { FormatScene } from '@/components/marketing/FormatMockup';
+import { InteriorPhoto } from '@/components/marketing/InteriorPhoto';
 import { useT } from '@/components/ui/I18nProvider';
+import { PageHero } from '@/components/ui/PageHero';
+import { componentTrimMm, findProfile } from '@/core/print/printProfiles';
 import { photoManager } from '@/core/photos/photoManager';
 import { buildProjectBundle, parseProjectBundle, rewriteImportedPhotos } from '@/lib/projectBundle';
 import { cloneImportedProject, parseProjectFile, projectFileName } from '@/lib/projectFile';
+import { LANDING_PHOTOS } from '@/lib/landingPhotos';
 import { uid } from '@/lib/utils';
 import type { Locale } from '@/lib/i18n';
 import type { PhotoRef, ProjectDoc } from '@/types';
@@ -30,6 +45,16 @@ interface DraftSummary {
   updatedAt: string;
   pages: number;
   year: number;
+  cover: ProjectDoc | null;
+}
+
+/** Only documents the renderer understands get a picture; the rest stay text-only. */
+function coverDoc(doc: ProjectDoc): ProjectDoc | null {
+  const page = doc.pages?.[0];
+  const profile = findProfile(doc.printProfileId);
+  if (!profile || !page?.components?.kind || !Array.isArray(page.objects)) return null;
+  const trim = componentTrimMm(profile, page.components.kind);
+  return trim.w === profile.pageTrimMm.w && trim.h === profile.pageTrimMm.h ? doc : null;
 }
 
 function readDrafts(): DraftSummary[] {
@@ -47,6 +72,7 @@ function readDrafts(): DraftSummary[] {
         updatedAt: doc.updatedAt || doc.createdAt || '',
         pages: Array.isArray(doc.pages) ? doc.pages.length : 0,
         year: doc.calendar?.year ?? 2027,
+        cover: coverDoc(doc),
       });
     } catch {
       /* skip corrupt draft */
@@ -197,138 +223,171 @@ export function ProjectsPage() {
   };
 
   return (
-    <div className="pcs-wrap py-14 lg:py-20">
-      <div className="flex flex-wrap items-end justify-between gap-6">
-        <div>
-          <h1 className="pcs-display pcs-h2">{t('projects.title')}</h1>
-          <p className="pcs-lead mt-3 text-[var(--muted)]">{t('projects.subtitle')}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="pcs-btn pcs-btn--secondary pcs-btn--pill"
-            onClick={() => fileRef.current?.click()}
-          >
-            <Upload size={16} /> {t('projects.openFile')}
-          </button>
-          <Link prefetch={false} href="/gallery" className="pcs-btn pcs-btn--primary pcs-btn--pill">
-            <Plus size={16} /> {t('projects.new')}
-          </Link>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".pcal,.pcalz,.json,application/json,application/zip"
-            data-testid="project-file-input"
-            className="hidden"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              if (file) void onImportFile(file);
-            }}
-          />
-        </div>
-      </div>
-
-      {notice ? (
-        <p
-          role="status"
-          className={
-            notice.error
-              ? 'mt-4 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800'
-              : 'mt-4 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm'
-          }
+    <div>
+      <PageHero
+        title={t('projects.title')}
+        subtitle={t('projects.subtitle')}
+        photo={LANDING_PHOTOS.collection}
+      >
+        <Link
+          prefetch={false}
+          href="/gallery"
+          className="pcs-btn pcs-btn--pill pcs-btn--hero pcs-btn--on-primary max-sm:w-full"
         >
-          {notice.text}
-        </p>
-      ) : null}
+          <Plus size={18} aria-hidden="true" /> {t('projects.new')}
+        </Link>
+        <button
+          type="button"
+          className="pcs-btn pcs-btn--pill pcs-btn--hero pcs-btn--on-dark max-sm:w-full"
+          onClick={() => fileRef.current?.click()}
+        >
+          <Upload size={18} aria-hidden="true" /> {t('projects.openFile')}
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".pcal,.pcalz,.json,application/json,application/zip"
+          data-testid="project-file-input"
+          className="hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file) void onImportFile(file);
+          }}
+        />
+      </PageHero>
 
-      {drafts.length === 0 ? (
-        <div className="mt-10 rounded-3xl bg-[var(--surface-2)] px-6 py-16 text-center text-[var(--muted)]">
-          <p>{t('projects.empty')}</p>
-          <Link
-            prefetch={false}
-            href="/gallery"
-            className="pcs-btn pcs-btn--primary pcs-btn--pill mt-6"
+      <div className="pcs-wrap py-12 lg:py-16">
+        {notice ? (
+          <p
+            role="status"
+            className={
+              notice.error
+                ? 'mb-6 rounded-[var(--radius)] border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-4 py-2.5 text-sm text-[var(--danger)]'
+                : 'mb-6 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm'
+            }
           >
-            {t('landing.start')}
-          </Link>
-        </div>
-      ) : (
-        <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {drafts.map((draft) => {
-            const displayTitle =
-              draft.title === String(draft.year)
-                ? t('projects.untitled', { year: draft.year })
-                : draft.title;
-            return (
-              <li key={draft.id} className="flex flex-col rounded-2xl bg-[var(--surface-2)] p-5">
-                <div className="flex items-start justify-between gap-2">
-                  <button type="button" className="text-left" onClick={() => onOpen(draft.id)}>
-                    <span className="pcs-display block text-[1.25rem] leading-tight">
-                      {displayTitle}
-                    </span>
-                    <span className="mt-1 block text-sm text-[var(--muted)]">
-                      {t('projects.pagesCount', { count: draft.pages })} · {draft.year}
-                    </span>
-                  </button>
-                </div>
-                <p className="mt-2 text-sm text-[var(--muted)]">
-                  {draft.updatedAt
-                    ? t('projects.updatedAt', {
-                        date: formatUpdatedAt(draft.updatedAt, locale),
-                      })
-                    : ''}
-                </p>
-                <div className="mt-auto flex flex-wrap items-center gap-1 pt-4">
-                  <button
-                    type="button"
-                    className="pcs-btn pcs-btn--pill flex-1 text-sm"
-                    onClick={() => onOpen(draft.id)}
-                  >
-                    <FolderOpen size={14} /> {t('projects.open')}
-                  </button>
-                  <button
-                    type="button"
-                    className="pcs-btn pcs-btn--ghost pcs-btn--icon"
-                    onClick={() => onDuplicate(draft.id)}
-                    aria-label={t('projects.duplicate')}
-                    title={t('projects.duplicate')}
-                  >
-                    <Copy size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="pcs-btn pcs-btn--ghost pcs-btn--icon"
-                    onClick={() => onSave(draft.id)}
-                    aria-label={t('projects.saveToFile')}
-                    title={t('projects.saveToFile')}
-                  >
-                    <Download size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="pcs-btn pcs-btn--ghost pcs-btn--icon"
-                    onClick={() => void onPack(draft.id)}
-                    aria-label={t('projects.packFile')}
-                    title={t('projects.packFile')}
-                  >
-                    <FileArchive size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="pcs-btn pcs-btn--ghost pcs-btn--icon pcs-btn--danger"
-                    onClick={() => onDelete(draft.id, displayTitle)}
-                    aria-label={t('projects.delete')}
-                    title={t('projects.delete')}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+            {notice.text}
+          </p>
+        ) : null}
+
+        {drafts.length === 0 ? (
+          <div className="grid items-center gap-5 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 md:grid-cols-12 md:p-5 lg:gap-6 lg:p-6">
+            <div className="aspect-[4/3] overflow-hidden rounded-[var(--radius-lg)] md:col-span-5">
+              <InteriorPhoto
+                photo={LANDING_PHOTOS.wallA3Portrait}
+                sizes="(min-width: 1328px) 500px, (min-width: 768px) 40vw, 100vw"
+              />
+            </div>
+            <div className="md:col-span-7 lg:pl-6">
+              <h2 className="pcs-display pcs-h3">{t('projects.empty')}</h2>
+              <p className="mt-3 text-[var(--muted)]">{t('projects.emptyHint')}</p>
+              <Link
+                prefetch={false}
+                href="/gallery"
+                className="pcs-btn pcs-btn--primary pcs-btn--pill pcs-btn--hero mt-6 max-sm:w-full"
+              >
+                {t('landing.start')}{' '}
+                <ArrowRight size={18} className="pcs-arrow" aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {drafts.map((draft) => {
+              const displayTitle =
+                draft.title === String(draft.year)
+                  ? t('projects.untitled', { year: draft.year })
+                  : draft.title;
+              return (
+                <li
+                  key={draft.id}
+                  className="flex flex-col rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 transition-colors hover:border-[var(--primary)]"
+                >
+                  {draft.cover ? (
+                    <div className="relative mb-4 aspect-[4/3] overflow-hidden rounded-[var(--radius-lg)] bg-[var(--surface-2)]">
+                      <FormatScene
+                        profile={findProfile(draft.cover.printProfileId)!}
+                        className="absolute inset-0"
+                        face={
+                          <PageThumb
+                            doc={draft.cover}
+                            pageIndex={0}
+                            widthPx={320}
+                            className="h-full w-full rounded-none"
+                          />
+                        }
+                      />
+                    </div>
+                  ) : null}
+                  <div className="flex items-start justify-between gap-2">
+                    <button type="button" className="text-left" onClick={() => onOpen(draft.id)}>
+                      <span className="pcs-display block text-[1.25rem] leading-tight">
+                        {displayTitle}
+                      </span>
+                      <span className="mt-1 block text-sm text-[var(--muted)]">
+                        {t('projects.pagesCount', { count: draft.pages })} · {draft.year}
+                      </span>
+                    </button>
+                  </div>
+                  <p className="mt-2 text-sm text-[var(--muted)]">
+                    {draft.updatedAt
+                      ? t('projects.updatedAt', {
+                          date: formatUpdatedAt(draft.updatedAt, locale),
+                        })
+                      : ''}
+                  </p>
+                  <div className="mt-auto flex flex-wrap items-center gap-1 pt-4">
+                    <button
+                      type="button"
+                      className="pcs-btn pcs-btn--pill flex-1 text-sm"
+                      onClick={() => onOpen(draft.id)}
+                    >
+                      <FolderOpen size={14} /> {t('projects.open')}
+                    </button>
+                    <button
+                      type="button"
+                      className="pcs-btn pcs-btn--ghost pcs-btn--icon"
+                      onClick={() => onDuplicate(draft.id)}
+                      aria-label={t('projects.duplicate')}
+                      title={t('projects.duplicate')}
+                    >
+                      <Copy size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="pcs-btn pcs-btn--ghost pcs-btn--icon"
+                      onClick={() => onSave(draft.id)}
+                      aria-label={t('projects.saveToFile')}
+                      title={t('projects.saveToFile')}
+                    >
+                      <Download size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="pcs-btn pcs-btn--ghost pcs-btn--icon"
+                      onClick={() => void onPack(draft.id)}
+                      aria-label={t('projects.packFile')}
+                      title={t('projects.packFile')}
+                    >
+                      <FileArchive size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="pcs-btn pcs-btn--ghost pcs-btn--icon pcs-btn--danger"
+                      onClick={() => onDelete(draft.id, displayTitle)}
+                      aria-label={t('projects.delete')}
+                      title={t('projects.delete')}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

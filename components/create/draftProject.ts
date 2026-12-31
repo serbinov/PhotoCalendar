@@ -1,3 +1,4 @@
+import type { PrintTarget } from '@/core/print/printShops';
 import type {
   CoverPhotoSpec,
   CoverTextSpec,
@@ -40,7 +41,7 @@ export interface DraftInput {
   template?: TemplateId;
   /** Design preset from the creation wizard; takes precedence over `auto`. */
   styleId?: string;
-  printMargins?: 'bleed' | 'none';
+  printMargins?: PrintTarget;
   coverTexts?: CoverTextSpec[];
   coverPhoto?: CoverPhotoSpec;
   posterOffsets?: PosterOffsets;
@@ -132,6 +133,7 @@ export function createDraftProject(input: DraftInput): ProjectDoc {
       ...(input.posterOffsets ? { posterOffsets: input.posterOffsets } : {}),
       ...(input.objectEdits ? { objectEdits: input.objectEdits } : {}),
       ...(input.customObjects ? { customObjects: input.customObjects } : {}),
+      ...(input.captions ? { captions: input.captions } : {}),
     },
     calendar: {
       year: input.year,

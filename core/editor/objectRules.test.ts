@@ -245,3 +245,40 @@ describe('applyObjectEdits', () => {
     expect(next.cropRect.y + next.cropRect.h / 2).toBeCloseTo(0.5);
   });
 });
+
+describe('calendar moved by hand on a month with notes', () => {
+  function withNote(): ProjectDoc {
+    const base = doc();
+    const month = page();
+    month.objects[1] = {
+      ...month.objects[1]!,
+      transform: { x: 10, y: 30, w: 180, h: 140, rotation: 0 },
+    };
+    month.objects.push(
+      createTextNode({
+        name: 'month-note',
+        text: '15 · Аня',
+        transform: { x: 10, y: 250, w: 180, h: 10, rotation: 0 },
+        z: 1,
+      }),
+    );
+    return { ...base, pages: [month] };
+  }
+  const calendarOf = (result: ProjectDoc) =>
+    result.pages[0]!.objects.find((node) => node.kind === 'calendar')!.transform;
+  const move = (y: number, h: number): ObjectEdits => ({
+    [pageKeyForPages(withNote().pages, 0)]: {
+      'calendar#0': { transform: { x: 10, y, w: 180, h, rotation: 0 } },
+    },
+  });
+
+  it('stops above the notes', () => {
+    const placed = calendarOf(applyObjectEdits(withNote(), pageSize, move(100, 190)));
+    expect(placed.y).toBe(100);
+    expect(placed.y + placed.h).toBeLessThanOrEqual(249);
+  });
+
+  it('is left alone when it does not reach the notes', () => {
+    expect(calendarOf(applyObjectEdits(withNote(), pageSize, move(40, 120))).h).toBe(120);
+  });
+});

@@ -29,6 +29,8 @@ export interface ObjectBase {
   kind: string;
   name?: string;
   cell?: ObjectCell;
+  /** Copies of one added object on all month pages share this id and change together. */
+  monthGroup?: string;
   transform: ObjectTransform;
   opacity: number;
   visible: boolean;
@@ -56,7 +58,10 @@ export interface PhotoNode extends ObjectBase {
   contentRotation?: number;
   /** Filter presets applied at render time. */
   filters?: PhotoFilters;
-  border?: { widthMm: number; color: string; radiusMm: number };
+  /** `arch` rounds the whole top edge; `radiusMm` then applies to the bottom corners. */
+  border?: { widthMm: number; color: string; radiusMm: number; arch?: boolean };
+  /** Look of the whole calendar, applied on top of the photo's own filters. */
+  tone?: 'mono';
 }
 
 export interface PhotoFilters {
@@ -77,6 +82,8 @@ export interface TextNode extends ObjectBase {
   color: string;
   align: 'left' | 'center' | 'right';
   bold: boolean;
+  /** Exact weight inside the regular or the bold range picked by `bold`. */
+  fontWeight?: number;
   italic: boolean;
   underline?: boolean;
   lineHeight: number;
@@ -155,12 +162,23 @@ export interface CalendarNode extends ObjectBase {
   hideHeader?: boolean;
   /** Draw a thin rule under the weekday header row. */
   headerRule?: boolean;
-  /** Horizontal alignment of day numbers inside their column. */
-  numberAlign?: 'left' | 'center';
+  /** One letter per weekday instead of two. */
+  narrowWeekdays?: boolean;
   /** Force bold day numbers. */
   bold?: boolean;
   /** Force italic day numbers. */
   italic?: boolean;
+  /** Exact weight inside the regular or the bold range picked by `bold`. */
+  fontWeight?: number;
+  /** Column centre, left edge of the frame, or the upper edge of the cell: centred or in its corner. */
+  dayAlign?: 'center' | 'left' | 'top' | 'corner';
+  /** Grid lines only between the weeks. */
+  rowLinesOnly?: boolean;
+  /** Largest day size as a share of the row height. */
+  dayFit?: number;
+  weekdayColor?: string;
+  /** Tint behind the weekend columns. */
+  weekendFill?: string;
   /** Extra vertical space between week rows, mm. */
   rowGapMm: number;
   /** Extra horizontal space between weekday columns, mm. */
@@ -173,9 +191,50 @@ export interface CalendarNode extends ObjectBase {
   highlightColor?: string;
 }
 
+/** Shapes drawn from several layers; see core/editor/drawnShapes.ts. */
+export type DrawnShape =
+  | 'brush'
+  | 'brushRough'
+  | 'brushDry'
+  | 'brushRound'
+  | 'brushSwoosh'
+  | 'brushDouble'
+  | 'brushWatercolor'
+  | 'brushSplash'
+  | 'brushEdge'
+  | 'markerHighlight'
+  | 'markerTwo'
+  | 'markerScribble'
+  | 'markerLoop'
+  | 'markerBox'
+  | 'markerUnderline'
+  | 'slant'
+  | 'trapezoid'
+  | 'hexagon'
+  | 'arrow'
+  | 'cut'
+  | 'leaf'
+  | 'wave'
+  | 'bubble'
+  | 'ribbon'
+  | 'banner'
+  | 'ticket'
+  | 'stamp'
+  | 'torn'
+  | 'tag'
+  | 'flag'
+  | 'shadow'
+  | 'double'
+  | 'split'
+  | 'underline'
+  | 'sprigOlive'
+  | 'sprigEucalyptus'
+  | 'sprigFern'
+  | 'sprigBerry';
+
 export interface DecorativeNode extends ObjectBase {
   kind: 'decor';
-  shape: 'rect' | 'ellipse' | 'line' | 'triangle' | 'brush';
+  shape: 'rect' | 'ellipse' | 'line' | 'triangle' | DrawnShape;
   fill: string;
   stroke: string;
   strokeWidthMm: number;

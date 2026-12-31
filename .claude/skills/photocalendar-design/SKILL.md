@@ -24,11 +24,11 @@ The third-party skill `design-taste-frontend` is installed in `.claude/skills/` 
 - Audit the built site (after `npm run build`), one script at a time in the foreground:
   `node .claude/skills/design-taste-frontend/scripts/copy-lint.mjs out/index.html --kind product` and
   `node .claude/skills/design-taste-frontend/scripts/consistency.mjs out/index.html --root out --widths 1440,768,390 --profile .taste-skill/chrome-cc --page product --category "печатный фотокалендарь" --primary "Начать создание"`. Fix real findings; list the rest as deliberate.
-- **This project wins on conflict.** Do not run its `gate.mjs`/`start.mjs deal`, do not copy its kit into `public/`, and ignore these rules of it: no violet (our brand primary is violet), no captions under visuals (format cards show mm sizes), no tilt (calendar scenes are 3D on purpose), one section per screen, product at 80 % width, stock photo search and remote icons (local-first).
+- **This project wins on conflict.** Do not run its `gate.mjs`/`start.mjs deal`, do not copy its kit into `public/`, and ignore these rules of it: no captions under visuals (format cards show mm sizes), no tilt (calendar scenes are 3D on purpose), one section per screen, product at 80 % width, stock photo search and remote icons (local-first).
 
 ## Product rules (non-negotiable)
 
-- **Calendars look real.** Show products as physical objects: `components/marketing/CalendarScene.tsx` / `FormatScene` (wall calendar with wire binding and hanger, desk tent on a table, poster on rails). Never flat rectangles labelled "calendar". Use the user's real page (`PageThumb`) as the face when it exists.
+- **Calendars look real.** Show products as physical objects: `components/marketing/CalendarScene.tsx` / `FormatScene` (live page on a real interior photo: wall calendar with wire binding, desk tent on a table, framed poster). Never flat rectangles labelled "calendar". Use the user's real page (`PageThumb`) as the face when it exists.
 - **True proportions.** Sheet ratios and relative sizes come from `PrintProfile` (`core/print`). A5 must look smaller than A4. No invented sizes.
 - **Sizes only in millimetres** (`210 × 297 мм`). No cm, no inches, no pixels in user-facing text.
 - **No prices in UI** — the server sets the amount. Paid items show state: «Платно», «Скоро», «Открыто».
@@ -37,19 +37,21 @@ The third-party skill `design-taste-frontend` is installed in `.claude/skills/` 
 
 ## Visual language
 
-- **Palette** (CSS variables, light/dark in `app/globals.css`): warm paper `--bg`, white `--surface`, `--surface-2`, ink `--text`, `--muted`, violet `--primary` for the single main action and selection, coral `--accent` only for small highlights (eyebrows, today, badges). Never introduce raw hex in components; use `var(--…)`. One primary button per view.
-- **Type**: Nunito (UI, `--font-sans`), Lora for editorial/display accents. Scale: display `pcs-display` (clamp 2.25–4rem, tight leading), h2 1.75–2.25rem bold, body 1rem/1.6, small 0.875rem, captions 0.75rem. Max line length ~65ch. Numbers with `tabular-nums`.
+- **Palette** (PhotoCalendar Atelier CSS variables, light/dark in `app/globals.css`): sunlit linen paper `--bg` (`#fdfbf7` / `#161314`), white `--surface`, warm mats `--surface-2`/`--surface-3`, crisp paper border `--border` (`#dfd7ca`), umber ink `--text` (`#1e1b1c`), `--muted`, burgundy plum `--primary` (`#7a2843` / `#ffb1c3`) for the single main action, selection and section eyebrows, muted gold `--accent` (`#b58938` / `#f1bf68`) and high-contrast `--accent-ink` (`#7d5804`) only for small editorial highlights (popular badges, calendar accents). Never introduce raw hex in components; use `var(--…)`. One primary button per view.
+- **Type**: Raleway (UI, `--font-sans`, local), Spline Sans Mono (`--font-mono`, local) for dimensions and numbers, Playfair Display (`PCS Playfair`, `--font-display`, local) for editorial/display headlines. Scale: display `pcs-display` (clamp 2–3.5rem, tight leading), h2 1.75–2.5rem semibold, body 1rem/1.6, small 0.875rem, captions 0.75rem. Max line length ~65ch. Numbers with `tabular-nums`.
 - **Space**: 4‑px grid; sections 64–96 px apart on desktop, 40–56 on mobile; cards padding 16–24. Generous whitespace beats borders.
-- **Shape & depth**: radii `--radius-sm/--radius/--radius-lg`, pills for chips. Shadows `--shadow` (rest) / `--shadow-lift` (hover/selected). Photos and products may have real-world shadows; UI chrome stays light.
-- **Imagery**: real warm photos from `public/photos`, styled pages, product scenes. No stock illustrations, no emoji as icons, no gradients-as-content. Icons: `lucide-react`, 16–20 px, stroke matching text.
+- **Shape & depth**: crisp print-sheet radii `--radius-sm` (4px) / `--radius` (8px) / `--radius-lg` (12px), `--radius-card` (16px) for landing showcase cards, pills for primary CTAs and filter chips. Shadows `--shadow` (rest) / `--shadow-lift` (hover/selected). Photos and products may have real-world shadows; UI chrome stays light.
+- **Imagery**: calendars in a soft home setting. Ready photos go through `InteriorPhoto` (`lib/landingPhotos.ts`), which picks the Russian or English version by UI language — never show a photo with text in the other language. Demo page photos come from `public/photos`. No stock illustrations, no emoji as icons, no gradients-as-content. Icons: `lucide-react`, 16–20 px, stroke matching text.
 - **Motion**: 150–250 ms ease-out for hover/press/selection; respect `prefers-reduced-motion`. No decorative looping animation.
 
 ## Layout patterns
 
-- Landing: hero (promise + real scene + primary CTA) → formats (3 per family + custom size) → looks → how download works → steps → CTA.
-- Wizard: steps Format → Editor → Download; the preview is the hero, controls stay beside (desktop) or below (mobile).
+- The editor (step 2) fits one screen: slim dark bar (name, steps, next), materials left, sheet centre with buttons on the canvas, properties right; on phones a four-item tab bar. Canvas buttons must never cover the sheet.
+- Every page except the landing and the create wizard starts with the dark `PageHero`; choices use `.pcs-choice` / `.pcs-choice--on` (burgundy).
+- Landing: dark hero (promise + CTA + three interior photos) → calendar type cards with alternating sides, without sizes → one closing CTA. Source: `Редизайн/Главная`.
+- Wizard: steps Format → Editor → Download. The format step only offers types and sizes; styles are chosen in the editor, where the sheet is the hero and controls stay beside (desktop) or below (mobile).
 - Mobile first-class: no horizontal scroll, touch targets ≥ 44 px, sticky primary action at the bottom when the screen is a task.
-- Selection = violet ring + check, never colour alone.
+- Selection = burgundy ring (`--primary`) + check, never colour alone.
 
 ## Copy
 

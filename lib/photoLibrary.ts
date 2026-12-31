@@ -139,7 +139,6 @@ const ORDER: PhotoKey[] = [
   'minimal',
   'celebration',
   'art',
-  'planner',
   'mountainLakes',
   'riverValley',
   'children',
@@ -148,15 +147,14 @@ const ORDER: PhotoKey[] = [
   'tulips',
   'cityStreet',
   'campfire',
-  'coffee',
   'vineyard',
   'architecture',
   'sunsetRidge',
 ];
 
 const BY_FAMILY: Record<PrintFamily, PhotoKey[]> = {
-  flip: ['family', 'mountainLakes', 'tulips', 'winter', 'campfire', 'coffee', 'beachSunset'],
-  desk: ['celebration', 'coffee', 'pet', 'children', 'tulips', 'vineyard', 'planner'],
+  flip: ['family', 'mountainLakes', 'tulips', 'winter', 'campfire', 'beachSunset'],
+  desk: ['celebration', 'pet', 'children', 'tulips', 'vineyard'],
   poster: ['mountainLakes', 'riverValley', 'sunsetRidge', 'beachSunset', 'tulips', 'vineyard'],
 };
 
@@ -206,7 +204,7 @@ export const THEME_CARDS: ThemeCard[] = [
     key: 'mono',
     nameKey: 'styleName.mono',
     href: '/gallery/?style=mono',
-    photo: PHOTO_LIBRARY.planner,
+    photo: PHOTO_LIBRARY.architecture,
   },
   {
     key: 'pastel',

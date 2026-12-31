@@ -16,6 +16,7 @@ export type {
   CropMode,
   CustomObjects,
   DecorativeNode,
+  DrawnShape,
   DielineNode,
   EditorTool,
   EmojiNode,

@@ -1,42 +1,71 @@
-import type {
-  EventItem,
-  ObjNode,
-  Page,
-  PageRole,
-  PhotoNode,
-  PhotoRef,
-  PrintComponentRef,
-} from '@/types';
-import type { CalendarLayout, FamilyBlockLayout } from '@/types/calendar';
+import { hexToRgb } from '@/core/photo-analysis/colorAnalyzer';
+import type { ObjNode, Page, PhotoRef, TextNode } from '@/types';
+import type { CalendarLayout } from '@/types/calendar';
 import { DEFAULT_CALENDAR_LAYOUT } from '@/types/calendar';
 import type { PrintComponent, PrintProfile } from '@/types/print';
 import { componentTrimMm } from '@/core/print/printProfiles';
 import type { Locale } from '@/lib/locales';
-import {
-  createCalendarNode,
-  createDecorNode,
-  createPhotoNode,
-  createTextNode,
-} from '@/core/editor/nodeFactory';
+import { createDecorNode, createTextNode } from '@/core/editor/nodeFactory';
 import { EMOJI_FONT } from '@/core/editor/fonts';
 import { monthNameCapitalized } from '@/lib/dateFormat';
-import { clamp, uid } from '@/lib/utils';
-
-import { FAMILY_HAND, FAMILY_SERIF, STYLE_FONT } from './presets/fonts';
+import { clamp } from '@/lib/utils';
+import {
+  addMonthNotes,
+  addPhoto,
+  addPosterNotes,
+  badgePlate,
+  badgeStyleOf,
+  badgeTextColor,
+  box,
+  contrast,
+  effectiveLayout,
+  isMonthBlock,
+  keepInside,
+  MM_PER_PT,
+  monthBadge,
+  monthCalendar,
+  monthHolidayNotes,
+  monthNotes,
+  notesBlockHeight,
+  page,
+  photoAt,
+  placeBadge,
+  placeCalendar,
+  POSTER_NOTE_ROWS,
+  singlePosterFrames,
+  tagCell,
+  topInsetMm,
+  WIDE_YEAR_ASPECT,
+  type StyledContext,
+} from './pageParts';
 import {
   CALENDAR_STYLES,
   findStyle,
-  STYLE_LAYOUT_PRESETS,
-  type CoverVariant,
-  type DecorKind,
-  type MonthVariant,
   type StyleDef,
   type StyleId,
   type StylePalette,
 } from './presets';
+import { artistPlaceholder, isArtistCaption } from './presets/artwork';
+import { FAMILY_HAND, FAMILY_MONO, FAMILY_SERIF, STYLE_FONT, TITLE_SCALE } from './presets/fonts';
+import type { PlanInput, Rect as LayoutRect, ShapePlan, TextPlan } from './presets/types';
 
-export { CALENDAR_STYLES, EMOJI_FONT, FAMILY_HAND, FAMILY_SERIF, findStyle, STYLE_FONT };
-export type { CoverVariant, DecorKind, MonthVariant, StyleDef, StyleId, StylePalette };
+export {
+  artistPlaceholder,
+  badgePlate,
+  badgeStyleOf,
+  badgeTextColor,
+  CALENDAR_STYLES,
+  EMOJI_FONT,
+  FAMILY_HAND,
+  FAMILY_MONO,
+  FAMILY_SERIF,
+  findStyle,
+  isArtistCaption,
+  monthHolidayNotes,
+  monthNotes,
+  STYLE_FONT,
+};
+export type { StyledContext, StyleDef, StyleId, StylePalette };
 
 export const MONTH_EMOJI = [
   '❄️',
@@ -55,7 +84,6 @@ export const MONTH_EMOJI = [
 
 export function styleCalendarLayout(styleId?: string | null): CalendarLayout {
   const style = findStyle(styleId ?? 'warm');
-  const preset = STYLE_LAYOUT_PRESETS[style.id as StyleId] ?? STYLE_LAYOUT_PRESETS.warm;
   return {
     ...DEFAULT_CALENDAR_LAYOUT,
     textColor: style.palette.ink,
@@ -66,183 +94,21 @@ export function styleCalendarLayout(styleId?: string | null): CalendarLayout {
     backgroundVisible: false,
     badgeColor: style.palette.accent,
     badgeTextColor: style.palette.onAccent,
-    ...preset,
+    ...style.layout,
   };
-}
-
-export interface StyledContext {
-  profile: PrintProfile;
-  styleId: string;
-  year: number;
-  firstMonth: number;
-  weekStartsOn: 0 | 1;
-  locale: Locale;
-  photos?: PhotoRef[];
-  slotPhotos?: { cover?: PhotoRef; months: Array<PhotoRef | undefined> };
-  title?: string;
-  author?: string;
-  studio?: string;
-  contacts?: string;
-  events?: EventItem[];
-  captions?: Array<{ text: string; month: number }>;
-  calendarLayout?: CalendarLayout;
-}
-
-function page(role: PageRole, kind: PrintComponentRef['kind'], background: string): Page {
-  return { id: uid('page'), role, components: { kind }, objects: [], background };
-}
-
-function box(x: number, y: number, w: number, h: number) {
-  return { x, y, w, h, rotation: 0 };
-}
-
-interface LayoutRect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
 }
 
 const PHOTO_GAP_MM = 2.2;
 
-function effectiveLayout(layout?: CalendarLayout): CalendarLayout {
-  return {
-    scaleX: clamp(layout?.scaleX ?? 1, 0.1, 3),
-    scaleY: clamp(layout?.scaleY ?? 1, 0.1, 3),
-    offsetX: clamp(layout?.offsetX ?? 0, -1, 1),
-    offsetY: clamp(layout?.offsetY ?? 0, -1, 1),
-    fullPage: layout?.fullPage ?? false,
-    photoUnderCalendar: layout?.photoUnderCalendar ?? false,
-    textColor: layout?.textColor,
-    weekendColor: layout?.weekendColor,
-    gridLineColor: layout?.gridLineColor,
-    fontScale: clamp(layout?.fontScale ?? 1, 0.4, 5),
-    fontFamily: layout?.fontFamily ?? STYLE_FONT,
-    fontBold: layout?.fontBold,
-    fontItalic: layout?.fontItalic,
-    outlineEvents: layout?.outlineEvents ?? false,
-    eventColor: layout?.eventColor,
-    layerOrder: layout?.layerOrder ?? 'calendar-front',
-    rowGapMm: clamp(layout?.rowGapMm ?? 0, 0, 12),
-    columnGapMm: clamp(layout?.columnGapMm ?? 0, 0, 12),
-    emoji: layout?.emoji ?? '',
-    badgeScaleX: clamp(layout?.badgeScaleX ?? 1, 0.1, 2.4),
-    badgeScaleY: clamp(layout?.badgeScaleY ?? 1, 0.1, 2.4),
-    badgeOffsetX: clamp(layout?.badgeOffsetX ?? 0, -1, 1),
-    badgeOffsetY: clamp(layout?.badgeOffsetY ?? 0, -1, 1),
-    badgeStyle: layout?.badgeStyle,
-    badgeHidden: layout?.badgeHidden ?? false,
-    badgeTextColor: layout?.badgeTextColor,
-    badgeColor: layout?.badgeColor,
-    badgeFontScale: clamp(layout?.badgeFontScale ?? 1, 0.5, 7),
-    badgeFontFamily: layout?.badgeFontFamily,
-    badgeBold: layout?.badgeBold,
-    badgeItalic: layout?.badgeItalic,
-    showGridLines: layout?.showGridLines,
-    showAdjacentDays: layout?.showAdjacentDays,
-    highlightToday: layout?.highlightToday,
-    numberAlign: layout?.numberAlign,
-    blockOutline: layout?.blockOutline ?? false,
-    blockOutlineColor: layout?.blockOutlineColor,
-    blockOutlineWidthMm: clamp(layout?.blockOutlineWidthMm ?? 0.5, 0.1, 5),
-    notesFontFamily: layout?.notesFontFamily,
-    notesFontScale: clamp(layout?.notesFontScale ?? 1, 0.5, 2.5),
-    notesColor: layout?.notesColor,
-    notesBold: layout?.notesBold ?? false,
-    notesItalic: layout?.notesItalic ?? false,
-    notesUnderline: layout?.notesUnderline ?? false,
-    offsetLimited: layout?.offsetLimited ?? false,
-    holidayOffsetX: layout?.holidayOffsetX,
-    holidayOffsetY: layout?.holidayOffsetY,
-    holidayScaleX: layout?.holidayScaleX,
-    holidayScaleY: layout?.holidayScaleY,
-    familyBlocks: layout?.familyBlocks,
-  };
-}
-
-function placeCalendar(
-  base: LayoutRect,
-  bounds: LayoutRect,
-  layout?: CalendarLayout,
-  page: LayoutRect = bounds,
-): LayoutRect {
-  const value = effectiveLayout(layout);
-  if (value.fullPage) return { ...bounds };
-
-  const w = Math.max(1, Math.min(bounds.w, base.w * value.scaleX));
-  const h = Math.max(1, Math.min(bounds.h, base.h * value.scaleY));
-  const centerX = base.x + base.w / 2 + value.offsetX * page.w;
-  const centerY = base.y + base.h / 2 + value.offsetY * page.h;
-  const rect = {
-    x: clamp(centerX - w / 2, bounds.x, bounds.x + bounds.w - w),
-    y: clamp(centerY - h / 2, bounds.y, bounds.y + bounds.h - h),
-    w,
-    h,
-  };
-  if (!value.offsetLimited) return rect;
-  return {
-    ...rect,
-    x: clamp(centerX - w / 2, -w * 0.4, page.w - w * 0.6),
-    y: clamp(centerY - h / 2, -h * 0.4, page.h - h * 0.6),
-  };
-}
-
-/** Top inset that keeps text clear of the binding holes. */
-function topInsetMm(profile: PrintProfile): number {
-  return Math.max(profile.safeMm, profile.bindingSafeMm ?? 0);
-}
-
-function longestMonthWidthMm(locale: Locale, fontSizePt: number): number {
-  const longest = Math.max(
+function longestMonth(locale: Locale): number {
+  return Math.max(
     ...Array.from({ length: 12 }, (_, month) => monthNameCapitalized(month, locale).length),
   );
-  return (longest * 0.66 + 0.8) * fontSizePt * 0.3528;
-}
-
-function tagCell(
-  objects: ObjNode[],
-  index: number,
-  cell: LayoutRect,
-  named: Record<string, ObjNode> = {},
-): void {
-  const counts = new Map<string, number>();
-  const bounds = objects.reduce(
-    (acc, node) => {
-      const right = Math.max(acc.x + acc.w, node.transform.x + node.transform.w);
-      const bottom = Math.max(acc.y + acc.h, node.transform.y + node.transform.h);
-      const x = Math.min(acc.x, node.transform.x);
-      const y = Math.min(acc.y, node.transform.y);
-      return { x, y, w: right - x, h: bottom - y };
-    },
-    { x: cell.x, y: cell.y, w: cell.w, h: cell.h },
-  );
-  for (const node of objects) {
-    let slot = Object.keys(named).find((key) => named[key] === node);
-    if (!slot) {
-      const seen = counts.get(node.kind) ?? 0;
-      counts.set(node.kind, seen + 1);
-      slot = `${node.kind}-${seen}`;
-    }
-    node.cell = { index, slot, x: cell.x, y: cell.y, w: cell.w, h: cell.h, bounds };
-  }
 }
 
 function photoAbove(base: LayoutRect, calendar: LayoutRect): LayoutRect | null {
   const h = calendar.y - base.y - PHOTO_GAP_MM;
   return h >= 6 ? { ...base, h } : null;
-}
-
-function placeBadge(
-  base: LayoutRect,
-  size: { w: number; h: number },
-  layout?: CalendarLayout,
-): LayoutRect {
-  const value = effectiveLayout(layout);
-  const w = base.w * (value.badgeScaleX ?? 1);
-  const h = base.h * (value.badgeScaleY ?? 1);
-  const centerX = base.x + base.w / 2 + (value.badgeOffsetX ?? 0) * size.w;
-  const centerY = base.y + base.h / 2 + (value.badgeOffsetY ?? 0) * size.h;
-  return { x: centerX - w / 2, y: centerY - h / 2, w, h };
 }
 
 function photoLeft(base: LayoutRect, calendar: LayoutRect): LayoutRect | null {
@@ -263,816 +129,153 @@ function placePhoto(node: ObjNode | undefined, rect: LayoutRect | null): void {
   node.transform = { ...node.transform, ...rect };
 }
 
-function photoAt(ctx: StyledContext, index: number): PhotoRef | undefined {
-  const photos = ctx.photos ?? [];
-  if (!photos.length) return undefined;
-  return photos[index % photos.length];
-}
-
 /** Cover uses a dedicated 13th photo when provided, otherwise the first month photo. */
 function coverPhoto(ctx: StyledContext): PhotoRef | undefined {
   const photos = ctx.photos ?? [];
   return photos[12] ?? photos[photos.length - 1];
 }
 
-/** Birthday labels and free captions attached to a given month. */
-export function monthNotes(
-  ctx: Pick<StyledContext, 'events' | 'captions'>,
-  month: number,
-): string[] {
-  const notes: string[] = [];
-  for (const event of ctx.events ?? []) {
-    const person = event.person?.trim();
-    if (event.kind !== 'birthday' || !person || event.date.month !== month || !event.date.day)
-      continue;
-    notes.push(`🎂 ${event.date.day} · ${person}`);
-  }
-  for (const caption of ctx.captions ?? []) {
-    const text = caption.text.trim();
-    if (text && caption.month === month) notes.push(text);
-  }
-  return notes;
+function planInput(ctx: StyledContext, style: StyleDef, extra: Partial<PlanInput> = {}): PlanInput {
+  const { w, h } = ctx.profile.pageTrimMm;
+  return {
+    w,
+    h,
+    top: topInsetMm(ctx.profile),
+    safe: ctx.profile.safeMm,
+    palette: style.palette,
+    longestMonth: longestMonth(ctx.locale),
+    ...extra,
+  };
 }
 
-/** Holiday labels for a given month. */
-export function monthHolidayNotes(ctx: Pick<StyledContext, 'events'>, month: number): string[] {
-  const notes: string[] = [];
-  for (const event of ctx.events ?? []) {
-    if (event.kind !== 'holiday' || event.date.month !== month || !event.date.day) continue;
-    const label = (event.label ?? event.person ?? '').trim();
-    if (label) notes.push(`🎉 ${event.date.day} · ${label}`);
-  }
-  return notes;
-}
-
-function addMonthNotes(
-  objects: ObjNode[],
-  style: StyleDef,
-  notes: string[],
-  frame: { x: number; y: number; w: number; h: number },
-  layout?: CalendarLayout,
-  name = 'month-note',
-): void {
-  if (!notes.length || frame.h <= 0) return;
-  const value = effectiveLayout(layout);
-  const rowH = frame.h / notes.length;
-  const fontPt = Math.max(6, Math.min(26, rowH * 0.5 * (value.notesFontScale ?? 1)));
-  const lineH = rowH;
-  objects.push(
-    createDecorNode({
-      name,
-      shape: 'line',
-      fill: style.palette.line,
-      stroke: style.palette.line,
-      strokeWidthMm: 0.4,
-      transform: box(frame.x, frame.y, frame.w, 0.4),
-    }),
-  );
-  notes.forEach((text, index) => {
+function addShapes(objects: ObjNode[], shapes: ShapePlan[], name: string): void {
+  for (const { shape, fill, radiusMm, opacity, rotation, ...rect } of shapes) {
+    if (rect.w <= 0 || rect.h <= 0) continue;
     objects.push(
-      createTextNode({
+      createDecorNode({
         name,
-        text,
-        fontFamily: value.notesFontFamily ?? STYLE_FONT,
-        fontSizePt: fontPt,
-        color:
-          value.notesColor ??
-          (text.startsWith('\u{1F382}') ? style.palette.accent2 : style.palette.ink),
-        bold: value.notesBold ?? false,
-        italic: value.notesItalic ?? false,
-        underline: value.notesUnderline ?? false,
-        align: 'left',
-        verticalAlign: 'middle',
-        transform: box(frame.x, frame.y + 0.6 + index * lineH, frame.w, lineH),
+        shape,
+        fill,
+        ...(radiusMm !== undefined ? { radiusMm } : {}),
+        ...(opacity !== undefined ? { opacity } : {}),
+        transform: { ...rect, rotation: rotation ?? 0 },
       }),
     );
+  }
+}
+
+/** Shrinks a line that is longer than its frame. */
+function fittedPt(text: string, sizeMm: number, widthMm: number, weight = 400): number {
+  const em = /^\d+$/.test(text) ? 0.5 : weight >= 900 ? 0.76 : 0.62;
+  return Math.min(sizeMm, widthMm / Math.max(1, text.length * em)) / MM_PER_PT;
+}
+
+function plannedText(style: StyleDef, plan: TextPlan, text: string, name?: string): TextNode {
+  const { type } = style;
+  const heading = plan.font !== 'text';
+  const weight = plan.weight ?? (heading ? type.displayWeight : 400);
+  return createTextNode({
+    ...(name ? { name } : {}),
+    z: 1,
+    text,
+    fontFamily: heading ? type.display : type.text,
+    fontSizePt: fittedPt(text, plan.sizeMm, plan.w, weight),
+    color: plan.color,
+    ...(plan.colors
+      ? {
+          runs: plan.colors
+            .slice(0, text.length)
+            .map((color, index) => ({ start: index, end: index + 1, color })),
+        }
+      : {}),
+    bold: weight >= 600,
+    fontWeight: weight,
+    align: plan.align,
+    verticalAlign: 'middle',
+    transform: box(plan.x, plan.y, plan.w, plan.h),
   });
 }
 
-function notesHeight(notes: string[], size: { h: number }): number {
-  if (!notes.length) return 0;
-  return Math.min(size.h * 0.26, 3 + notes.length * Math.max(4.2, size.h * 0.02));
+function familySubtitle(ctx: StyledContext): string {
+  const own = ctx.title?.trim();
+  if (own) return own;
+  return ctx.locale === 'ru' ? 'Семейный календарь' : 'Family calendar';
 }
 
-function notesBlockHeight(notes: string[], size: { h: number; w: number }): number {
-  if (!notes.length) return 0;
-  return Math.max(notesHeight(notes, size), size.h * 0.1);
-}
-
-/** Keeps notes reserved on every month so a custom layout is identical across the set. */
-function addPhoto(
-  objects: ObjNode[],
-  photo: PhotoRef | undefined,
-  frame: { x: number; y: number; w: number; h: number },
-  style: StyleDef,
-  options: { radiusMm?: number; borderMm?: number; placeholderEmoji?: string } = {},
-): PhotoNode | undefined {
-  if (photo) {
-    const node = createPhotoNode({
-      name: 'month-photo',
-      photoId: photo.id,
-      crop: 'cover',
-      transform: box(frame.x, frame.y, frame.w, frame.h),
-      border: {
-        widthMm: options.borderMm ?? 0,
-        color: style.palette.accent,
-        radiusMm: options.radiusMm ?? 0,
-      },
-    });
-    objects.push(node);
-    return node;
-  }
-  objects.push(
-    createDecorNode({
-      shape: 'rect',
-      fill: style.palette.accentSoft,
-      stroke: style.palette.accent,
-      strokeWidthMm: 0.4,
-      radiusMm: options.radiusMm ?? 0,
-      transform: box(frame.x, frame.y, frame.w, frame.h),
-    }),
-    createTextNode({
-      text: options.placeholderEmoji ?? '📷',
-      fontFamily: EMOJI_FONT,
-      fontSizePt: Math.min(48, frame.h * 0.2),
-      color: style.palette.muted,
-      align: 'center',
-      verticalAlign: 'middle',
-      transform: box(frame.x, frame.y, frame.w, frame.h),
-    }),
-  );
-  return undefined;
-}
-
-function addEmoji(
-  objects: ObjNode[],
-  emoji: string,
-  frame: { x: number; y: number; w: number; h: number },
-  sizePt: number,
-): void {
-  objects.push(
-    createTextNode({
-      text: emoji,
-      fontFamily: EMOJI_FONT,
-      fontSizePt: sizePt,
-      color: '#111827',
-      align: 'center',
-      verticalAlign: 'middle',
-      transform: box(frame.x, frame.y, frame.w, frame.h),
-    }),
-  );
-}
-
-function decorLine(objects: ObjNode[], x: number, y: number, w: number, color: string): void {
-  objects.push(
-    createDecorNode({
-      shape: 'line',
-      fill: color,
-      stroke: color,
-      strokeWidthMm: 0.6,
-      transform: box(x, y, w, 0.6),
-    }),
-  );
-}
-
-function cornerDecor(
+/** Tinted card with a heading and ruled lines to write on; returns the writing area. */
+function noteCard(
   objects: ObjNode[],
   style: StyleDef,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-): void {
-  const { accent, accentSoft, accent2 } = style.palette;
-  if (style.decor === 'confetti') {
-    const spots = [
-      { x: 0.0, y: 0.0, size: 0.018, fill: accent },
-      { x: 0.03, y: 0.02, size: 0.012, fill: accent2 },
-      { x: 0.015, y: 0.045, size: 0.009, fill: accentSoft },
-    ];
-    for (const spot of spots) {
-      objects.push(
-        createDecorNode({
-          shape: 'ellipse',
-          fill: spot.fill,
-          transform: box(x + w * spot.x, y + h * spot.y, w * spot.size, w * spot.size),
-        }),
-      );
-    }
-    return;
-  }
-  if (style.decor === 'leaves') {
-    objects.push(
-      createDecorNode({
-        shape: 'ellipse',
-        fill: accentSoft,
-        transform: box(x, y, w * 0.16, h * 0.07),
-        opacity: 0.9,
-      }),
-      createDecorNode({
-        shape: 'ellipse',
-        fill: accentSoft,
-        transform: box(x + w * 0.04, y + h * 0.035, w * 0.12, h * 0.055),
-        opacity: 0.7,
-      }),
-    );
-    return;
-  }
-  if (style.decor === 'line') {
-    decorLine(objects, x, y + h * 0.06, w * 0.22, accent);
-  }
-}
-
-interface FamilyCopy {
-  subtitle: string;
-  notes: string;
-}
-
-function familyCopy(locale: Locale): FamilyCopy {
-  return locale === 'ru'
-    ? { subtitle: 'СЕМЕЙНЫЙ КАЛЕНДАРЬ', notes: 'Дни рождения и праздники' }
-    : { subtitle: 'FAMILY CALENDAR', notes: 'Birthdays & holidays' };
-}
-
-function familySprig(
-  objects: ObjNode[],
-  style: StyleDef,
-  frame: { x: number; y: number; w: number; h: number },
-  name = 'family-decor',
-  config?: FamilyBlockLayout,
-): void {
-  objects.push(
-    createTextNode({
-      name,
-      text: config?.text?.trim() || '🌿',
-      fontFamily: config?.fontFamily ?? EMOJI_FONT,
-      fontSizePt:
-        (config?.fontSizePt ?? Math.max(5, Math.min(frame.w, frame.h) * 1.4)) *
-        (config?.scaleY ?? 1),
-      color: config?.color ?? style.palette.accent2,
-      align: 'center',
-      verticalAlign: 'middle',
-      opacity: 0.8,
-      transform: box(frame.x, frame.y, frame.w, frame.h),
-    }),
-  );
-}
-
-function familyNoteCard(
-  objects: ObjNode[],
-  style: StyleDef,
-  frame: { x: number; y: number; w: number; h: number },
+  frame: LayoutRect,
   label: string,
-  lines: number,
-  variant: 'birthday' | 'holiday',
+  fill: string,
+  name: 'month-note' | 'month-holiday-note',
 ): LayoutRect {
-  const name = variant === 'birthday' ? 'month-note' : 'month-holiday-note';
-  const { palette } = style;
+  const { palette, type } = style;
+  const inset = Math.min(frame.w * 0.06, frame.h * 0.14);
+  const labelMm = Math.min(frame.h * 0.15, (frame.w - inset * 2) / (label.length * 0.6));
+  const area = {
+    x: frame.x + inset,
+    y: frame.y + inset + labelMm * 1.5,
+    w: frame.w - inset * 2,
+    h: frame.h - inset * 1.4 - labelMm * 1.5,
+  };
   objects.push(
     createDecorNode({
       name,
       shape: 'rect',
-      fill: palette.surface,
-      stroke: palette.line,
-      strokeWidthMm: 0.35,
-      radiusMm: 2,
+      fill,
+      radiusMm: Math.min(3, frame.h * 0.08),
       transform: box(frame.x, frame.y, frame.w, frame.h),
     }),
-  );
-  const labelH = Math.max(6, Math.min(frame.h * 0.34, 11));
-  objects.push(
     createTextNode({
       name,
       text: label,
-      fontFamily: FAMILY_SERIF,
-      fontSizePt: Math.max(5, Math.min(12, frame.w * 0.16)),
-      color: palette.accent,
-      bold: false,
-      align: 'center',
+      fontFamily: type.text,
+      fontSizePt: labelMm / MM_PER_PT,
+      color: palette.ink,
+      bold: true,
+      align: 'left',
       verticalAlign: 'middle',
-      lineHeight: 1.05,
-      transform: box(frame.x + 2, frame.y + 1.5, frame.w - 4, labelH),
+      transform: box(area.x, frame.y + inset * 0.8, area.w, labelMm * 1.4),
     }),
   );
-  const contentY = frame.y + labelH + 3;
-  const available = Math.max(4, frame.h - labelH - 5);
-  const step = available / Math.max(1, lines);
-  for (let index = 0; index < lines; index += 1) {
-    const y = contentY + index * step;
-    if (y > frame.y + frame.h - 2) break;
+  for (let row = 1; row <= NOTE_CARD_ROWS; row += 1) {
     objects.push(
       createDecorNode({
         name,
-        shape: 'line',
+        shape: 'rect',
         fill: palette.line,
-        stroke: palette.line,
-        strokeWidthMm: 0.3,
-        transform: box(frame.x + 2.5, y, frame.w - 5, 0.3),
+        transform: box(area.x, area.y + (area.h * row) / NOTE_CARD_ROWS, area.w, 0.2),
       }),
     );
   }
-  familySprig(objects, style, {
-    x: frame.x + frame.w - 7,
-    y: frame.y + frame.h - 7,
-    w: 5,
-    h: 5,
-  });
-  return {
-    x: frame.x + 2.5,
-    y: contentY,
-    w: frame.w - 5,
-    h: Math.max(6, available),
-  };
+  return area;
 }
 
+const NOTE_CARD_ROWS = 3;
+
 export function buildStyledCoverPage(ctx: StyledContext, style: StyleDef): Page {
-  const size = ctx.profile.pageTrimMm;
-  const pad = ctx.profile.safeMm;
-  const top = topInsetMm(ctx.profile);
   const result = page('cover', 'cover', style.palette.bg);
   const photo = ctx.slotPhotos ? ctx.slotPhotos.cover : coverPhoto(ctx);
   const title = ctx.title?.trim() || ctx.author?.trim() || '';
-  const { palette } = style;
-
-  if (style.cover === 'family') {
-    const copy = familyCopy(ctx.locale);
-    const photoH = size.h * 0.66;
-    addPhoto(result.objects, photo, { x: 0, y: 0, w: size.w, h: photoH }, style, {
-      placeholderEmoji: style.emoji,
-    });
-    result.objects.push(
-      createTextNode({
-        name: 'cover-subtitle',
-        z: 1,
-        text: copy.subtitle,
-        fontFamily: STYLE_FONT,
-        fontSizePt: Math.max(7, size.h * 0.028),
-        color: palette.accent,
-        bold: true,
-        align: 'center',
-        verticalAlign: 'middle',
-        letterSpacing: 2.2,
-        transform: box(pad, photoH + size.h * 0.035, size.w - pad * 2, size.h * 0.032),
-      }),
-      createTextNode({
-        name: 'cover-year',
-        z: 1,
-        text: String(ctx.year),
-        fontFamily: FAMILY_SERIF,
-        fontSizePt: size.h * 0.16,
-        color: palette.accent,
-        bold: false,
-        align: 'center',
-        verticalAlign: 'middle',
-        transform: box(pad, photoH + size.h * 0.07, size.w - pad * 2, size.h * 0.15),
-      }),
-    );
-    if (title) {
-      result.objects.push(
-        createTextNode({
-          name: 'cover-caption',
-          z: 1,
-          text: title,
-          fontFamily: FAMILY_SERIF,
-          fontSizePt: Math.max(10, size.h * 0.036),
-          color: palette.ink,
-          align: 'center',
-          verticalAlign: 'middle',
-          transform: box(pad * 2, photoH + size.h * 0.225, size.w - pad * 4, size.h * 0.045),
-        }),
-      );
-    }
-    familySprig(
-      result.objects,
-      style,
-      {
-        x: pad,
-        y: photoH + size.h * 0.085,
-        w: size.w * 0.12,
-        h: size.h * 0.07,
-      },
-      'cover-sprig-left',
-    );
-    familySprig(
-      result.objects,
-      style,
-      {
-        x: size.w - pad - size.w * 0.12,
-        y: photoH + size.h * 0.085,
-        w: size.w * 0.12,
-        h: size.h * 0.07,
-      },
-      'cover-sprig-right',
-    );
+  if ('drawCover' in style.pages) {
+    style.pages.drawCover(result, ctx, style, photo, title);
     return result;
   }
-
-  if (style.cover === 'full') {
-    addPhoto(result.objects, photo, { x: 0, y: 0, w: size.w, h: size.h }, style, {
-      placeholderEmoji: style.emoji,
-    });
-    result.objects.push(
-      createDecorNode({
-        shape: 'rect',
-        fill: palette.accent,
-        transform: box(0, size.h * 0.72, size.w, size.h * 0.28),
-      }),
-    );
-    result.objects.push(
-      createTextNode({
-        name: 'cover-year',
-        z: 1,
-        text: String(ctx.year),
-        fontFamily: STYLE_FONT,
-        fontSizePt: size.h * 0.16,
-        color: palette.onAccent,
-        bold: true,
-        align: 'center',
-        verticalAlign: 'middle',
-        transform: box(pad, size.h * 0.74, size.w - pad * 2, size.h * 0.12),
-      }),
-      createTextNode({
-        name: 'cover-caption',
-        z: 1,
-        text: title,
-        fontFamily: STYLE_FONT,
-        fontSizePt: Math.max(10, size.h * 0.035),
-        color: palette.onAccent,
-        align: 'center',
-        verticalAlign: 'middle',
-        transform: box(pad, size.h * 0.87, size.w - pad * 2, size.h * 0.08),
-      }),
-    );
-    addEmoji(
-      result.objects,
-      style.emoji,
-      { x: size.w - pad - 16, y: top, w: 12, h: 12 },
-      size.h * 0.06,
-    );
-    return result;
-  }
-
-  if (style.cover === 'split') {
-    const photoH = size.h * 0.64;
-    addPhoto(result.objects, photo, { x: 0, y: 0, w: size.w, h: photoH }, style, {
-      placeholderEmoji: style.emoji,
-    });
-    const yearY = title ? photoH + size.h * 0.03 : photoH + size.h * 0.09;
-    result.objects.push(
-      createTextNode({
-        name: 'cover-year',
-        z: 1,
-        text: String(ctx.year),
-        fontFamily: STYLE_FONT,
-        fontSizePt: size.h * (title ? 0.15 : 0.19),
-        color: palette.accent,
-        bold: true,
-        align: 'center',
-        verticalAlign: 'middle',
-        transform: box(pad, yearY, size.w - pad * 2, size.h * 0.15),
-      }),
-    );
-    if (title) {
-      result.objects.push(
-        createTextNode({
-          name: 'cover-caption',
-          z: 1,
-          text: title,
-          fontFamily: STYLE_FONT,
-          fontSizePt: Math.max(10, size.h * 0.032),
-          color: palette.ink,
-          align: 'center',
-          verticalAlign: 'middle',
-          transform: box(pad, photoH + size.h * 0.18, size.w - pad * 2, size.h * 0.06),
-        }),
-      );
-    }
-    return result;
-  }
-
-  const inset = pad * 1.6;
-  const photoH = size.h * (title ? 0.6 : 0.7);
-  result.objects.push(
-    createTextNode({
-      name: 'cover-year',
-      z: 1,
-      text: String(ctx.year),
-      fontFamily: STYLE_FONT,
-      fontSizePt: size.h * 0.11,
-      color: palette.accent,
-      bold: true,
-      align: 'center',
-      letterSpacing: 6,
-      transform: box(pad, Math.max(size.h * 0.02, top), size.w - pad * 2, size.h * 0.1),
-    }),
-  );
-  addPhoto(
-    result.objects,
-    photo,
-    { x: inset, y: size.h * 0.14, w: size.w - inset * 2, h: photoH },
-    style,
-    { radiusMm: 3, borderMm: 1.2, placeholderEmoji: style.emoji },
-  );
-  if (title) {
-    result.objects.push(
-      createTextNode({
-        name: 'cover-caption',
-        z: 1,
-        text: title,
-        fontFamily: STYLE_FONT,
-        fontSizePt: Math.max(10, size.h * 0.036),
-        color: palette.ink,
-        align: 'center',
-        verticalAlign: 'middle',
-        transform: box(pad, size.h * 0.78, size.w - pad * 2, size.h * 0.06),
-      }),
-    );
-    addEmoji(
-      result.objects,
-      style.emoji,
-      { x: size.w - pad - 12, y: size.h * 0.885, w: 10, h: 10 },
-      size.h * 0.04,
-    );
-  } else {
-    addEmoji(
-      result.objects,
-      style.emoji,
-      { x: size.w / 2 - 20, y: size.h * 0.87, w: 40, h: size.h * 0.06 },
-      size.h * 0.06,
-    );
-  }
-  cornerDecor(result.objects, style, pad, size.h * 0.9, size.w - pad * 2, size.h * 0.08);
+  const plan = style.pages.cover(planInput(ctx, style, { caption: title }));
+  addShapes(result.objects, plan.under, 'cover-decor');
+  addPhoto(result.objects, photo, plan.photo, style, plan.photo);
+  addShapes(result.objects, plan.over, 'cover-decor');
+  result.objects.push(plannedText(style, plan.year, String(ctx.year), 'cover-year'));
+  if (title) result.objects.push(plannedText(style, plan.caption, title, 'cover-caption'));
   return result;
 }
 
-/** Keeps a layout box inside the page so blocks never drift off the sheet. */
-function keepInside(
-  rect: LayoutRect,
-  bounds: LayoutRect,
-  limit: { w: number; h: number },
-): LayoutRect {
-  const w = Math.min(limit.w, Math.max(6, rect.w));
-  const h = Math.min(limit.h, Math.max(4, rect.h));
-  return {
-    x: clamp(rect.x, Math.min(bounds.x, 0), bounds.x + bounds.w - w),
-    y: clamp(rect.y, Math.min(bounds.y, 0), bounds.y + bounds.h - h),
-    w,
-    h,
-  };
-}
-
-function badgeNode(
-  shape: 'rect' | 'ellipse' | 'line' | 'triangle' | 'brush',
-  fill: string,
-  frame: LayoutRect,
-  extra: {
-    stroke?: string;
-    strokeWidthMm?: number;
-    radiusMm?: number;
-    opacity?: number;
-    rotation?: number;
-    name?: string;
-  } = {},
-): ObjNode {
-  return createDecorNode({
-    name: extra.name ?? 'month-badge-fill',
-    shape,
-    fill,
-    stroke: extra.stroke ?? 'transparent',
-    strokeWidthMm: extra.strokeWidthMm ?? 0,
-    ...(extra.radiusMm !== undefined ? { radiusMm: extra.radiusMm } : {}),
-    ...(extra.opacity !== undefined ? { opacity: extra.opacity } : {}),
-    transform: {
-      ...box(frame.x, frame.y, frame.w, frame.h),
-      ...(extra.rotation ? { rotation: extra.rotation } : {}),
-    },
-  });
-}
-
-function monthBadge(
-  result: Page,
-  style: StyleDef,
-  text: string,
-  frame: LayoutRect,
-  sizePt: number,
-  layout?: CalendarLayout,
-): LayoutRect {
-  const { palette } = style;
-  const value = effectiveLayout(layout);
-  const variant =
-    value.badgeStyle ??
-    (style.decor === 'brush' ? 'brush' : style.decor === 'bar' ? 'bar' : 'pill');
-  const fill = value.badgeColor ?? palette.accent;
-  const color = value.badgeTextColor ?? palette.onAccent;
-  const radius = Math.min(2, frame.h * 0.3);
-  const push = (node: ObjNode) => result.objects.push(node);
-  switch (variant) {
-    case 'bar':
-      push(badgeNode('rect', fill, frame));
-      break;
-    case 'brush':
-      push(
-        badgeNode('brush', fill, {
-          x: frame.x - frame.w * 0.02,
-          y: frame.y,
-          w: frame.w * 1.06,
-          h: frame.h,
-        }),
-      );
-      break;
-    case 'rounded':
-      push(badgeNode('rect', fill, frame, { radiusMm: radius }));
-      break;
-    case 'outline':
-      push(
-        badgeNode('rect', 'transparent', frame, {
-          stroke: fill,
-          strokeWidthMm: 0.6,
-          radiusMm: radius,
-        }),
-      );
-      break;
-    case 'underline':
-      push(
-        badgeNode(
-          'line',
-          fill,
-          { x: frame.x, y: frame.y + frame.h * 0.84, w: frame.w, h: 0.6 },
-          { strokeWidthMm: 1.4 },
-        ),
-      );
-      break;
-    case 'tag':
-      push(badgeNode('rect', fill, frame, { radiusMm: radius }));
-      push(
-        badgeNode('ellipse', palette.bg, {
-          x: frame.x + Math.min(1.4, frame.h * 0.22),
-          y: frame.y + frame.h * 0.34,
-          w: frame.h * 0.32,
-          h: frame.h * 0.32,
-        }),
-      );
-      break;
-    case 'shadow':
-      push(
-        badgeNode(
-          'rect',
-          palette.ink,
-          { x: frame.x + 1.2, y: frame.y + 1.2, w: frame.w, h: frame.h },
-          { opacity: 0.18, radiusMm: radius },
-        ),
-      );
-      push(badgeNode('rect', fill, frame, { radiusMm: radius }));
-      break;
-    case 'double':
-      push(badgeNode('rect', fill, frame, { radiusMm: radius }));
-      push(
-        badgeNode(
-          'rect',
-          'transparent',
-          {
-            x: frame.x + frame.h * 0.16,
-            y: frame.y + frame.h * 0.18,
-            w: frame.w - frame.h * 0.32,
-            h: frame.h * 0.64,
-          },
-          { stroke: color, strokeWidthMm: 0.25, radiusMm: Math.min(1.2, frame.h * 0.2) },
-        ),
-      );
-      break;
-    case 'flag':
-      push(badgeNode('rect', fill, frame));
-      push(
-        badgeNode(
-          'triangle',
-          fill,
-          {
-            x: frame.x + frame.w - frame.h * 0.6,
-            y: frame.y + frame.h,
-            w: frame.h * 0.6,
-            h: frame.h * 0.5,
-          },
-          { rotation: 180 },
-        ),
-      );
-      break;
-    case 'oval':
-      push(badgeNode('ellipse', fill, frame));
-      break;
-    case 'split':
-      push(badgeNode('rect', fill, frame, { radiusMm: radius }));
-      push(
-        badgeNode(
-          'rect',
-          palette.accentSoft,
-          { x: frame.x, y: frame.y, w: frame.w * 0.16, h: frame.h },
-          { radiusMm: radius, opacity: 0.65 },
-        ),
-      );
-      break;
-    case 'pill':
-    default:
-      push(badgeNode('rect', fill, frame, { radiusMm: frame.h / 2 }));
-  }
-  result.objects.push(
-    createTextNode({
-      name: 'month-badge-text',
-      text,
-      fontFamily: value.badgeFontFamily ?? value.fontFamily ?? STYLE_FONT,
-      fontSizePt: sizePt * (value.badgeFontScale ?? 1),
-      color,
-      bold: value.badgeBold ?? true,
-      italic: value.badgeItalic ?? false,
-      align: 'center',
-      verticalAlign: 'middle',
-      transform: box(frame.x + 1, frame.y + frame.h * 0.08, frame.w - 2, frame.h * 0.9),
-    }),
-  );
-  return { x: frame.x, y: frame.y, w: frame.w, h: frame.h };
-}
-
-/** Blocks that the user positions by hand; hidden when the calendar owns the whole page. */
-function isMonthBlock(object: ObjNode): boolean {
-  return (
-    object.name === 'month-badge-fill' ||
-    object.name === 'month-badge-text' ||
-    object.name === 'month-note' ||
-    object.name === 'month-holiday-note' ||
-    object.name === 'month-layout' ||
-    object.name === 'family-decor'
-  );
-}
-
-function monthCalendar(
-  ctx: StyledContext,
-  style: StyleDef,
-  month: number,
-  frame: { x: number; y: number; w: number; h: number },
-): ObjNode {
-  const { palette } = style;
-  const layout = effectiveLayout(ctx.calendarLayout);
-  const compact = Math.max(
-    5,
-    Math.min(32, Math.min(frame.h * 0.16, (frame.w / 7) * 0.9) * (layout.fontScale ?? 1)),
-  );
-  const headerSize = Math.max(8, Math.min(16, compact * 0.7));
-  const eventDays = (ctx.events ?? [])
-    .filter(
-      (event) =>
-        event.date.month === month &&
-        (event.kind === 'birthday' || event.kind === 'holiday') &&
-        event.date.day,
-    )
-    .map((event) => event.date.day);
-  const eventLabels =
-    style.month === 'family'
-      ? (ctx.events ?? [])
-          .filter(
-            (event) =>
-              event.date.month === month &&
-              (event.kind === 'birthday' || event.kind === 'holiday') &&
-              event.date.day,
-          )
-          .map((event) => ({
-            day: event.date.day,
-            label:
-              (event.kind === 'holiday' ? (event.label ?? event.person) : event.person)?.trim() ??
-              '',
-            color: event.kind === 'holiday' ? palette.accent2 : palette.accent,
-          }))
-          .filter((event) => event.label)
-      : undefined;
-
-  return createCalendarNode({
-    layout: 'month',
-    month,
-    weekStartsOn: ctx.weekStartsOn,
-    style: style.month === 'family' ? 'grid' : 'minimal',
-    hideHeader: true,
-    headerRule: style.id === 'classic' || style.id === 'mono',
-    numberAlign: layout.numberAlign ?? (style.id === 'classic' ? 'left' : 'center'),
-    showGridLines: layout.showGridLines ?? style.id === 'classic',
-    showAdjacentDays: layout.showAdjacentDays ?? false,
-    highlightToday: layout.highlightToday ?? false,
-    color: layout.textColor ?? palette.ink,
-    mutedColor: palette.muted,
-    weekendColor: layout.weekendColor ?? palette.accent2,
-    headerColor: layout.textColor ?? palette.accent,
-    todayColor: palette.accent,
-    gridLineColor: layout.gridLineColor ?? palette.line,
-    daySizePt: compact,
-    headerSizePt: headerSize,
-    weekdaySizePt: Math.max(5, Math.min(32, compact)),
-    fontFamily: layout.fontFamily ?? STYLE_FONT,
-    bold: layout.fontBold,
-    italic: layout.fontItalic,
-    rowGapMm: (layout.rowGapMm ?? 0) * Math.min(1, layout.scaleX ?? 1, layout.scaleY ?? 1),
-    columnGapMm: (layout.columnGapMm ?? 0) * Math.min(1, layout.scaleX ?? 1, layout.scaleY ?? 1),
-    highlightDays: layout.outlineEvents ? eventDays : [],
-    highlightColor: layout.eventColor ?? palette.accent2,
-    ...(eventLabels?.length ? { events: eventLabels } : {}),
-    transform: box(frame.x, frame.y, frame.w, frame.h),
-  });
+/** Room for a plate around a title that is printed without one. */
+function platedFrame({ x, y, w, h, sizeMm, align }: TextPlan): LayoutRect {
+  const extra = sizeMm * 1.5;
+  return { x: align === 'center' ? x - extra / 2 : x, y, w: w + extra, h };
 }
 
 export function buildStyledMonthPage(
@@ -1082,584 +285,211 @@ export function buildStyledMonthPage(
   photoIndex: number,
 ): Page {
   const size = ctx.profile.pageTrimMm;
-  const pad = ctx.profile.safeMm;
-  const top = topInsetMm(ctx.profile);
   const result = page('month', 'month', style.palette.bg);
   result.month = month;
   const photo = ctx.slotPhotos ? ctx.slotPhotos.months[month] : photoAt(ctx, photoIndex);
-  const name = monthNameCapitalized(month, ctx.locale);
-  const layout = effectiveLayout(ctx.calendarLayout);
-  const emoji = layout.emoji?.trim() || MONTH_EMOJI[month] || style.emoji;
+  if ('drawMonth' in style.pages) {
+    style.pages.drawMonth(result, ctx, style, month, photo);
+    return result;
+  }
+  const { objects } = result;
   const { palette } = style;
-  const landscape = size.w > size.h;
-  const notes = monthNotes(ctx, month);
-  const holidayNotes = monthHolidayNotes(ctx, month);
-  const notesH = notesBlockHeight(notes, size);
+  const layout = effectiveLayout(ctx.calendarLayout);
+  const plan = style.pages.month(planInput(ctx, style, { month }));
+  if (plan.background) result.background = plan.background;
   const pageBounds = { x: 0, y: 0, w: size.w, h: size.h };
+  const notes = monthNotes(ctx, month);
+  const holidays = monthHolidayNotes(ctx, month);
+  const listed = plan.cards ? [] : [...notes, ...holidays];
+  const notesH = notesBlockHeight(listed, size);
 
-  if (style.month === 'family') {
-    const copy = familyCopy(ctx.locale);
-    const photoH = size.h * (landscape ? 0.5 : 0.42);
-    const photoNode = addPhoto(result.objects, photo, { x: 0, y: 0, w: size.w, h: photoH }, style, {
-      placeholderEmoji: emoji,
-    });
-    const titleTop = photoH + size.h * 0.02;
-    const titleH = size.h * (landscape ? 0.085 : 0.06);
-    const titleW = size.w * (landscape ? 0.52 : 0.72);
-    const badgeFrame = keepInside(
-      placeBadge(
-        { x: (size.w - titleW) / 2, y: titleTop, w: titleW, h: titleH },
-        size,
-        ctx.calendarLayout,
-      ),
-      pageBounds,
-      size,
-    );
-    monthBadge(
-      result,
-      style,
-      `${name.toLocaleUpperCase(ctx.locale === 'en' ? 'en-US' : 'ru-RU')} ${ctx.year}`,
-      badgeFrame,
-      size.h * (landscape ? 0.095 : 0.065),
-      ctx.calendarLayout,
-    );
-    const subtitleY = titleTop + titleH + size.h * 0.004;
-    const subtitleH = Math.max(4, size.h * 0.028);
-    const familyBlocks = layout.familyBlocks ?? {};
-    const subtitleConfig = familyBlocks['family-subtitle'];
-    result.objects.push(
-      createTextNode({
-        name: 'family-subtitle',
-        text: subtitleConfig?.text?.trim() || copy.subtitle,
-        fontFamily: subtitleConfig?.fontFamily ?? STYLE_FONT,
-        fontSizePt:
-          (subtitleConfig?.fontSizePt ?? Math.max(6.5, size.h * (landscape ? 0.036 : 0.027))) *
-          (subtitleConfig?.scaleY ?? 1),
-        color: subtitleConfig?.color ?? palette.accent,
-        bold: subtitleConfig?.bold ?? true,
-        italic: subtitleConfig?.italic ?? false,
-        align: 'center',
-        verticalAlign: 'middle',
-        letterSpacing: 1.8,
-        transform: box(pad, subtitleY, size.w - pad * 2, subtitleH),
-      }),
-    );
-    familySprig(
-      result.objects,
-      style,
-      {
-        x: pad,
-        y: titleTop + titleH * 0.1,
-        w: size.w * 0.07,
-        h: titleH * 0.8,
-      },
-      'family-sprig-left',
-      familyBlocks['family-sprig-left'],
-    );
-    familySprig(
-      result.objects,
-      style,
-      {
-        x: size.w - pad - size.w * 0.07,
-        y: titleTop + titleH * 0.1,
-        w: size.w * 0.07,
-        h: titleH * 0.8,
-      },
-      'family-sprig-right',
-      familyBlocks['family-sprig-right'],
-    );
-    const headerBottom = subtitleY + subtitleH + size.h * 0.018;
+  addShapes(objects, plan.shapes, 'month-layout');
+  const photoNode = addPhoto(objects, photo, plan.photo, style, plan.photo);
+  addShapes(objects, plan.over ?? [], 'month-layout');
 
-    if (landscape) {
-      const cardW = Math.min(size.w * 0.24, 52);
-      const gap = size.w * 0.02;
-      const cardTop = headerBottom;
-      const cardH = Math.max(16, size.h - pad - cardTop);
-      const calFrame = {
-        x: pad + cardW + gap,
-        y: cardTop,
-        w: size.w - pad * 2 - cardW * 2 - gap * 2,
-        h: cardH,
-      };
-      const calendar = placeCalendar(calFrame, pageBounds, ctx.calendarLayout, pageBounds);
-      result.objects.push(monthCalendar(ctx, style, month, calendar));
-      const left = familyNoteCard(
-        result.objects,
-        style,
-        { x: pad, y: cardTop, w: cardW, h: cardH },
-        copy.notes,
-        4,
-        'birthday',
-      );
-      const right = familyNoteCard(
-        result.objects,
-        style,
-        { x: size.w - pad - cardW, y: cardTop, w: cardW, h: cardH },
-        copy.notes,
-        5,
-        'holiday',
-      );
-      if (notes.length) {
-        const rowUnit = left.h / 4;
-        addMonthNotes(
-          result.objects,
-          style,
-          notes,
-          { ...left, h: Math.min(left.h, notes.length * rowUnit) },
-          layout,
-        );
-      }
-      if (holidayNotes.length) {
-        const rowUnit = right.h / 5;
-        addMonthNotes(
-          result.objects,
-          style,
-          holidayNotes,
-          { ...right, h: Math.min(right.h, holidayNotes.length * rowUnit) },
-          layout,
-          'month-holiday-note',
-        );
-      }
-    } else {
-      const cardH = size.h * (size.w < 150 ? 0.16 : 0.13);
-      const cardTop = size.h - pad - cardH;
-      const calFrame = {
-        x: pad,
-        y: headerBottom,
-        w: size.w - pad * 2,
-        h: Math.max(20, cardTop - headerBottom - size.h * 0.02),
-      };
-      const calendar = placeCalendar(calFrame, pageBounds, ctx.calendarLayout, pageBounds);
-      result.objects.push(monthCalendar(ctx, style, month, calendar));
-      const gap = size.w * 0.03;
-      const cardW = (size.w - pad * 2 - gap) / 2;
-      const left = familyNoteCard(
-        result.objects,
-        style,
-        { x: pad, y: cardTop, w: cardW, h: cardH },
-        copy.notes,
-        3,
-        'birthday',
-      );
-      const right = familyNoteCard(
-        result.objects,
-        style,
-        { x: pad + cardW + gap, y: cardTop, w: cardW, h: cardH },
-        copy.notes,
-        3,
-        'holiday',
-      );
-      if (notes.length) {
-        const rowUnit = left.h / 3;
-        addMonthNotes(
-          result.objects,
-          style,
-          notes,
-          { ...left, h: Math.min(left.h, notes.length * rowUnit) },
-          layout,
-        );
-      }
-      if (holidayNotes.length) {
-        const rowUnit = right.h / 3;
-        addMonthNotes(
-          result.objects,
-          style,
-          holidayNotes,
-          { ...right, h: Math.min(right.h, holidayNotes.length * rowUnit) },
-          layout,
-          'month-holiday-note',
-        );
-      }
-    }
-    if (photoNode) photoNode.visible = !layout.fullPage;
-    if (layout.fullPage) {
-      result.objects = result.objects.filter((object) => !isMonthBlock(object));
-    }
-    return result;
-  }
-
-  if (style.month === 'photo-side' && landscape) {
-    const basePhoto = { x: 0, y: 0, w: size.w * 0.45, h: size.h };
-    const photoNode = addPhoto(result.objects, photo, basePhoto, style, {
-      placeholderEmoji: emoji,
-    });
-    const contentX = basePhoto.w + pad;
-    const contentW = size.w - basePhoto.w - pad * 2;
-    const notesY = size.h - pad - notesH;
-    const calendarBase = {
-      x: contentX,
-      y: top + size.h * 0.12,
-      w: contentW,
-      h: Math.max(20, notesY - (top + size.h * 0.12) - 2),
-    };
-    const calendar = placeCalendar(calendarBase, pageBounds, ctx.calendarLayout);
-    const baseCalendar = placeCalendar(calendarBase, pageBounds, styleCalendarLayout(style.id));
-    placePhoto(photoNode, photoLeft(basePhoto, baseCalendar));
-    const contentLeft = baseCalendar.x;
-    const contentWidth = Math.max(20, size.w - pad - contentLeft);
-    monthBadge(
-      result,
-      style,
-      name,
-      keepInside(
-        placeBadge(
-          { x: contentLeft, y: top, w: contentWidth * 0.78, h: size.h * 0.09 },
-          size,
-          ctx.calendarLayout,
-        ),
-        pageBounds,
-        size,
-      ),
-      size.h * 0.045,
-      ctx.calendarLayout,
-    );
-    const calendarNode = monthCalendar(ctx, style, month, calendar);
-    result.objects.push(calendarNode);
-    const notesFrame = notes.length
-      ? keepInside({ x: contentLeft, y: notesY, w: contentWidth, h: notesH }, pageBounds, size)
-      : null;
-    if (notesFrame) addMonthNotes(result.objects, style, notes, notesFrame, layout);
-    if (!notes.length)
-      cornerDecor(result.objects, style, contentLeft, size.h - pad - 10, contentWidth, 10);
-    if (photoNode) photoNode.visible = !layout.fullPage;
-    if (layout.fullPage) {
-      result.objects = result.objects.filter((object) => !isMonthBlock(object));
-    }
-    return result;
-  }
-
-  if (style.month === 'calendar-top') {
-    const headerH = Math.max(size.h * 0.1, top + size.h * 0.06);
-    result.objects.push(
-      createDecorNode({
-        shape: 'rect',
-        fill: palette.accent,
-        transform: box(0, 0, size.w, headerH),
-      }),
-      createTextNode({
-        text: `${name} ${emoji}`,
-        fontFamily: STYLE_FONT,
-        fontSizePt: size.h * 0.05,
-        color: palette.onAccent,
-        bold: true,
-        align: 'center',
-        verticalAlign: 'middle',
-        transform: box(pad, top, size.w - pad * 2, headerH * 0.95 - top),
-      }),
-    );
-    const calendarBase = {
-      x: pad,
-      y: headerH + pad,
-      w: size.w - pad * 2,
-      h: Math.max(24, size.h * 0.62 - notesH),
-    };
-    const calendar = placeCalendar(
-      calendarBase,
-      { x: 0, y: headerH, w: size.w, h: size.h - headerH },
-      ctx.calendarLayout,
-      pageBounds,
-    );
-    const calendarNode = monthCalendar(ctx, style, month, calendar);
-    result.objects.push(calendarNode);
-
-    let notesFrame: LayoutRect | null = null;
-    if (!layout.fullPage) {
-      const contentTop = calendar.y + calendar.h + 2;
-      if (notes.length) {
-        notesFrame = keepInside(
-          { x: pad, y: contentTop, w: size.w - pad * 2, h: notesH },
-          pageBounds,
-          size,
-        );
-        addMonthNotes(result.objects, style, notes, notesFrame, layout);
-      }
-      const photoTop = notes.length ? contentTop + notesH + 2 : contentTop;
-      const photoBottom = size.h;
-      if (photoBottom - photoTop >= 6) {
-        addPhoto(
-          result.objects,
-          photo,
-          { x: 0, y: photoTop, w: size.w, h: photoBottom - photoTop },
-          style,
-          { placeholderEmoji: emoji },
-        );
-      }
-    }
-    if (layout.fullPage) {
-      result.objects = result.objects.filter((object) => !isMonthBlock(object));
-    }
-    return result;
-  }
-
-  if (style.month === 'framed') {
-    const basePhoto = {
-      x: pad * 1.4,
-      y: pad * 1.4,
-      w: size.w - pad * 2.8,
-      h: size.h * 0.52,
-    };
-    const photoNode = addPhoto(result.objects, photo, basePhoto, style, {
-      radiusMm: 2.5,
-      borderMm: 0.8,
-      placeholderEmoji: emoji,
-    });
-    const notesY = size.h - pad * 1.4 - notesH;
-    const calendarBase = {
-      x: pad * 1.4,
-      y: basePhoto.y + basePhoto.h + size.h * 0.055,
-      w: size.w - pad * 2.8,
-      h: Math.max(20, notesY - (basePhoto.y + basePhoto.h + size.h * 0.055) - 2),
-    };
-    const framedBounds = { x: 0, y: 0, w: size.w, h: notesH ? notesY : size.h };
-    const calendar = placeCalendar(calendarBase, framedBounds, ctx.calendarLayout, pageBounds);
-    const baseCalendar = placeCalendar(
-      calendarBase,
-      framedBounds,
-      styleCalendarLayout(style.id),
-      pageBounds,
-    );
-    const photoFrame = photoAbove(basePhoto, baseCalendar);
-    placePhoto(photoNode, photoFrame);
-    monthBadge(
-      result,
-      style,
-      name,
-      keepInside(
-        placeBadge(
-          {
-            x: pad * 1.4,
-            y: Math.max(
-              pad,
-              (photoFrame ? photoFrame.y + photoFrame.h : basePhoto.y + basePhoto.h) -
-                size.h * 0.085,
-            ),
-            w: size.w * 0.5,
-            h: size.h * 0.07,
-          },
-          size,
-          ctx.calendarLayout,
-        ),
-        pageBounds,
-        size,
-      ),
-      size.h * 0.038,
-      ctx.calendarLayout,
-    );
-    const calendarNode = monthCalendar(ctx, style, month, calendar);
-    result.objects.push(calendarNode);
-    const notesFrame = notes.length
-      ? keepInside({ x: pad * 1.4, y: notesY, w: size.w - pad * 2.8, h: notesH }, pageBounds, size)
-      : null;
-    if (notesFrame) addMonthNotes(result.objects, style, notes, notesFrame, layout);
-    if (photoNode) photoNode.visible = !layout.fullPage;
-    if (layout.fullPage) {
-      result.objects = result.objects.filter((object) => !isMonthBlock(object));
-    }
-    return result;
-  }
-
-  const basePhoto = { x: 0, y: 0, w: size.w, h: size.h * 0.55 };
-  const photoNode = addPhoto(result.objects, photo, basePhoto, style, {
-    placeholderEmoji: emoji,
-  });
-  const notesY = size.h - pad - notesH;
-  const calendarBase = {
-    x: pad,
-    y: basePhoto.h + size.h * 0.052,
-    w: size.w - pad * 2,
-    h: Math.max(20, notesY - (basePhoto.h + size.h * 0.052) - 2),
-  };
-  const monthBounds = { x: 0, y: 0, w: size.w, h: notesH ? notesY : size.h };
-  const calendar = placeCalendar(calendarBase, monthBounds, ctx.calendarLayout, pageBounds);
-  const baseCalendar = placeCalendar(
-    calendarBase,
-    monthBounds,
-    styleCalendarLayout(style.id),
-    pageBounds,
-  );
-  const photoFrame = photoAbove(basePhoto, baseCalendar);
-  placePhoto(photoNode, photoFrame);
-  const photoBottom = photoFrame ? photoFrame.y + photoFrame.h : basePhoto.y + basePhoto.h;
+  const variant = badgeStyleOf(style, layout);
+  const designed = variant === style.layout.badgeStyle;
+  const plate = plan.plate ?? (designed ? plan.title : platedFrame(plan.title));
   monthBadge(
     result,
     style,
-    name,
-    keepInside(
-      placeBadge(
-        {
-          x: -size.w * 0.02,
-          y: Math.max(pad, photoBottom - size.h * 0.11),
-          w: size.w * 0.52,
-          h: size.h * 0.08,
-        },
-        size,
-        ctx.calendarLayout,
-      ),
-      pageBounds,
-      size,
-    ),
-    size.h * 0.043,
+    monthNameCapitalized(month, ctx.locale),
+    keepInside(placeBadge(plate, size, ctx.calendarLayout), pageBounds, size),
+    plan.title.sizeMm / MM_PER_PT / TITLE_SCALE,
     ctx.calendarLayout,
+    {
+      align: plan.title.align,
+      insetMm: plan.plate ? plan.title.x - plan.plate.x : 0,
+    },
   );
-  const calendarNode = monthCalendar(ctx, style, month, calendar);
-  result.objects.push(calendarNode);
-  const notesFrame = notes.length
-    ? keepInside({ x: pad, y: notesY, w: size.w - pad * 2, h: notesH }, pageBounds, size)
-    : null;
-  if (notesFrame) addMonthNotes(result.objects, style, notes, notesFrame, layout);
-  if (!notes.length) {
-    cornerDecor(
-      result.objects,
+  if (plan.year && (designed || !plan.plate))
+    objects.push(plannedText(style, plan.year, String(ctx.year), 'month-year'));
+  if (plan.subtitle) {
+    const own = layout.familyBlocks?.['family-subtitle'];
+    const node = plannedText(
       style,
-      pad,
-      photoBottom - size.h * 0.14,
-      size.w * 0.3,
-      size.h * 0.1,
+      plan.subtitle,
+      own?.text?.trim() || familySubtitle(ctx),
+      'family-subtitle',
+    );
+    objects.push({
+      ...node,
+      ...(own?.fontFamily ? { fontFamily: own.fontFamily } : {}),
+      ...(own?.color ? { color: own.color } : {}),
+      ...(own?.bold !== undefined ? { bold: own.bold } : {}),
+      ...(own?.italic !== undefined ? { italic: own.italic } : {}),
+      ...(own?.fontSizePt ? { fontSizePt: own.fontSizePt } : {}),
+    });
+  }
+
+  const notesY = plan.calendar.y + plan.calendar.h - notesH;
+  const calendar = placeCalendar(
+    { ...plan.calendar, h: plan.calendar.h - (notesH ? notesH + 2 : 0) },
+    { ...pageBounds, h: notesH ? notesY : size.h },
+    ctx.calendarLayout,
+    pageBounds,
+  );
+  objects.push(monthCalendar(ctx, style, month, calendar));
+
+  if (listed.length) {
+    addMonthNotes(
+      objects,
+      style,
+      notes,
+      { x: plan.calendar.x, y: notesY, w: plan.calendar.w, h: notesH },
+      layout,
+      'month-note',
+      { holidays, maxFontPt: size.h * 0.05 },
     );
   }
-  if (photoNode) photoNode.visible = !layout.fullPage;
-  if (layout.fullPage) {
-    result.objects = result.objects.filter((object) => !isMonthBlock(object));
+  if (plan.cards) {
+    const labels = ctx.locale === 'ru' ? ['Дни рождения', 'Праздники'] : ['Birthdays', 'Holidays'];
+    const cards = [
+      { name: 'month-note', fill: palette.highlight ?? palette.accentSoft, texts: notes },
+      { name: 'month-holiday-note', fill: palette.accentSoft, texts: holidays },
+    ] as const;
+    cards.forEach(({ name, fill, texts }, index) => {
+      const area = noteCard(objects, style, plan.cards![index]!, labels[index]!, fill, name);
+      if (!texts.length) return;
+      const rowH = area.h / Math.max(NOTE_CARD_ROWS, texts.length);
+      addMonthNotes(objects, style, texts, { ...area, h: rowH * texts.length }, layout, name, {
+        maxFontPt: (rowH * 0.62) / MM_PER_PT,
+        bare: true,
+      });
+    });
   }
+  if (photoNode) photoNode.visible = !layout.fullPage;
+  if (layout.fullPage) result.objects = objects.filter((object) => !isMonthBlock(object));
   return result;
 }
 
 export function buildStyledFinalPage(ctx: StyledContext, style: StyleDef): Page {
   const size = ctx.profile.pageTrimMm;
-  const pad = ctx.profile.safeMm;
   const result = page('final', 'final', style.palette.bg);
-  const { palette } = style;
-  addEmoji(
-    result.objects,
-    style.emoji,
-    { x: 0, y: size.h * 0.2, w: size.w, h: size.h * 0.14 },
-    size.h * 0.14,
-  );
-  result.objects.push(
-    createTextNode({
-      text: ctx.locale === 'ru' ? 'Спасибо!' : 'Thank you!',
-      fontFamily: STYLE_FONT,
-      fontSizePt: size.h * 0.08,
-      color: palette.ink,
-      bold: true,
-      align: 'center',
-      verticalAlign: 'middle',
-      transform: box(pad, size.h * 0.38, size.w - pad * 2, size.h * 0.1),
-    }),
-    createTextNode({
-      text: String(ctx.year),
-      fontFamily: STYLE_FONT,
-      fontSizePt: size.h * 0.05,
-      color: palette.accent,
-      align: 'center',
-      verticalAlign: 'middle',
-      transform: box(pad, size.h * 0.5, size.w - pad * 2, size.h * 0.07),
-    }),
-  );
-  const footer = ctx.studio ?? ctx.author ?? '';
-  if (footer) {
-    result.objects.push(
-      createTextNode({
-        text: footer,
-        fontFamily: STYLE_FONT,
-        fontSizePt: size.h * 0.028,
-        color: palette.muted,
-        align: 'center',
-        verticalAlign: 'middle',
-        transform: box(pad, size.h * 0.62, size.w - pad * 2, size.h * 0.05),
-      }),
-    );
+  if ('drawYear' in style.pages) {
+    style.pages.drawYear(result, ctx, style, size, topInsetMm(ctx.profile));
+    return result;
   }
-  cornerDecor(result.objects, style, pad, size.h * 0.86, size.w - pad * 2, size.h * 0.1);
+  buildYearOverview(result, ctx, style, size, { photos: false });
   return result;
 }
 
 export function buildStyledPosterPage(ctx: StyledContext, style: StyleDef): Page {
   const size = ctx.profile.pageTrimMm;
-  const pad = ctx.profile.safeMm;
+  const layout = effectiveLayout(ctx.calendarLayout);
   const result = page('poster', 'poster', style.palette.bg);
-  const { palette } = style;
-  const customTitle = ctx.title?.trim() ?? '';
-  const heading = customTitle || String(ctx.year);
+  if ('drawYear' in style.pages) {
+    style.pages.drawYear(result, ctx, style, size, ctx.profile.safeMm, true);
+    return result;
+  }
+  const { palette, type } = style;
+  const heading = headingColor(style, ctx.calendarLayout);
   const footerText = ctx.contacts ?? ctx.studio ?? '';
-
-  result.objects.push(
-    createTextNode({
-      text: heading,
-      fontFamily: STYLE_FONT,
-      fontSizePt: size.h * 0.05,
-      color: palette.accent,
-      bold: true,
-      align: 'center',
-      verticalAlign: 'middle',
-      transform: box(pad, size.h * 0.015, size.w - pad * 2, size.h * 0.055),
-    }),
-    createTextNode({
-      text: customTitle ? `${style.emoji} ${ctx.year}` : style.emoji,
-      fontFamily: STYLE_FONT,
-      fontSizePt: size.h * 0.022,
-      color: palette.muted,
-      align: 'center',
-      verticalAlign: 'middle',
-      transform: box(pad, size.h * 0.068, size.w - pad * 2, size.h * 0.03),
-    }),
+  const footerTextH = footerText ? size.h * 0.035 : 0;
+  const single =
+    layout.posterLayout === 'single'
+      ? singlePosterFrames(size, ctx.profile.safeMm, footerTextH)
+      : null;
+  const pad = single ? single.photo.x : ctx.profile.safeMm;
+  if (single) {
+    const photo = addPhoto(
+      result.objects,
+      ctx.slotPhotos ? ctx.slotPhotos.months[0] : photoAt(ctx, 0),
+      single.photo,
+      style,
+      smallPhotoShape(style, single.photo),
+    );
+    if (photo) photo.visible = !layout.fullPage;
+  }
+  addYearHeading(
+    result.objects,
+    ctx,
+    style,
+    single?.heading ?? { x: pad, y: size.h * 0.018, w: size.w - pad * 2, h: size.h * 0.066 },
   );
 
-  const headerH = size.h * 0.11;
-  const posterNotes = Array.from({ length: 12 }, (_, month) => monthNotes(ctx, month))
-    .flat()
-    .slice(0, 12);
-  const notesBlockH = posterNotes.length
-    ? Math.min(size.h * 0.2, 2 + posterNotes.length * Math.max(3.6, size.h * 0.013))
-    : 0;
-  const footerTextH = footerText ? size.h * 0.035 : 0;
-  const footerH = size.h * 0.03 + notesBlockH + footerTextH;
-  const grid = {
+  const headerH = size.h * 0.1;
+  const posterNotes = Array.from({ length: 12 }, (_, month) => ({
+    own: monthNotes(ctx, month),
+    holidays: monthHolidayNotes(ctx, month),
+  }));
+  const footerH = size.h * 0.03 + footerTextH;
+  const grid = single?.grid ?? {
     x: pad,
     y: headerH,
     w: size.w - pad * 2,
     h: Math.max(80, size.h - headerH - footerH - pad),
   };
-  const cols = 4;
-  const rows = 3;
-  const gapX = grid.w * 0.025;
-  const gapY = grid.h * 0.02;
+  const cols = single?.cols ?? 4;
+  const rows = 12 / cols;
+  const gapX = grid.w * (single ? 0.045 : 0.025);
+  const gapY = grid.h * (single ? 0.035 : 0.02);
   const cellW = (grid.w - gapX * (cols - 1)) / cols;
   const cellH = (grid.h - gapY * (rows - 1)) / rows;
-  const layout = effectiveLayout(ctx.calendarLayout);
+  const mostNotes = Math.max(...posterNotes.map((item) => item.own.length + item.holidays.length));
+  const noteCols = mostNotes > POSTER_NOTE_ROWS ? 2 : 1;
+  const noteRows = Math.ceil(mostNotes / noteCols);
+  const photoShare = single ? 0 : 0.42;
+  const labelShare = single ? 0.13 : 0.08;
+  const calendarTop = photoShare + (single ? 0.15 : 0.1);
+  const notesH = Math.min(cellH * 0.2, noteRows * size.h * 0.0115);
 
   for (let month = 0; month < 12; month += 1) {
     const col = month % cols;
     const row = Math.floor(month / cols);
     const blockX = grid.x + col * (cellW + gapX);
     const blockY = grid.y + row * (cellH + gapY);
-    const photoH = cellH * 0.42;
-    const emoji = layout.emoji?.trim() || MONTH_EMOJI[month] || style.emoji;
+    const photoH = cellH * photoShare;
+    const ownEmoji = layout.emoji?.trim();
+    const emoji = ownEmoji || MONTH_EMOJI[month] || style.emoji;
     const cell = { x: blockX, y: blockY, w: cellW, h: cellH };
     const firstObject = result.objects.length;
     const basePhoto = layout.photoUnderCalendar
       ? cell
       : { x: blockX, y: blockY, w: cellW, h: photoH };
-    const photoNode = addPhoto(
-      result.objects,
-      ctx.slotPhotos ? ctx.slotPhotos.months[month] : photoAt(ctx, month),
-      basePhoto,
-      style,
-      { radiusMm: 1.2, placeholderEmoji: emoji },
-    );
+    const photoNode = single
+      ? undefined
+      : addPhoto(
+          result.objects,
+          ctx.slotPhotos ? ctx.slotPhotos.months[month] : photoAt(ctx, month),
+          basePhoto,
+          style,
+          smallPhotoShape(style, basePhoto),
+        );
     const calendarBase = {
       x: blockX,
-      y: blockY + photoH + cellH * 0.1,
+      y: blockY + cellH * calendarTop,
       w: cellW,
-      h: cellH - photoH - cellH * 0.1,
+      h: cellH * (1 - calendarTop) - notesH,
     };
-    const calendar = placeCalendar(calendarBase, cell, ctx.calendarLayout, {
+    const calendarCell = { ...cell, h: cellH - notesH };
+    const calendar = placeCalendar(calendarBase, calendarCell, ctx.calendarLayout, {
       x: 0,
       y: 0,
       w: size.w,
       h: size.h,
     });
-    const labelH = cellH * 0.08;
+    const labelH = cellH * labelShare;
     let fittedPhoto: LayoutRect | null = null;
     if (photoNode) {
       if (layout.photoUnderCalendar) {
@@ -1672,66 +502,57 @@ export function buildStyledPosterPage(ctx: StyledContext, style: StyleDef): Page
       }
       photoNode.z = layout.layerOrder === 'photo-front' ? 2 : 0;
     }
-    const labelY = layout.photoUnderCalendar ? blockY + 0.6 : Math.max(blockY, calendar.y - labelH);
-    const calendarNode = monthCalendar(ctx, style, month, calendar);
+    const labelY =
+      layout.photoUnderCalendar && !single ? blockY + 0.6 : Math.max(blockY, calendar.y - labelH);
+    const calendarNode = monthCalendar(ctx, style, month, calendar, true);
     calendarNode.z = layout.layerOrder === 'photo-front' ? 1 : 0;
-    const labelPt = Math.max(7, size.h * 0.024);
-    const emojiW = Math.min(labelH, labelPt * 0.3528 * 1.5);
+    const name = monthNameCapitalized(month, ctx.locale);
+    const longest = longestMonth(ctx.locale);
+    const em = type.displayWeight >= 900 ? 0.76 : 0.66;
+    const labelPt = Math.min(labelH * 0.86, (calendar.w * 0.9) / (longest * em)) / MM_PER_PT;
+    const labelW = Math.min(calendar.w, longest * em * labelPt * MM_PER_PT);
+    const labelX = type.align === 'left' ? calendar.x : calendar.x + (calendar.w - labelW) / 2;
+    const emojiW = Math.min(labelH, labelPt * MM_PER_PT * 1.5);
     const emojiNode = createTextNode({
       text: emoji,
       fontFamily: EMOJI_FONT,
       fontSizePt: labelPt,
-      color: palette.accent,
+      color: heading,
+      visible: Boolean(ownEmoji),
       align: 'center',
       verticalAlign: 'middle',
-      transform: box(blockX, labelY, emojiW, labelH),
-    });
-    const labelX = blockX + emojiW + labelPt * 0.3528 * 0.35;
-    const labelNode = createTextNode({
-      text: monthNameCapitalized(month, ctx.locale),
-      fontFamily: STYLE_FONT,
-      fontSizePt: labelPt,
-      color: palette.accent,
-      bold: true,
-      align: 'left',
-      verticalAlign: 'middle',
       transform: box(
-        labelX,
+        type.align === 'left' ? calendar.x + calendar.w - emojiW : Math.max(0, labelX - emojiW),
         labelY,
-        Math.min(blockX + cellW - labelX, longestMonthWidthMm(ctx.locale, labelPt)),
+        emojiW,
         labelH,
       ),
     });
+    const labelNode = createTextNode({
+      text: name,
+      fontFamily: type.display,
+      fontSizePt: labelPt,
+      color: heading,
+      bold: type.displayWeight >= 600,
+      fontWeight: type.displayWeight,
+      align: type.align,
+      verticalAlign: 'middle',
+      transform: box(labelX, labelY, labelW, labelH),
+    });
     result.objects.push(emojiNode, labelNode, calendarNode);
+    if (notesH > 0) {
+      addPosterNotes(
+        result.objects,
+        style,
+        posterNotes[month]!,
+        { x: blockX, y: blockY + cellH - notesH, w: cellW, h: notesH },
+        { cols: noteCols, rows: noteRows },
+        layout,
+      );
+    }
     tagCell(result.objects.slice(firstObject), month, cell, {
       label: labelNode,
       emoji: emojiNode,
-    });
-  }
-
-  if (posterNotes.length) {
-    const fontPt = Math.max(
-      5,
-      Math.min(20, (notesBlockH / posterNotes.length) * 0.55 * (layout.notesFontScale ?? 1)),
-    );
-    const lineH = notesBlockH / posterNotes.length;
-    const notesTop = size.h - footerH + size.h * 0.03;
-    posterNotes.forEach((text, index) => {
-      result.objects.push(
-        createTextNode({
-          text,
-          fontFamily: layout.notesFontFamily ?? STYLE_FONT,
-          fontSizePt: fontPt,
-          color:
-            layout.notesColor ?? (text.startsWith('\u{1F382}') ? palette.accent2 : palette.ink),
-          bold: layout.notesBold ?? false,
-          italic: layout.notesItalic ?? false,
-          underline: layout.notesUnderline ?? false,
-          align: 'center',
-          verticalAlign: 'middle',
-          transform: box(pad, notesTop + index * lineH, size.w - pad * 2, lineH),
-        }),
-      );
     });
   }
 
@@ -1739,15 +560,215 @@ export function buildStyledPosterPage(ctx: StyledContext, style: StyleDef): Page
     result.objects.push(
       createTextNode({
         text: footerText,
-        fontFamily: STYLE_FONT,
+        fontFamily: type.text,
         fontSizePt: size.h * 0.018,
         color: palette.muted,
-        align: 'center',
+        align: type.align,
         verticalAlign: 'middle',
-        transform: box(pad, size.h - footerTextH, size.w - pad * 2, footerTextH),
+        transform: single
+          ? box(grid.x, grid.y + grid.h, grid.w, footerTextH)
+          : box(pad, size.h - footerTextH, size.w - pad * 2, footerTextH),
       }),
     );
   }
+  return result;
+}
+
+/** Heading colour that stays visible on the page the user picked. */
+function headingColor(style: StyleDef, layout?: CalendarLayout): string {
+  const { palette } = style;
+  const behind = pageBackground(style, layout);
+  const wanted = palette[style.yearHeading ?? 'accent'] ?? palette.accent;
+  return contrast(wanted, behind) >= 3 ? wanted : (layout?.textColor ?? palette.ink);
+}
+
+/** Small photos of the year pages keep the outline of the large ones. */
+function smallPhotoShape(
+  style: StyleDef,
+  frame: LayoutRect,
+): { radiusMm?: number; arch?: boolean } {
+  const { arch, radius } = style.smallPhoto ?? {};
+  return {
+    ...(arch ? { arch } : {}),
+    ...(radius ? { radiusMm: Math.min(frame.w, frame.h) * radius } : {}),
+  };
+}
+
+/** The year with the calendar name on the other side, or both on one axis. */
+function addYearHeading(
+  objects: ObjNode[],
+  ctx: StyledContext,
+  style: StyleDef,
+  frame: LayoutRect,
+): void {
+  const { type } = style;
+  const color = headingColor(style, ctx.calendarLayout);
+  const title = ctx.title?.trim() || ctx.author?.trim() || '';
+  const year = String(ctx.year);
+  const heading = (text: string, rect: LayoutRect, align: TextPlan['align'], sizeMm: number) =>
+    createTextNode({
+      name: 'year-heading',
+      text,
+      fontFamily: type.display,
+      fontSizePt: fittedPt(text, sizeMm, rect.w, type.displayWeight),
+      color,
+      bold: type.displayWeight >= 600,
+      fontWeight: type.displayWeight,
+      align,
+      verticalAlign: 'middle',
+      transform: box(rect.x, rect.y, rect.w, rect.h),
+    });
+  const sizeMm = frame.h * 0.8;
+  if (!title) {
+    objects.push(heading(year, frame, type.align, sizeMm));
+    return;
+  }
+  if (type.align === 'center') {
+    objects.push(heading(`${title}, ${year}`, frame, 'center', sizeMm * 0.8));
+    return;
+  }
+  const yearW = frame.h * 2.6;
+  objects.push(
+    heading(title, { ...frame, w: frame.w - yearW }, 'left', sizeMm),
+    heading(year, { ...frame, x: frame.x + frame.w - yearW, w: yearW }, 'right', sizeMm),
+  );
+}
+
+/** All twelve months on one page, with or without their photos. */
+function buildYearOverview(
+  result: Page,
+  ctx: StyledContext,
+  style: StyleDef,
+  size: { w: number; h: number },
+  { photos }: { photos: boolean },
+): void {
+  const { type } = style;
+  const layout = effectiveLayout(ctx.calendarLayout);
+  const color = headingColor(style, ctx.calendarLayout);
+  const top = topInsetMm(ctx.profile);
+  const wide = size.w / size.h >= WIDE_YEAR_ASPECT;
+  const pad = photos
+    ? ctx.profile.safeMm
+    : Math.max(ctx.profile.safeMm + 1, Math.min(size.w, size.h) * 0.058);
+  const headingH = size.h * (photos ? 0.055 : wide ? 0.12 : 0.075);
+  const headingY = Math.max(top, photos ? 0 : pad);
+  const width = size.w - pad * 2;
+  if (photos) {
+    const caption = ctx.title?.trim() || ctx.author?.trim() || String(ctx.year);
+    result.objects.push(
+      createTextNode({
+        name: 'stand-title',
+        text: caption,
+        fontFamily: type.display,
+        fontSizePt: fittedPt(caption, headingH * 0.78, width, type.displayWeight),
+        color,
+        bold: type.displayWeight >= 600,
+        fontWeight: type.displayWeight,
+        align: type.align,
+        verticalAlign: 'middle',
+        transform: box(pad, headingY, width, headingH),
+      }),
+    );
+  } else {
+    addYearHeading(result.objects, ctx, style, { x: pad, y: headingY, w: width, h: headingH });
+  }
+  const footer = photos ? '' : (ctx.contacts ?? ctx.studio ?? '');
+  const footerH = footer ? size.h * 0.035 : 0;
+  const cols = photos ? (wide ? 6 : 4) : wide ? 4 : 3;
+  const rows = 12 / cols;
+  const gridY = headingY + headingH + size.h * 0.025;
+  const gridH = size.h - pad - footerH - gridY;
+  const gapX = width * (photos ? 0.025 : 0.055);
+  const gapY = gridH * (photos ? 0.05 : 0.045);
+  const cellW = (width - gapX * (cols - 1)) / cols;
+  const cellH = (gridH - gapY * (rows - 1)) / rows;
+  const photoH = photos ? cellH * 0.5 : 0;
+  const disc = photos && layout.badgeStyle !== 'plain' && layout.badgeStyle !== 'bar';
+  const discSize = Math.min(cellW * 0.4, photoH * 0.52);
+  const longest = longestMonth(ctx.locale);
+  const em = type.displayWeight >= 900 ? 0.76 : 0.66;
+  const labelMm = disc
+    ? (discSize * 0.92) / (longest * em)
+    : Math.min(cellH * (photos ? 0.085 : 0.12), (cellW * 0.94) / (longest * em));
+
+  for (let month = 0; month < 12; month += 1) {
+    const x = pad + (month % cols) * (cellW + gapX);
+    const y = gridY + Math.floor(month / cols) * (cellH + gapY);
+    const first = result.objects.length;
+    const named: Record<string, ObjNode> = {};
+    if (photos) {
+      const frame = { x, y, w: cellW, h: photoH };
+      addPhoto(
+        result.objects,
+        ctx.slotPhotos ? ctx.slotPhotos.months[month] : photoAt(ctx, month),
+        frame,
+        style,
+        smallPhotoShape(style, frame),
+      );
+    }
+    const labelFrame = disc
+      ? box(x, y + photoH - discSize * 0.82, discSize, discSize)
+      : box(x, y + photoH + (photos ? cellH * 0.025 : 0), cellW, labelMm * 1.25);
+    if (disc) {
+      named.badge = createDecorNode({
+        shape: 'ellipse',
+        fill: layout.badgeColor ?? style.palette.accent,
+        transform: labelFrame,
+      });
+      result.objects.push(named.badge);
+    }
+    named.label = createTextNode({
+      text: monthNameCapitalized(month, ctx.locale),
+      fontFamily: type.display,
+      fontSizePt: labelMm / MM_PER_PT,
+      color: disc ? badgeTextColor(style, layout) : color,
+      bold: type.displayWeight >= 600,
+      fontWeight: type.displayWeight,
+      align: disc ? 'center' : type.align,
+      verticalAlign: 'middle',
+      transform: { ...labelFrame },
+    });
+    const calendarY = labelFrame.y + labelFrame.h + cellH * (photos ? 0.012 : 0.03);
+    const calendar = {
+      ...monthCalendar(
+        { ...ctx, events: undefined },
+        style,
+        month,
+        { x, y: calendarY, w: cellW, h: y + cellH - calendarY },
+        true,
+      ),
+      showGridLines: false,
+      rowGapMm: 0,
+      columnGapMm: 0,
+    } as ObjNode;
+    result.objects.push(named.label, calendar);
+    tagCell(result.objects.slice(first), month, { x, y, w: cellW, h: cellH }, named);
+  }
+
+  if (footer) {
+    result.objects.push(
+      createTextNode({
+        text: footer,
+        fontFamily: type.text,
+        fontSizePt: fittedPt(footer, footerH * 0.6, width),
+        color: layout.textColor ?? style.palette.ink,
+        align: type.align,
+        verticalAlign: 'middle',
+        transform: box(pad, size.h - pad - footerH, width, footerH),
+      }),
+    );
+  }
+}
+
+/** One face of the desk stand: the whole year at a glance, a photo above every month. */
+export function buildStyledStandPage(ctx: StyledContext, style: StyleDef): Page {
+  const size = componentTrimMm(ctx.profile, 'backing');
+  const result = page('backing', 'backing', style.palette.bg);
+  if ('drawYear' in style.pages) {
+    style.pages.drawYear(result, ctx, style, size, topInsetMm(ctx.profile));
+    return result;
+  }
+  buildYearOverview(result, ctx, style, size, { photos: true });
   return result;
 }
 
@@ -1755,22 +776,19 @@ function buildStyledBasePage(ctx: StyledContext, style: StyleDef): Page {
   const component = ctx.profile.components.find((c) => c.kind === 'base');
   const size = component?.trimMm ?? ctx.profile.pageTrimMm;
   const result = page('base', 'base', style.palette.bg);
-  addEmoji(
-    result.objects,
-    style.emoji,
-    { x: 0, y: size.h * 0.18, w: size.w, h: size.h * 0.2 },
-    size.h * 0.18,
-  );
+  const { type } = style;
+  const text = ctx.title?.trim() || ctx.studio || String(ctx.year);
   result.objects.push(
     createTextNode({
-      text: ctx.title?.trim() || ctx.studio || String(ctx.year),
-      fontFamily: STYLE_FONT,
-      fontSizePt: size.h * 0.08,
-      color: style.palette.ink,
-      bold: true,
+      text,
+      fontFamily: type.display,
+      fontSizePt: fittedPt(text, size.h * 0.16, size.w - 8, style.type.displayWeight),
+      color: headingColor(style, ctx.calendarLayout),
+      bold: type.displayWeight >= 600,
+      fontWeight: type.displayWeight,
       align: 'center',
       verticalAlign: 'middle',
-      transform: box(4, size.h * 0.42, size.w - 8, size.h * 0.14),
+      transform: box(4, size.h * 0.38, size.w - 8, size.h * 0.22),
     }),
   );
   return result;
@@ -1781,8 +799,10 @@ function buildStyledRibbonPage(ctx: StyledContext, style: StyleDef, month: numbe
   const size = component?.trimMm ?? ctx.profile.pageTrimMm;
   const result = page('ribbon', 'ribbon', style.palette.bg);
   result.month = month;
-  const emoji =
-    effectiveLayout(ctx.calendarLayout).emoji?.trim() || MONTH_EMOJI[month] || style.emoji;
+  const handwritten = style.dates === 'handwritten';
+  const { type } = style;
+  const ownEmoji = effectiveLayout(ctx.calendarLayout).emoji?.trim();
+  const emoji = ownEmoji || (handwritten ? MONTH_EMOJI[month] || style.emoji : '');
   const photo = ctx.slotPhotos?.months[month];
   const basePhoto = { x: 0, y: 0, w: photo ? size.w * 0.46 : 0, h: size.h };
   const photoNode = photo
@@ -1805,18 +825,20 @@ function buildStyledRibbonPage(ctx: StyledContext, style: StyleDef, month: numbe
   );
   const fittedPhoto = photoLeft(basePhoto, calendar);
   placePhoto(photoNode, fittedPhoto);
-  const contentX = fittedPhoto ? fittedPhoto.w + pad : pad;
   result.objects.push(
     createTextNode({
-      text: `${emoji} ${monthNameCapitalized(month, ctx.locale)}`,
-      fontFamily: STYLE_FONT,
-      fontSizePt: size.h * 0.1,
-      color: style.palette.accent,
-      bold: true,
-      align: 'left',
-      transform: box(contentX, top, size.w - contentX - pad, titleH),
+      text: `${emoji} ${monthNameCapitalized(month, ctx.locale)}`.trim(),
+      fontFamily: handwritten ? STYLE_FONT : type.display,
+      fontSizePt: handwritten
+        ? size.h * 0.1
+        : Math.min(titleH * 0.82, calendar.w / (longestMonth(ctx.locale) * 0.76)) / MM_PER_PT,
+      color: handwritten ? style.palette.accent : headingColor(style, ctx.calendarLayout),
+      bold: handwritten || type.displayWeight >= 600,
+      ...(handwritten ? {} : { fontWeight: type.displayWeight }),
+      align: handwritten ? 'center' : type.align,
+      transform: box(calendar.x, top, calendar.w, titleH),
     }),
-    monthCalendar(ctx, style, month, calendar),
+    monthCalendar(ctx, style, month, calendar, true),
   );
   return result;
 }
@@ -1893,7 +915,7 @@ export function buildStyledPages(ctx: StyledContext): Page[] {
       const page = buildStyledRibbonPage(pageCtx, style, (ctx.firstMonth + i) % 12);
       pages.push(withCalendarAppearance(page, ribbonSize, layout));
     }
-    return withPageBackground(pages, layout, ctx.profile.pageTrimMm);
+    return withPageBackground(pages, layout, ctx.profile.pageTrimMm, style);
   }
 
   if (kinds.has('poster')) {
@@ -1901,6 +923,7 @@ export function buildStyledPages(ctx: StyledContext): Page[] {
       [buildStyledPosterPage(pageCtx, style)],
       layout,
       ctx.profile.pageTrimMm,
+      style,
     );
   }
 
@@ -1916,28 +939,65 @@ export function buildStyledPages(ctx: StyledContext): Page[] {
     pages.push(withCalendarAppearance(page, monthCtx.profile.pageTrimMm, layout));
   }
   if (ctx.profile.block.hasFinal) pages.push(buildStyledFinalPage(sized('final'), style));
-  return withPageBackground(pages, layout, (page) =>
-    componentTrimMm(ctx.profile, page.components.kind),
+  if (ctx.profile.components.some((component) => component.foldBottomMm)) {
+    pages.push(buildStyledStandPage(pageCtx, style));
+  }
+  return withPageBackground(
+    pages,
+    layout,
+    (page) => componentTrimMm(ctx.profile, page.components.kind),
+    style,
   );
+}
+
+/** Light ink would vanish on a white sheet, so such a style keeps its own dark page. */
+function isLightColor(color?: string): boolean {
+  if (!color) return false;
+  const { r, g, b } = hexToRgb(color);
+  return 0.299 * r + 0.587 * g + 0.114 * b > 170;
+}
+
+/** Colour of the sheet after the background switch and the picked colour. */
+function pageBackground(style: StyleDef, layout?: CalendarLayout): string {
+  if (!layout) return style.palette.bg;
+  if (layout.backgroundVisible === false && !isLightColor(layout.textColor)) return '#ffffff';
+  return layout.backgroundColor ?? style.palette.bg;
 }
 
 function withPageBackground(
   pages: Page[],
   layout: CalendarLayout | undefined,
   pageSize: { w: number; h: number } | ((page: Page) => { w: number; h: number }),
+  style: StyleDef,
 ): Page[] {
   const sizeOf = typeof pageSize === 'function' ? pageSize : () => pageSize;
   const transformed = pages.map((page) =>
-    applyBlockOutlines(applyGroupTransform(page, layout, sizeOf(page)), layout),
+    withPhotoTone(
+      applyBlockOutlines(applyGroupTransform(page, layout, sizeOf(page)), layout),
+      layout,
+    ),
   );
   if (!layout) return transformed;
   if (layout.backgroundVisible === false) {
-    return transformed.map((page) => ({ ...page, background: '#ffffff' }));
+    const background = isLightColor(layout.textColor)
+      ? (layout.backgroundColor ?? '#ffffff')
+      : '#ffffff';
+    return transformed.map((page) => ({ ...page, background }));
   }
-  if (layout.backgroundColor) {
+  if (layout.backgroundColor && layout.backgroundColor !== style.palette.bg) {
     return transformed.map((page) => ({ ...page, background: layout.backgroundColor! }));
   }
   return transformed;
+}
+
+function withPhotoTone(page: Page, layout: CalendarLayout | undefined): Page {
+  if (!layout?.photoGrayscale) return page;
+  return {
+    ...page,
+    objects: page.objects.map((object) =>
+      object.kind === 'photo' ? { ...object, tone: 'mono' as const } : object,
+    ),
+  };
 }
 
 function blockBounds(nodes: ObjNode[]): LayoutRect | null {

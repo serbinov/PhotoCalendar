@@ -12,9 +12,14 @@ import {
   Underline,
   X,
   Pencil,
-  SlidersHorizontal,
+  ArrowDownToLine,
+  ArrowUpToLine,
+  Copy,
+  Crop,
+  Eye,
+  EyeOff,
+  Images,
   Trash2,
-  CopyCheck,
   RotateCcw,
   ImageUp,
 } from 'lucide-react';
@@ -33,15 +38,25 @@ import type {
 import { useT } from '@/components/ui/I18nProvider';
 import { cn } from '@/lib/utils';
 import { PanelSection } from './PanelSection';
+import { PhotoModeControl, type PhotoMode } from './PhotoModeControl';
 import { getProfile } from '@/core/print/printProfiles';
 import { EDITOR_FONTS as FONTS } from './editorFonts';
 import { objectLabelKey } from '@/core/editor/objectLabels';
-import { monthName } from '@/lib/dateFormat';
+import { monthName, monthNameCapitalized } from '@/lib/dateFormat';
 import { applyColorToRange, selectionColor, shiftRuns } from '@/core/editor/textRuns';
-import { clampTransformToPage, objectType } from '@/core/editor/objectRules';
+import {
+  BOTANY_SHAPES,
+  BRUSH_SHAPES,
+  FIGURE_SHAPES,
+  LABEL_SHAPES,
+  MARKER_SHAPES,
+} from '@/core/editor/drawnShapes';
+import { layerMove, layerOrder, type LayerStep } from '@/core/editor/layerOrder';
+import { hasSharedLook, isMonthPage } from '@/core/editor/monthSync';
+import { clampNodeTransform, objectType } from '@/core/editor/objectRules';
 
 const FIELD =
-  'w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]';
+  'min-h-10 w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]';
 
 function NumberField({
   label,
@@ -113,7 +128,7 @@ function ColorField({
         type="color"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-8 w-10 cursor-pointer rounded border border-[var(--border)] bg-transparent p-0.5"
+        className="h-9 w-11 cursor-pointer rounded-[var(--radius)] border border-[var(--border)] bg-transparent p-0.5"
       />
     </label>
   );
@@ -222,8 +237,8 @@ function HeaderAction({
       title={label}
       onClick={onClick}
       className={cn(
-        'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition hover:bg-[var(--surface-2)]',
-        danger ? 'text-red-600 dark:text-red-400' : 'text-[var(--muted)] hover:text-[var(--text)]',
+        'inline-flex size-9 shrink-0 items-center justify-center rounded-full transition hover:bg-[var(--surface-2)] pointer-coarse:size-11',
+        danger ? 'text-[var(--danger)]' : 'text-[var(--muted)] hover:text-[var(--text)]',
       )}
     >
       {children}
@@ -239,6 +254,13 @@ export interface ObjectInspectorProps {
   onSelectionChange: (range: { start: number; end: number }) => void;
   onEditText?: (index: number | null) => void;
   onEditPhoto?: (index: number) => void;
+  onPhotoMode?: (index: number, mode: PhotoMode) => void;
+  onPlacePhoto?: (index: number, photoId: string) => void;
+  onPhotoLookToAll?: (index: number) => void;
+  onSelect?: (index: number) => void;
+  onDuplicate?: (index: number) => void;
+  onAllMonths?: (index: number, everywhere: boolean) => void;
+  onLayer?: (index: number, step: LayerStep) => void;
   onPatch: (
     pageIndex: number,
     objectIndex: number,
@@ -248,13 +270,12 @@ export interface ObjectInspectorProps {
   ) => void;
   onDelete: (pageIndex: number, objectIndex: number, node: ObjNode, custom: boolean) => void;
   calendarDesign?: ReactNode;
+  badgeDesign?: ReactNode;
   emptyContent?: ReactNode;
   emptyTitle?: string;
   emptySubtitle?: string;
   onClose?: () => void;
   onReplacePhoto?: () => void;
-  canApplyToAll?: boolean;
-  onApplyToAll?: () => void;
   onResetEdits?: () => void;
   onEditYear?: () => void;
 }
@@ -267,16 +288,22 @@ export function ObjectInspector({
   onSelectionChange,
   onEditText,
   onEditPhoto,
+  onPhotoMode,
+  onPlacePhoto,
+  onPhotoLookToAll,
+  onSelect,
+  onDuplicate,
+  onAllMonths,
+  onLayer,
   onPatch,
   onDelete,
   calendarDesign,
+  badgeDesign,
   emptyContent,
   emptyTitle,
   emptySubtitle,
   onClose,
   onReplacePhoto,
-  canApplyToAll,
-  onApplyToAll,
   onResetEdits,
   onEditYear,
 }: ObjectInspectorProps) {
@@ -315,35 +342,45 @@ export function ObjectInspector({
     onPatch(pageIndex, selectedIndex!, target, edit, customIds.has(target.id));
   };
 
+  const isBadge = Boolean(
+    badgeDesign && node && node.name?.startsWith('month-badge-') && !customIds.has(node.id),
+  );
+  const hiddenCount = page.objects.filter((item) => item.visible === false).length;
+
   const patchTransform = (key: keyof ObjectTransform, value: number) => {
     if (!node) return;
     patch({
-      transform: clampTransformToPage({ ...node.transform, [key]: value }, pageSize),
+      transform: clampNodeTransform(
+        { ...node, transform: { ...node.transform, [key]: value } },
+        pageSize,
+      ),
     });
   };
 
   return (
-    <div data-testid="properties" className="pcs-card overflow-hidden p-0">
+    <div data-testid="properties" className="min-w-0">
       <header
         data-testid={node ? 'object-actions' : 'document-header'}
-        className="flex min-h-14 items-center gap-1 border-b border-[var(--border)] px-3 py-2"
+        className="sticky top-0 z-10 flex min-h-16 items-center gap-0.5 bg-[var(--surface)] px-3 pb-1 pt-3 xl:px-4 xl:pt-4"
       >
         <div className="mr-auto min-w-0">
-          <p className="text-[11px] font-semibold text-[var(--muted)]">
+          <p className="text-[0.8125rem] text-[var(--muted)]">
             {node ? t('create.propertiesObject') : emptySubtitle}
           </p>
-          <h2 className="truncate text-sm font-semibold">{node ? labelFor(node) : emptyTitle}</h2>
+          <h2
+            className={cn(
+              'pcs-display leading-tight',
+              node ? 'text-[1.125rem]' : 'text-[1.375rem]',
+            )}
+          >
+            {node ? labelFor(node) : emptyTitle}
+          </h2>
         </div>
         {node ? (
           <>
             {node.kind === 'photo' && onReplacePhoto && !customIds.has(node.id) ? (
               <HeaderAction label={t('objectEditor.replacePhoto')} onClick={onReplacePhoto}>
                 <ImageUp size={16} />
-              </HeaderAction>
-            ) : null}
-            {canApplyToAll && onApplyToAll ? (
-              <HeaderAction label={t('objectEditor.allMonths')} onClick={onApplyToAll}>
-                <CopyCheck size={16} />
               </HeaderAction>
             ) : null}
             {onResetEdits ? (
@@ -375,6 +412,56 @@ export function ObjectInspector({
 
       {node ? (
         <>
+          <div
+            data-testid="object-arrange"
+            className="mx-3 mb-3 grid grid-cols-3 gap-1 rounded-[var(--radius-lg)] bg-[var(--surface-2)] p-1 xl:mx-4"
+          >
+            <ArrangeButton
+              label={t('objectEditor.duplicate')}
+              onClick={() => onDuplicate?.(selectedIndex!)}
+            >
+              <Copy size={16} />
+            </ArrangeButton>
+            <ArrangeButton
+              label={t('objectEditor.layerUp')}
+              hint={t('objectEditor.layerUpHint')}
+              disabled={!layerMove(page.objects, selectedIndex!, 1).length}
+              onClick={() => onLayer?.(selectedIndex!, 1)}
+            >
+              <ArrowUpToLine size={16} />
+            </ArrangeButton>
+            <ArrangeButton
+              label={t('objectEditor.layerDown')}
+              hint={t('objectEditor.layerDownHint')}
+              disabled={!layerMove(page.objects, selectedIndex!, -1).length}
+              onClick={() => onLayer?.(selectedIndex!, -1)}
+            >
+              <ArrowDownToLine size={16} />
+            </ArrangeButton>
+          </div>
+          {isMonthPage(page) && customIds.has(node.id) && onAllMonths ? (
+            <div className="px-3 pb-3 xl:px-4">
+              <CheckField
+                label={t('objectEditor.onAllMonths')}
+                checked={Boolean(node.monthGroup)}
+                onChange={(checked) => onAllMonths(selectedIndex!, checked)}
+              />
+            </div>
+          ) : null}
+          {isMonthPage(page) && !customIds.has(node.id) && node.kind !== 'background' ? (
+            <p
+              data-testid="shared-placement"
+              className="px-3 pb-2 text-xs leading-snug text-[var(--muted)] xl:px-4"
+            >
+              {t(
+                hasSharedLook(node)
+                  ? node.kind === 'text'
+                    ? 'objectEditor.sharedTextHint'
+                    : 'objectEditor.sharedLookHint'
+                  : 'objectEditor.sharedPlacementHint',
+              )}
+            </p>
+          ) : null}
           {node.kind === 'photo' ? (
             <PhotoSection
               node={node}
@@ -383,6 +470,17 @@ export function ObjectInspector({
               onEditPhoto={() => {
                 if (selectedIndex !== null) onEditPhoto?.(selectedIndex);
               }}
+              onMode={(mode) => {
+                if (selectedIndex !== null) onPhotoMode?.(selectedIndex, mode);
+              }}
+              onPlace={(photoId) => {
+                if (selectedIndex !== null) onPlacePhoto?.(selectedIndex, photoId);
+              }}
+              onLookToAll={
+                onPhotoLookToAll && selectedIndex !== null && !customIds.has(node.id)
+                  ? () => onPhotoLookToAll(selectedIndex)
+                  : undefined
+              }
             />
           ) : null}
 
@@ -422,7 +520,13 @@ export function ObjectInspector({
             )
           ) : null}
           {node.kind === 'table' ? <TableSection node={node} patch={patch} /> : null}
-          {node.kind === 'decor' ? <ShapeSection node={node} patch={patch} /> : null}
+          {isBadge ? (
+            <PanelSection title={t('create.panelBadge')} testId="badge-look">
+              <div className="space-y-4">{badgeDesign}</div>
+            </PanelSection>
+          ) : node.kind === 'decor' ? (
+            <ShapeSection node={node} patch={patch} />
+          ) : null}
           {node.kind === 'emoji' ? <EmojiSection node={node} patch={patch} /> : null}
           <PanelSection
             title={t('objectEditor.placement')}
@@ -430,12 +534,15 @@ export function ObjectInspector({
             defaultOpen={node.kind === 'table'}
           >
             <div className="space-y-2">
-              <input
-                value={node.name ?? ''}
-                onChange={(event) => patch({ patch: { name: event.target.value } })}
-                placeholder={t('objectEditor.name')}
-                className={FIELD}
-              />
+              {isBadge ? null : (
+                <input
+                  value={node.name ?? ''}
+                  onChange={(event) => patch({ patch: { name: event.target.value } })}
+                  placeholder={t('objectEditor.name')}
+                  aria-label={t('objectEditor.name')}
+                  className={FIELD}
+                />
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <NumberField
                   label={t('objectEditor.x')}
@@ -502,9 +609,93 @@ export function ObjectInspector({
           </PanelSection>
         </>
       ) : (
-        emptyContent
+        <>
+          {emptyContent}
+          <PanelSection
+            key={pageIndex}
+            title={
+              hiddenCount
+                ? t('objectEditor.objectListHidden', { count: hiddenCount })
+                : t('objectEditor.objectList')
+            }
+            testId="object-list"
+            defaultOpen={false}
+          >
+            <p className="text-xs leading-snug text-[var(--muted)]">
+              {t('objectEditor.objectListHint')}
+            </p>
+            <ul className="space-y-1">
+              {layerOrder(page.objects)
+                .reverse()
+                .filter((index) => page.objects[index]!.kind !== 'background')
+                .map((index) => {
+                  const item = page.objects[index]!;
+                  const shown = item.visible !== false;
+                  const label = labelFor(item);
+                  const month =
+                    item.cell && page.role === 'poster'
+                      ? monthNameCapitalized(item.cell.index, locale)
+                      : null;
+                  const action = t(shown ? 'objectEditor.hide' : 'objectEditor.show');
+                  return (
+                    <li key={`${item.id}:${index}`} className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={!shown}
+                        className="min-h-10 min-w-0 flex-1 truncate rounded-[var(--radius)] px-2 text-left text-[0.8125rem] hover:bg-[var(--surface-2)] disabled:text-[var(--muted)] disabled:line-through"
+                        onClick={() => onSelect?.(index)}
+                      >
+                        {month && !label.includes(month) ? `${label} · ${month}` : label}
+                      </button>
+                      <HeaderAction
+                        label={`${action}: ${label}`}
+                        onClick={() =>
+                          onPatch(
+                            pageIndex,
+                            index,
+                            item,
+                            { visible: !shown },
+                            customIds.has(item.id),
+                          )
+                        }
+                      >
+                        {shown ? <Eye size={16} /> : <EyeOff size={16} />}
+                      </HeaderAction>
+                    </li>
+                  );
+                })}
+            </ul>
+          </PanelSection>
+        </>
       )}
     </div>
+  );
+}
+
+function ArrangeButton({
+  label,
+  hint,
+  disabled = false,
+  onClick,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  disabled?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      title={hint ?? label}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-[var(--radius)] px-1 text-xs font-semibold text-[var(--text)] transition hover:bg-[var(--surface)] disabled:pointer-events-none disabled:opacity-45"
+    >
+      {children}
+      {label}
+    </button>
   );
 }
 
@@ -681,7 +872,7 @@ function TextSection({
               type="color"
               value={selectionColorValue}
               onChange={(event) => setSelectionColorValue(event.target.value)}
-              className="h-8 w-10 cursor-pointer rounded border border-[var(--border)] bg-transparent p-0.5"
+              className="h-9 w-11 cursor-pointer rounded-[var(--radius)] border border-[var(--border)] bg-transparent p-0.5"
             />
             <button
               type="button"
@@ -724,23 +915,20 @@ function PhotoSection({
   photos,
   patch,
   onEditPhoto,
+  onMode,
+  onPlace,
+  onLookToAll,
 }: {
   node: PhotoNode;
   photos: ProjectDoc['photos'];
   patch: PatchFn;
   onEditPhoto: () => void;
+  onMode: (mode: PhotoMode) => void;
+  onPlace: (photoId: string) => void;
+  onLookToAll?: () => void;
 }) {
   const { t } = useT();
   const hasPhoto = photos.some((photo) => photo.id === node.photoId);
-  const resetPhotoFrame = {
-    cropRect: undefined,
-    cropAuto: false,
-    contentRotation: undefined,
-    filters: undefined,
-    panX: 0,
-    panY: 0,
-    zoom: 1,
-  } as const;
   return (
     <Section title={t('objectEditor.type.photo')}>
       <button
@@ -749,7 +937,7 @@ function PhotoSection({
         disabled={!hasPhoto}
         onClick={onEditPhoto}
       >
-        <SlidersHorizontal size={14} /> {t('objectEditor.editPhoto')}
+        <Crop size={14} /> {t('objectEditor.editPhoto')}
       </button>
       <p className="text-[11px] leading-snug text-[var(--muted)]">
         {t('objectEditor.photoEditorHint')}
@@ -759,11 +947,18 @@ function PhotoSection({
           {t('objectEditor.manualCrop')}
         </p>
       ) : null}
-      <SelectField
-        label={t('objectEditor.photo')}
-        value={node.photoId}
-        onChange={(value) => patch({ patch: { photoId: value, ...resetPhotoFrame } })}
-      >
+      <PhotoModeControl value={node.crop} onChange={onMode} />
+      {onLookToAll ? (
+        <button
+          type="button"
+          className="pcs-btn min-h-11 w-full rounded-full! text-xs"
+          disabled={!hasPhoto}
+          onClick={onLookToAll}
+        >
+          <Images size={14} /> {t('objectEditor.photoToAll')}
+        </button>
+      ) : null}
+      <SelectField label={t('objectEditor.photo')} value={node.photoId} onChange={onPlace}>
         {!photos.some((photo) => photo.id === node.photoId) ? (
           <option value={node.photoId}>{t('objectEditor.photoPlaceholder')}</option>
         ) : null}
@@ -772,28 +967,6 @@ function PhotoSection({
             {photo.fileName}
           </option>
         ))}
-      </SelectField>
-      <SelectField
-        label={t('objectEditor.crop')}
-        value={node.crop}
-        onChange={(value) =>
-          patch({
-            patch: {
-              crop: value as PhotoNode['crop'],
-              cropRect: undefined,
-              cropAuto: false,
-              panX: 0,
-              panY: 0,
-              zoom: 1,
-            },
-          })
-        }
-      >
-        <option value="cover">{t('objectEditor.cropCover')}</option>
-        <option value="contain">{t('objectEditor.cropContain')}</option>
-        {node.crop === 'stretch' ? (
-          <option value="stretch">{t('objectEditor.cropStretch')}</option>
-        ) : null}
       </SelectField>
       <div className="grid grid-cols-2 gap-2">
         <NumberField
@@ -806,6 +979,7 @@ function PhotoSection({
             patch({
               patch: {
                 border: {
+                  ...node.border,
                   widthMm: value,
                   color: node.border?.color ?? '#ffffff',
                   radiusMm: node.border?.radiusMm ?? 0,
@@ -824,6 +998,7 @@ function PhotoSection({
             patch({
               patch: {
                 border: {
+                  ...node.border,
                   widthMm: node.border?.widthMm ?? 0,
                   color: node.border?.color ?? '#ffffff',
                   radiusMm: value,
@@ -840,6 +1015,7 @@ function PhotoSection({
           patch({
             patch: {
               border: {
+                ...node.border,
                 widthMm: node.border?.widthMm ?? 0,
                 color,
                 radiusMm: node.border?.radiusMm ?? 0,
@@ -899,16 +1075,6 @@ function CalendarSection({ node, patch }: { node: CalendarNode; patch: PatchFn }
         checked={node.showGridLines}
         onChange={(checked) => patch({ patch: { showGridLines: checked } })}
       />
-      <SelectField
-        label={t('objectEditor.numberAlign')}
-        value={node.numberAlign ?? 'left'}
-        onChange={(value) =>
-          patch({ patch: { numberAlign: value as CalendarNode['numberAlign'] } })
-        }
-      >
-        <option value="left">{t('objectEditor.alignLeft')}</option>
-        <option value="center">{t('objectEditor.alignCenter')}</option>
-      </SelectField>
     </Section>
   );
 }
@@ -1038,6 +1204,14 @@ function resizeTable(node: TableNode, rows: number, cols: number, patch: PatchFn
   patch({ patch: { rows: nextRows, cols: nextCols, cells } });
 }
 
+const SHAPE_GROUPS = [
+  { key: 'badgeGroup.brush', shapes: BRUSH_SHAPES },
+  { key: 'badgeGroup.marker', shapes: MARKER_SHAPES },
+  { key: 'badgeGroup.figure', shapes: FIGURE_SHAPES },
+  { key: 'badgeGroup.label', shapes: LABEL_SHAPES },
+  { key: 'badgeGroup.botany', shapes: BOTANY_SHAPES },
+] as const;
+
 function ShapeSection({ node, patch }: { node: DecorativeNode; patch: PatchFn }) {
   const { t } = useT();
   return (
@@ -1051,7 +1225,15 @@ function ShapeSection({ node, patch }: { node: DecorativeNode; patch: PatchFn })
         <option value="ellipse">{t('objectEditor.shapeEllipse')}</option>
         <option value="line">{t('objectEditor.shapeLine')}</option>
         <option value="triangle">{t('objectEditor.shapeTriangle')}</option>
-        <option value="brush">{t('objectEditor.shapeBrush')}</option>
+        {SHAPE_GROUPS.map((group) => (
+          <optgroup key={group.key} label={t(group.key)}>
+            {group.shapes.map((shape) => (
+              <option key={shape} value={shape}>
+                {t(`badgeStyle.${shape}`)}
+              </option>
+            ))}
+          </optgroup>
+        ))}
       </SelectField>
       <ColorField
         label={t('objectEditor.fill')}

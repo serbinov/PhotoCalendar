@@ -46,6 +46,10 @@ describe('objectLabelKey', () => {
     expect(objectLabelKey(year, page, MONTHS)).toBe('year');
     expect(objectLabelKey(caption, page, MONTHS)).toBe('coverCaption');
     expect(objectLabelKey(sprig, page, MONTHS)).toBe('sprig');
+    const fern = createDecorNode({ name: 'cover-decor', shape: 'sprigFern' });
+    const sun = createDecorNode({ name: 'cover-decor', shape: 'ellipse' });
+    expect(objectLabelKey(fern, page, MONTHS)).toBe('sprig');
+    expect(objectLabelKey(sun, page, MONTHS)).toBe('decor');
   });
 
   it('names poster month labels and icons by their cell slot', () => {

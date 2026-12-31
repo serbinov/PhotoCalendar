@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { Locale } from '@/lib/locales';
 import type { ProjectDoc } from '@/types';
+import { unfoldedStand } from '@/core/print/deskTentSpecs';
 import { componentTrimMm, getProfile } from '@/core/print/printProfiles';
 import { renderPageToBlob } from '@/core/export/renderPages';
 import { loadPhotoImage, loadThumbPhotoImage } from '@/lib/photoImages';
@@ -17,6 +18,8 @@ export interface PageThumbProps {
   className?: string;
   /** Fit the whole page inside the parent box instead of keeping the page aspect. */
   contain?: boolean;
+  /** Show a folded stand as the flat strip that goes to print. */
+  flat?: boolean;
 }
 
 const MAX_PARALLEL_RENDERS = 3;
@@ -46,10 +49,16 @@ export function PageThumb({
   widthPx = 380,
   className,
   contain = false,
+  flat = false,
 }: PageThumbProps) {
   const profile = getProfile(doc.printProfileId);
   const page = doc.pages[pageIndex];
   const pageSize = page ? componentTrimMm(profile, page.components.kind) : profile.pageTrimMm;
+  const component = flat
+    ? profile.components.find((item) => item.kind === page?.components.kind)
+    : undefined;
+  const foldBottomMm = component?.foldBottomMm;
+  const shownSize = unfoldedStand(component)?.trimMm ?? pageSize;
   const signature = useMemo(
     () =>
       JSON.stringify(
@@ -59,10 +68,11 @@ export function PageThumb({
           locale: doc.meta.locale,
           profile: doc.printProfileId,
           widthPx,
+          foldBottomMm,
         },
         (name, value: unknown) => (name === 'id' ? undefined : value),
       ),
-    [page, doc.calendar.year, doc.meta.locale, doc.printProfileId, widthPx],
+    [page, doc.calendar.year, doc.meta.locale, doc.printProfileId, widthPx, foldBottomMm],
   );
   const latest = useRef({ doc, page });
   useEffect(() => {
@@ -111,6 +121,7 @@ export function PageThumb({
               skipEmoji: useThumbAssets,
               trimMm: pageSize,
               bleedMm: 0,
+              foldBottomMm,
             }),
           );
           if (cancelled) return;
@@ -130,7 +141,7 @@ export function PageThumb({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [signature, profile, pageSize, widthPx, visible]);
+  }, [signature, profile, pageSize, widthPx, visible, foldBottomMm]);
 
   useEffect(
     () => () => {
@@ -151,7 +162,7 @@ export function PageThumb({
         'relative touch-manipulation select-none overflow-hidden rounded-none bg-[var(--surface-2)]',
         className,
       )}
-      style={contain ? undefined : { aspectRatio: `${pageSize.w} / ${pageSize.h}` }}
+      style={contain ? undefined : { aspectRatio: `${shownSize.w} / ${shownSize.h}` }}
     >
       {url ? (
         <img

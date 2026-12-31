@@ -11,13 +11,13 @@ export function LocaleSwitcher() {
   return (
     <button
       type="button"
-      className="pcs-btn pcs-btn--ghost"
+      className="pcs-btn pcs-btn--round w-auto! px-3!"
       onClick={() => setLocale(next)}
       aria-label={label}
       title={label}
     >
       <Languages size={16} />
-      <span className="hidden sm:inline">{locale.toUpperCase()}</span>
+      <span className="font-mono text-[0.8125rem] max-[359px]:hidden">{locale.toUpperCase()}</span>
     </button>
   );
 }

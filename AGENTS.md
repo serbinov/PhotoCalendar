@@ -52,7 +52,7 @@ npm run build
 - `core/photos` + `services/localDb` — импорт и хранение.
 - `core/events` — события, импорт/экспорт, раскладка подписей.
 - `lib/projectFile` + `lib/projectBundle` + `lib/zip` — `.pcal` (JSON) и `.pcalz` (ZIP с фото), импорт/экспорт.
-- `core/templates` — темы, шаблоны страниц, стили конструктора (core/templates/styles.ts), автомат.
+- `core/templates` — темы, шаблоны страниц, автомат. Стили календаря: один файл — один стиль в `core/templates/presets/` (как править — `presets/README.md`); `styles.ts` собирает по ним страницы, `pageParts.ts` — общие блоки листа.
 - `core/photo-analysis` — анализ фото: яркость, контраст, насыщенность, резкость, доминирующие цвета.
 - `core/layout` — генератор/скоринг/оптимизатор раскладок, кроп-движок, композитор страниц.
 - `core/payment` — адаптер оплаты (выключен флагом).

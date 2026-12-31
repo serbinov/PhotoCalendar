@@ -1,27 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { CALENDAR_STYLES, findStyle, STYLE_PRESETS } from './index';
+import { CALENDAR_STYLES, findStyle } from './index';
 
 describe('style presets', () => {
   it('keeps one preset per style in separate modules', () => {
-    expect(STYLE_PRESETS).toHaveLength(7);
+    expect(CALENDAR_STYLES).toHaveLength(8);
     expect(CALENDAR_STYLES.map((style) => style.id)).toEqual([
       'classic',
       'warm',
       'family',
       'botanical',
       'bold',
+      'artwork',
       'mono',
       'pastel',
     ]);
-    expect(new Set(CALENDAR_STYLES.map((style) => style.id)).size).toBe(7);
+    expect(new Set(CALENDAR_STYLES.map((style) => style.id)).size).toBe(8);
   });
 
   it('has a complete palette and layout for every preset', () => {
-    for (const preset of STYLE_PRESETS) {
-      expect(preset.style.palette.bg).toMatch(/^#[0-9a-f]{6}$/i);
-      expect(preset.style.palette.accent).toMatch(/^#[0-9a-f]{6}$/i);
-      expect(preset.layout.scaleX).toBeGreaterThan(0);
-      expect(preset.layout.badgeStyle).toBeTruthy();
+    for (const style of CALENDAR_STYLES) {
+      expect(style.palette.bg).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(style.palette.accent).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(style.layout.scaleX).toBeGreaterThan(0);
+      expect(style.layout.badgeStyle).toBeTruthy();
     }
   });
 

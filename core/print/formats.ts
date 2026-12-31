@@ -12,6 +12,7 @@ export const PAGE_FORMATS = {
   'a4-landscape': { w: 297, h: 210 },
   'a3-portrait': { w: 297, h: 420 },
   'a0-portrait': { w: 841, h: 1189 },
+  'a1-portrait': { w: 594, h: 841 },
   'a3-landscape': { w: 420, h: 297 },
   'a2-portrait': { w: 420, h: 594 },
   'square-200': { w: 200, h: 200 },
@@ -43,4 +44,13 @@ export function orientation(size: SizeMm): 'portrait' | 'landscape' | 'square' {
 
 export function rotateSize(size: SizeMm): SizeMm {
   return { w: size.h, h: size.w };
+}
+
+/** Name of an upright ISO sheet, such as A2, or null for any other size. */
+export function paperName(size: SizeMm): string | null {
+  const key = (Object.keys(PAGE_FORMATS) as PageFormatKey[]).find(
+    (id) =>
+      /^a\d-portrait$/.test(id) && PAGE_FORMATS[id].w === size.w && PAGE_FORMATS[id].h === size.h,
+  );
+  return key ? key.slice(0, 2).toUpperCase() : null;
 }

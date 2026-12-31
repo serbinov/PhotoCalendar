@@ -10,6 +10,16 @@ export type ViewportName = keyof typeof VIEWPORTS;
 
 export async function settle(page: Page): Promise<void> {
   await page.waitForLoadState('networkidle');
+  await page.waitForFunction(
+    () =>
+      Array.from(document.querySelectorAll('main .animate-spin')).every((spinner) => {
+        const box = spinner.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return !hit || !spinner.parentElement?.contains(hit);
+      }),
+    undefined,
+    { timeout: 25_000 },
+  );
   await page.evaluate(async () => {
     await document.fonts.ready;
     const images = Array.from(document.images);
@@ -46,7 +56,7 @@ export async function scrollThrough(page: Page): Promise<void> {
 
 export async function openFormatStep(page: Page): Promise<void> {
   await page.goto('/gallery/?format=flip-a4-portrait-wall');
-  await expect(page.getByTestId('format-preview')).toBeVisible();
+  await expect(page.getByTestId('format-category-flip')).toBeVisible();
 }
 
 export async function openEditorStep(page: Page): Promise<void> {

@@ -5,8 +5,8 @@ export const THEME_STORAGE_KEY = 'pcs.theme';
 export const UI_STORE_KEY = 'pcs.ui';
 
 export const THEME_COLORS: Record<ResolvedTheme, string> = {
-  light: '#fbf6f0',
-  dark: '#151021',
+  light: '#fdfbf7',
+  dark: '#161314',
 };
 
 export function isThemeMode(value: unknown): value is ThemeMode {

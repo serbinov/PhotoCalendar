@@ -19,6 +19,10 @@ const ALLOWED_HOSTS = [
   'reactjs.org',
   'react.dev',
   'www.w3.org',
+  // XML namespace names inside PDF/X metadata; nothing is requested from them.
+  'ns.adobe.com',
+  'purl.org',
+  'www.npes.org',
   'stylesheets.org',
   'developer.mozilla.org',
 ];
@@ -112,18 +116,23 @@ describe('local-only runtime', () => {
       .sort();
     expect(fonts).toEqual([
       'caveat.woff2',
+      'digits-display.woff2',
+      'digits-sans.woff2',
+      'digits-serif.woff2',
       'lora.woff2',
       'montserrat.woff2',
       'noto-emoji.woff2',
       'nunito-var.woff2',
       'playfair-display.woff2',
+      'raleway.woff2',
       'rubik.woff2',
+      'spline-sans-mono.woff2',
     ]);
     const layout = readFileSync(path.join(ROOT, 'app', 'layout.tsx'), 'utf8');
     expect(layout).toContain("from 'next/font/local'");
     for (const font of fonts) expect(layout).toContain(`./fonts/${font}`);
     const css = readFileSync(path.join(ROOT, 'app', 'globals.css'), 'utf8');
     expect(css).not.toMatch(/url\(\s*['"]?https?:/i);
-    expect(css).toContain('var(--font-nunito)');
+    expect(css).toContain('var(--font-raleway)');
   });
 });

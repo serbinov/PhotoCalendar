@@ -1,3 +1,4 @@
+import { textDisplayFrameMm } from '@/core/editor/textBounds';
 import { effectiveCropAspect, refitCrop } from '@/core/photos/cropModel';
 import type {
   CustomObjects,
@@ -91,9 +92,71 @@ export function clampTransformToPage(
   };
 }
 
+/**
+ * Text is kept on the page by its visible glyphs: the invisible layout box may
+ * stick out, otherwise a short word could not be moved next to the page edge.
+ */
+export function clampNodeTransform(node: ObjNode, page: PageSizeMm): ObjectTransform {
+  const transform = node.transform;
+  const clamped = clampTransformToPage(transform, page);
+  if (node.kind !== 'text') return clamped;
+  const bounds = objectBoundsMm(transform);
+  if (bounds.minX >= 0 && bounds.minY >= 0 && bounds.maxX <= page.w && bounds.maxY <= page.h) {
+    return clamped;
+  }
+  const frame = textDisplayFrameMm(node);
+  const radians = (transform.rotation * Math.PI) / 180;
+  const dx = frame.x + frame.w / 2 - (transform.x + transform.w / 2);
+  const dy = frame.y + frame.h / 2 - (transform.y + transform.h / 2);
+  const visible = {
+    ...frame,
+    x:
+      transform.x + transform.w / 2 + dx * Math.cos(radians) - dy * Math.sin(radians) - frame.w / 2,
+    y:
+      transform.y + transform.h / 2 + dx * Math.sin(radians) + dy * Math.cos(radians) - frame.h / 2,
+  };
+  const inside = clampTransformToPage(visible, page);
+  if (Math.abs(inside.w - visible.w) > 0.01 || Math.abs(inside.h - visible.h) > 0.01) {
+    return clamped;
+  }
+  return {
+    ...transform,
+    x: transform.x + inside.x - visible.x,
+    y: transform.y + inside.y - visible.y,
+  };
+}
+
 function clampNode(node: ObjNode, page: PageSizeMm): ObjNode {
   if (node.kind === 'background') return node;
-  return { ...node, transform: clampTransformToPage(node.transform, page) };
+  return { ...node, transform: clampNodeTransform(node, page) };
+}
+
+const NOTE_NAMES = new Set(['month-note', 'month-holiday-note']);
+const NOTES_GAP_MM = 1;
+const MIN_CALENDAR_HEIGHT_MM = 20;
+
+/** A calendar placed by hand still leaves room for the notes the template puts below it. */
+function keepNotesReadable(base: ObjNode[], edited: ObjNode[]): ObjNode[] {
+  return edited.map((node, index) => {
+    const template = base[index];
+    if (!template || node.kind !== 'calendar' || node.transform.rotation % 360 !== 0) return node;
+    const templateBottom = template.transform.y + template.transform.h;
+    const { x, y, w, h } = node.transform;
+    const tops = edited.flatMap((other, otherIndex) => {
+      const source = base[otherIndex];
+      if (!source || !NOTE_NAMES.has(other.name ?? '') || other.visible === false) return [];
+      if (other.cell?.index !== node.cell?.index) return [];
+      if (source.transform.y < templateBottom - NOTES_GAP_MM) return [];
+      const note = other.transform;
+      return note.x < x + w && note.x + note.w > x ? [note.y] : [];
+    });
+    if (!tops.length) return node;
+    const gap = node.cell ? 0 : NOTES_GAP_MM;
+    const available = Math.min(...tops) - gap - y;
+    const least = Math.min(MIN_CALENDAR_HEIGHT_MM, template.transform.h * 0.5);
+    if (h <= available || available < least) return node;
+    return { ...node, transform: { ...node.transform, h: available } };
+  });
 }
 
 export function applyObjectEdit(
@@ -111,7 +174,13 @@ export function applyObjectEdit(
     ...(edit.opacity !== undefined ? { opacity: edit.opacity } : {}),
     ...(edit.z !== undefined ? { z: edit.z } : {}),
   } as ObjNode;
-  if (next.kind === 'photo' && next.cropRect && imageAspect && imageAspect > 0) {
+  if (
+    next.kind === 'photo' &&
+    next.crop === 'cover' &&
+    next.cropRect &&
+    imageAspect &&
+    imageAspect > 0
+  ) {
     next = {
       ...next,
       cropRect: refitCrop(
@@ -203,8 +272,9 @@ export function applyObjectEdits(
       const photoId = object.kind === 'photo' ? (patched?.photoId ?? object.photoId) : undefined;
       return applyObjectEdit(object, edit, size, photoId ? aspectById.get(photoId) : undefined);
     });
+    const placed = pageEdits ? keepNotesReadable(page.objects, objects) : objects;
     const custom = (customObjects?.[key] ?? []).map((node) => clampNode(node, size));
-    return { ...page, objects: [...objects, ...custom] };
+    return { ...page, objects: [...placed, ...custom] };
   });
   return { ...doc, pages };
 }

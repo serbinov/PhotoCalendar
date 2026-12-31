@@ -56,7 +56,6 @@ describe('krasochno month page', () => {
     expect(calendar?.kind === 'calendar' ? calendar.style : null).toBe('minimal');
     expect(calendar?.kind === 'calendar' ? calendar.hideHeader : null).toBe(true);
     expect(calendar?.kind === 'calendar' ? calendar.headerRule : null).toBe(true);
-    expect(calendar?.kind === 'calendar' ? calendar.numberAlign : null).toBe('center');
     expect(calendar?.kind === 'calendar' ? calendar.showAdjacentDays : null).toBe(false);
   });
 });

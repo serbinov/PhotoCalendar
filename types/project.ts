@@ -1,3 +1,4 @@
+import type { PrintTarget } from '@/core/print/printShops';
 import type { PrintFamily } from './print';
 import type { CalendarLayout } from './calendar';
 import type { CustomObjects, ObjectEdits } from './editor';
@@ -100,8 +101,8 @@ export interface ProjectDoc {
     studio?: string;
     /** Design preset id used by the creation wizard (see CALENDAR_STYLES). */
     styleId?: string;
-    /** Print sheet mode: with 3 mm bleed, or trim-only. */
-    printMargins?: 'bleed' | 'none';
+    /** Print shop the files are prepared for, or plain with-bleed / trim-only. */
+    printMargins?: PrintTarget;
     /** Editable cover texts (year, caption and user-added). */
     coverTexts?: CoverTextSpec[];
     /** Cover photo frame override. */
@@ -112,6 +113,8 @@ export interface ProjectDoc {
     objectEdits?: ObjectEdits;
     /** User-created objects per page key. */
     customObjects?: CustomObjects;
+    /** Free captions shown under the month grid. */
+    captions?: Array<{ text: string; month: number }>;
   };
   calendar: {
     year: number;

@@ -23,7 +23,7 @@ export function AddObjectGrid({
   const { t } = useT();
   return (
     <div data-testid="add-object" className="space-y-3">
-      <p className="text-xs leading-snug text-[var(--muted)]">{hint}</p>
+      <p className="text-[0.8125rem] leading-snug text-[var(--muted)]">{hint}</p>
       <div className="grid grid-cols-2 gap-2">
         {ADD_OBJECTS.map((item) => {
           const Icon = item.icon;
@@ -31,7 +31,7 @@ export function AddObjectGrid({
             <button
               key={item.type}
               type="button"
-              className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2 py-3 text-sm font-semibold transition hover:border-[var(--primary)]/60 hover:bg-[var(--primary)]/5 active:scale-[0.98]"
+              className="flex min-h-20 flex-col items-center justify-center gap-2 pcs-choice rounded-[var(--radius-lg)] px-2 py-3 text-sm font-semibold active:scale-[0.98]"
               onClick={() => onInsert(item.type)}
             >
               <Icon size={22} className="text-[var(--primary)]" aria-hidden="true" />

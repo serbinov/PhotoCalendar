@@ -1,4 +1,5 @@
 import type { ObjectTransform, TextNode } from '@/types';
+import { fontWeightOf, withEvenDigits } from '@/core/editor/fonts';
 import { stripVariationSelectors, wrapTextWithRuns } from './textRuns';
 
 let measureCanvas: HTMLCanvasElement | null = null;
@@ -31,7 +32,7 @@ export function textContentBoundsMm(
       if (!measureCanvas) measureCanvas = document.createElement('canvas');
       const canvas = measureCanvas.getContext('2d');
       if (!canvas) return null;
-      canvas.font = `${node.italic ? 'italic ' : ''}${node.bold ? '700' : '400'} ${fontMm}px ${node.fontFamily}`;
+      canvas.font = `${node.italic ? 'italic ' : ''}${fontWeightOf(node.bold, node.fontWeight)} ${fontMm}px ${withEvenDigits(node.fontFamily)}`;
       return (value: string) => canvas.measureText(stripVariationSelectors(value)).width;
     })();
   if (!context) return fallback;

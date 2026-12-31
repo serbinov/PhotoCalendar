@@ -8,6 +8,9 @@ const nextConfig: NextConfig = {
   trailingSlash: true,
   images: { unoptimized: true },
   reactStrictMode: true,
+  // Color profiles are imported as bytes, so CMYK export needs no requests.
+  experimental: { turbopackImportTypeBytes: true },
+  turbopack: { rules: { 'lcms.js': { loaders: ['./scripts/lcms-browser-loader.cjs'] } } },
 };
 
 export default nextConfig;
