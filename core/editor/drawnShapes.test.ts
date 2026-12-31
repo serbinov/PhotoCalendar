@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  HOLIDAY_SHAPES,
   BOTANY_SHAPES,
   BRUSH_SHAPES,
   FIGURE_SHAPES,
@@ -17,6 +18,7 @@ const ALL = [
   ...FIGURE_SHAPES,
   ...LABEL_SHAPES,
   ...BOTANY_SHAPES,
+  ...HOLIDAY_SHAPES,
 ];
 const SIZES = [
   [110, 24],

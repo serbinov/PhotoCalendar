@@ -11,6 +11,7 @@ const BAR = { full: 372, compact: 266, h: 48, gap: 12, edge: 4 };
 export function photoToolbarPlace(
   box: { x: number; y: number; w: number; h: number },
   sheet: { w: number; h: number },
+  sideRoom = 0,
 ): { left: number; top: number; compact: boolean } {
   const compact = sheet.w < BAR.full + BAR.edge * 2;
   const half = (compact ? BAR.compact : BAR.full) / 2 + BAR.edge;
@@ -19,7 +20,7 @@ export function photoToolbarPlace(
   const below = bottom + BAR.gap;
   const inside = box.h * sheet.h > BAR.h * 4 || below + BAR.h > sheet.h;
   return {
-    left: Math.max(half, Math.min(Math.max(half, sheet.w - half), centre)),
+    left: Math.max(half - sideRoom, Math.min(sheet.w + sideRoom - half, centre)),
     top: inside ? Math.max(0, box.y * sheet.h) + BAR.gap * 1.5 : below,
     compact,
   };
@@ -30,6 +31,7 @@ export function PhotoToolbar({
   left,
   top,
   compact,
+  docked = false,
   onCrop,
   onMode,
   onTurn,
@@ -39,6 +41,8 @@ export function PhotoToolbar({
   left: number;
   top: number;
   compact: boolean;
+  /** Keeps the bar at the bottom of the canvas while the sheet is zoomed. */
+  docked?: boolean;
   onCrop: () => void;
   onMode: (mode: PhotoMode) => void;
   onTurn: () => void;
@@ -52,8 +56,8 @@ export function PhotoToolbar({
       data-testid="photo-toolbar"
       role="toolbar"
       aria-label={t('objectEditor.photoTools')}
-      className="pcs-arm-late absolute z-[100003] flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-lift)]"
-      style={{ left, top }}
+      className="pcs-arm-late absolute z-[100003] flex w-max -translate-x-1/2 items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-lift)]"
+      style={docked ? { left: '50%', bottom: 12 } : { left, top }}
       onPointerDown={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
     >

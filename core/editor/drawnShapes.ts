@@ -64,12 +64,26 @@ export const LABEL_SHAPES = [
 
 export const BOTANY_SHAPES = ['sprigOlive', 'sprigEucalyptus', 'sprigFern', 'sprigBerry'] as const;
 
+export const HOLIDAY_SHAPES = [
+  'holidayTree',
+  'holidayHeart',
+  'holidayStar',
+  'holidayTulip',
+  'holidayRocket',
+  'holidayEgg',
+  'holidaySun',
+  'holidayFirework',
+  'holidayPumpkin',
+  'holidayLeaf',
+] as const;
+
 const DRAWN = new Set<string>([
   ...BRUSH_SHAPES,
   ...MARKER_SHAPES,
   ...FIGURE_SHAPES,
   ...LABEL_SHAPES,
   ...BOTANY_SHAPES,
+  ...HOLIDAY_SHAPES,
 ]);
 
 export function isDrawnShape(shape: string): shape is DrawnShape {
@@ -362,6 +376,233 @@ function sprig(shape: (typeof BOTANY_SHAPES)[number], w: number, h: number): Sha
   );
 }
 
+/** Closed outline through cubic curves: a start point, then two handles and an end for each. */
+function curved(start: [number, number], ...curves: number[][]): number[] {
+  let [x, y] = start;
+  const points: number[] = [x, y];
+  for (const [ax, ay, bx, by, ex, ey] of curves as Array<
+    [number, number, number, number, number, number]
+  >) {
+    for (const t of steps(14).slice(1)) {
+      const s = 1 - t;
+      points.push(
+        s ** 3 * x + 3 * s * s * t * ax + 3 * s * t * t * bx + t ** 3 * ex,
+        s ** 3 * y + 3 * s * s * t * ay + 3 * s * t * t * by + t ** 3 * ey,
+      );
+    }
+    [x, y] = [ex, ey];
+  }
+  return points;
+}
+
+/** Tapered strokes around a centre: sun beams and sparks. */
+function rays(count: number, from: number, to: number, width: number, turn = 0): number[][] {
+  return steps(count - 1).map((t) => {
+    const angle = (t * (count - 1) * Math.PI * 2) / count + turn - Math.PI / 2;
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    const at = (along: number, across: number) => [
+      50 + cos * along - sin * across,
+      50 + sin * along + cos * across,
+    ];
+    return [
+      ...at(from, -width * 0.3),
+      ...at(to, -width / 2),
+      ...at(to + width * 0.45, 0),
+      ...at(to, width / 2),
+      ...at(from, width * 0.3),
+    ];
+  });
+}
+
+/** Every inner list is one layer; rings inside a layer cut holes in each other. */
+function holidayRings(shape: (typeof HOLIDAY_SHAPES)[number]): number[][][] {
+  switch (shape) {
+    case 'holidayTree':
+      return [
+        [[44, 86, 56, 86, 56, 98, 44, 98]],
+        [[50, 8, 68, 34, 32, 34]],
+        [[41, 38, 59, 38, 76, 60, 24, 60]],
+        [[33, 64, 67, 64, 86, 86, 14, 86]],
+      ];
+    case 'holidayHeart':
+      return [
+        [
+          curved(
+            [50, 90],
+            [20, 66, 6, 50, 6, 33],
+            [6, 18, 17, 10, 28, 10],
+            [38, 10, 46, 16, 50, 25],
+            [54, 16, 62, 10, 72, 10],
+            [83, 10, 94, 18, 94, 33],
+            [94, 50, 80, 66, 50, 90],
+          ),
+        ],
+      ];
+    case 'holidayStar':
+      return [
+        [
+          steps(9).flatMap((t) => {
+            const angle = t * 9 * (Math.PI / 5) - Math.PI / 2;
+            const r = Math.round(t * 9) % 2 ? 19.5 : 48;
+            return [50 + Math.cos(angle) * r, 52 + Math.sin(angle) * r];
+          }),
+        ],
+      ];
+    case 'holidayTulip':
+      return [
+        [[48.4, 50, 51.6, 50, 51.6, 98, 48.4, 98]],
+        [curved([50, 95], [34, 92, 20, 78, 17, 56], [34, 62, 47, 76, 50, 95])],
+        [curved([50, 95], [66, 92, 80, 78, 83, 56], [66, 62, 53, 76, 50, 95])],
+        [
+          curved(
+            [50, 54],
+            [32, 54, 25, 40, 28, 8],
+            [35, 12, 40, 17, 42, 23],
+            [44, 15, 47, 8, 50, 3],
+            [53, 8, 56, 15, 58, 23],
+            [60, 17, 65, 12, 72, 8],
+            [75, 40, 68, 54, 50, 54],
+          ),
+        ],
+      ];
+    case 'holidayRocket':
+      return [
+        [
+          curved(
+            [50, 3],
+            [64, 14, 70, 32, 67, 70],
+            [60, 71, 40, 71, 33, 70],
+            [30, 32, 36, 14, 50, 3],
+          ),
+          circle(50, 34, 8),
+        ],
+        [
+          curved(
+            [29, 48],
+            [18, 56, 13, 68, 14, 84],
+            [20, 78, 26, 75, 31, 74],
+            [29, 65, 28, 57, 29, 48],
+          ),
+        ],
+        [
+          curved(
+            [71, 48],
+            [82, 56, 87, 68, 86, 84],
+            [80, 78, 74, 75, 69, 74],
+            [71, 65, 72, 57, 71, 48],
+          ),
+        ],
+        [
+          curved(
+            [41, 75],
+            [42, 86, 46, 92, 50, 98],
+            [54, 92, 58, 86, 59, 75],
+            [53, 76, 47, 76, 41, 75],
+          ),
+        ],
+      ];
+    case 'holidayEgg': {
+      const zigzag = (y: number) => [
+        ...steps(8).flatMap((t) => [14 + t * 72, y + (Math.round(t * 8) % 2 ? -4 : 4)]),
+        ...steps(8)
+          .reverse()
+          .flatMap((t) => [14 + t * 72, y + 5 + (Math.round(t * 8) % 2 ? -4 : 4)]),
+      ];
+      const half = (y: number) =>
+        y < 60
+          ? 36 * Math.sqrt(Math.max(0, 1 - ((60 - y) / 56) ** 2))
+          : 36 * Math.sqrt(Math.max(0, 1 - ((y - 60) / 37) ** 2));
+      const inside = (ring: number[]) =>
+        ring.map((value, index) => {
+          if (index % 2) return value;
+          const room = half(ring[index + 1]!) - 1;
+          return Math.max(50 - room, Math.min(50 + room, value));
+        });
+      return [
+        [
+          curved(
+            [50, 4],
+            [70, 4, 86, 38, 86, 60],
+            [86, 82, 70, 97, 50, 97],
+            [30, 97, 14, 82, 14, 60],
+            [14, 38, 30, 4, 50, 4],
+          ),
+          inside(zigzag(39)),
+          inside(zigzag(70)),
+          ...[-22, -11, 0, 11, 22].map((dx) => circle(50 + dx, 57, 3)),
+        ],
+      ];
+    }
+    case 'holidaySun':
+      return [[circle(50, 50, 21, 40)], ...rays(12, 29, 43, 5).map((ray) => [ray])];
+    case 'holidayFirework':
+      return [
+        ...rays(12, 14, 44, 4).map((ray) => [ray]),
+        ...rays(12, 18, 28, 3, Math.PI / 12).map((ray) => [ray]),
+        [circle(50, 50, 5)],
+      ];
+    case 'holidayLeaf': {
+      const side = [
+        [50, 3],
+        [58, 18],
+        [68, 14],
+        [65, 36],
+        [79, 24],
+        [82, 33],
+        [96, 31],
+        [90, 46],
+        [97, 52],
+        [74, 68],
+        [77, 76],
+        [52, 73],
+        [52, 97],
+      ] as const;
+      return [[[...side.flat(), ...[...side].reverse().flatMap(([x, y]) => [100 - x, y])]]];
+    }
+    case 'holidayPumpkin':
+      return [
+        [
+          curved(
+            [46, 26],
+            [47, 16, 50, 9, 60, 5],
+            [63, 7, 64, 9, 65, 11],
+            [58, 14, 55, 19, 55, 26],
+            [52, 27, 49, 27, 46, 26],
+          ),
+        ],
+        [
+          curved(
+            [50, 28],
+            [58, 22, 68, 23, 74, 28],
+            [90, 29, 97, 44, 96, 60],
+            [95, 80, 84, 93, 70, 92],
+            [62, 97, 38, 97, 30, 92],
+            [16, 93, 5, 80, 4, 60],
+            [3, 44, 10, 29, 26, 28],
+            [32, 23, 42, 22, 50, 28],
+          ),
+          [34, 44, 43, 58, 25, 58],
+          [66, 44, 75, 58, 57, 58],
+          [
+            24, 68, 34, 72, 40, 69, 46, 74, 54, 74, 60, 69, 66, 72, 76, 68, 66, 83, 57, 85, 53, 81,
+            47, 81, 43, 85, 34, 83,
+          ],
+        ],
+      ];
+  }
+}
+
+/** Holiday pictures drawn in a 100 × 100 box and stretched to the frame. */
+function holidayPicture(
+  shape: (typeof HOLIDAY_SHAPES)[number],
+  w: number,
+  h: number,
+): ShapeLayer[] {
+  return holidayRings(shape).map((rings) =>
+    area(rings.map((ring) => ring.map((value, index) => (value * (index % 2 ? h : w)) / 100))),
+  );
+}
+
 /** Layers of a drawn shape inside a w × h box, bottom layer first. */
 export function shapeLayers(shape: DrawnShape, w: number, h: number): ShapeLayer[] {
   const u = Math.min(h, w * 0.6);
@@ -372,6 +613,17 @@ export function shapeLayers(shape: DrawnShape, w: number, h: number): ShapeLayer
     case 'sprigFern':
     case 'sprigBerry':
       return sprig(shape, w, h);
+    case 'holidayTree':
+    case 'holidayHeart':
+    case 'holidayStar':
+    case 'holidayTulip':
+    case 'holidayRocket':
+    case 'holidayEgg':
+    case 'holidaySun':
+    case 'holidayFirework':
+    case 'holidayPumpkin':
+    case 'holidayLeaf':
+      return holidayPicture(shape, w, h);
     case 'brush':
       return [area([brushPolygon(w, h)])];
     case 'brushRough':

@@ -120,7 +120,7 @@ import {
   pageKeyFor,
 } from '@/core/editor/objectRules';
 import { detectPhotoContent } from '@/lib/photoContent';
-import { monthNameCapitalized } from '@/lib/dateFormat';
+import { formatDate, monthNameCapitalized } from '@/lib/dateFormat';
 import { loadPhotoImage, photoThumbUrl } from '@/lib/photoImages';
 import { flags } from '@/lib/flags';
 import { cn, uid } from '@/lib/utils';
@@ -152,6 +152,8 @@ import { ObjectEditor, PHOTO_DRAG_TYPE, type ObjectInsertType } from './ObjectEd
 import { ObjectInspector } from './ObjectInspector';
 import { AddObjectGrid } from './AddObjectMenu';
 import { PanelSection } from './PanelSection';
+import { DraftNumberInput } from './DraftNumberInput';
+import { holidaysOf } from '@/core/events/holidays';
 
 const DRAFT_KEY = 'pcs.activeProject';
 const HISTORY_MERGE_MS = 1000;
@@ -225,6 +227,7 @@ interface EditorSnapshot {
   year: number;
   birthdays: BirthdayDraft[];
   holidays: HolidayDraft[];
+  hiddenHolidays: string[];
   captions: CaptionDraft[];
   slotState: SlotStateMap;
   focusById: Record<string, FocusPoint>;
@@ -263,6 +266,7 @@ function sameSnapshot(a: EditorSnapshot, b: EditorSnapshot): boolean {
   if (a.birthdays !== b.birthdays || a.captions !== b.captions || a.holidays !== b.holidays) {
     return false;
   }
+  if (a.hiddenHolidays !== b.hiddenHolidays) return false;
   if (a.slotState !== b.slotState || a.focusById !== b.focusById) return false;
   if (a.objectEdits !== b.objectEdits || a.customObjects !== b.customObjects) return false;
   if (a.coverTexts !== b.coverTexts || a.coverPhoto !== b.coverPhoto) return false;
@@ -273,7 +277,26 @@ function sameSnapshot(a: EditorSnapshot, b: EditorSnapshot): boolean {
 function rememberDraftInUrl(id: string | null): void {
   const query = id ? `?project=${id}` : '';
   if (window.location.search === query) return;
-  window.history.replaceState(null, '', `${window.location.pathname}${query}`);
+  const step = historyStep(window.history.state);
+  window.history.replaceState(
+    step ? { [STEP_STATE]: step } : null,
+    '',
+    `${window.location.pathname}${query}`,
+  );
+}
+
+/** The wizard step kept in the browser history, so Back returns to the previous step. */
+const STEP_STATE = 'pcsStep';
+
+function historyStep(state: unknown): number | null {
+  const step = (state as Record<string, unknown> | null)?.[STEP_STATE];
+  return typeof step === 'number' ? step : null;
+}
+
+function keepStepInHistory(step: number, mode: 'push' | 'replace'): void {
+  const state = { [STEP_STATE]: step };
+  if (mode === 'push') window.history.pushState(state, '', window.location.href);
+  else window.history.replaceState(state, '', window.location.href);
 }
 
 const DEFAULT_PROFILE = DEFAULT_FORMAT.flip;
@@ -984,6 +1007,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     ),
   );
   const [step, setStep] = useState<number>(initialProject ? 2 : initialHasStyle ? 2 : 1);
+  const firstStep = useRef(step);
+  useEffect(() => {
+    keepStepInHistory(firstStep.current, 'replace');
+  }, []);
   const [typeId, setTypeId] = useState<TypeId | null>(
     initialProject
       ? typeForProfile(initialProject.printProfileId)
@@ -1045,6 +1072,9 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         month: event.date.month,
         day: event.date.day,
       })),
+  );
+  const [hiddenHolidays, setHiddenHolidays] = useState<string[]>(
+    initialProject?.meta.hiddenHolidays ?? [],
   );
   const [captions, setCaptions] = useState<CaptionDraft[]>(() => {
     const saved = initialProject?.meta.captions;
@@ -1192,6 +1222,13 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     ],
     [birthdays, holidays],
   );
+  const builtInHolidays = useMemo(() => {
+    if (!CALENDAR_STYLES.find((style) => style.id === styleId)?.holidays) return [];
+    const own = new Set(
+      holidays.filter((item) => item.label.trim()).map((item) => `${item.month}-${item.day}`),
+    );
+    return holidaysOf(year, locale).filter((item) => !own.has(`${item.month}-${item.day}`));
+  }, [styleId, holidays, year, locale]);
   const draftCaptions = useMemo(
     () => captions.map((item) => ({ text: item.text, month: item.month })),
     [captions],
@@ -1228,6 +1265,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       coverPhoto,
       posterOffsets,
       events: draftEvents,
+      hiddenHolidays,
       captions: draftCaptions,
       calendarLayout,
       objectEdits,
@@ -1251,6 +1289,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     title,
     draftId,
     draftEvents,
+    hiddenHolidays,
     draftCaptions,
     year,
     slotState,
@@ -1381,6 +1420,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       setEditingTextIndex(null);
       return;
     }
+    setMobilePanel(null);
     setObjectSelection(index);
     setEditingTextIndex(index);
     const node = doc?.pages[pageIndex]?.objects[index];
@@ -1835,6 +1875,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       year,
       birthdays,
       holidays,
+      hiddenHolidays,
       captions,
       slotState,
       focusById,
@@ -1874,6 +1915,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     year,
     birthdays,
     holidays,
+    hiddenHolidays,
     captions,
     slotState,
     focusById,
@@ -1898,6 +1940,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setYear(snapshot.year);
     setBirthdays(snapshot.birthdays);
     setHolidays(snapshot.holidays);
+    setHiddenHolidays(snapshot.hiddenHolidays);
     setCaptions(snapshot.captions);
     setSlotState(snapshot.slotState);
     setFocusById(snapshot.focusById);
@@ -2293,6 +2336,12 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setHolidays((current) => current.filter((item) => item.id !== id));
   };
 
+  const toggleBuiltInHoliday = (id: string, shown: boolean) => {
+    setHiddenHolidays((current) =>
+      shown ? current.filter((item) => item !== id) : [...current, id],
+    );
+  };
+
   const addCaption = () => {
     const month = doc?.pages[pageIndex]?.month ?? 0;
     setCaptions((current) => [...current, { id: uid('caption'), text: '', month }]);
@@ -2312,6 +2361,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setStep(1);
     setDraftId(uid('project'));
     rememberDraftInUrl(null);
+    keepStepInHistory(1, 'push');
     setLoadedDoc(null);
     setTypeId(null);
     setProfileId(null);
@@ -2321,6 +2371,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     setCustomObjects(undefined);
     selectObject(null);
     setBirthdays([]);
+    setHolidays([]);
+    setHiddenHolidays([]);
     setCaptions([]);
     setPhotoSource('demo');
     setPhotos(demoPhotoRefs(DEMO_SOURCES.slice(0, DEMO_PHOTO_COUNT)));
@@ -2347,7 +2399,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
   const onExport = async (kind: 'proof' | 'print' | 'raster' | 'spec') => {
     if (!doc) return;
     setBusy(true);
-    setBanner(t('create.exporting', { done: 0, total: doc.pages.length }));
+    setBanner(t(kind === 'raster' ? 'create.exportingImages' : 'create.exporting'));
     try {
       if (kind !== 'proof' && !flags.testDownloads && !hasEntitlement(EXPORT_SKU)) {
         const checkout = await createCheckout(doc.id);
@@ -2410,7 +2462,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         });
         downloadFile(`${baseName} - ${t('spec.fileSuffix')}.pdf`, spec, 'application/pdf');
       }
-      setBanner(t('create.exported'));
+      setBanner(t(kind === 'raster' ? 'create.exportedImages' : 'create.exported'));
     } catch {
       setBanner(t('create.failed'));
     } finally {
@@ -2441,6 +2493,34 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     return Boolean(doc);
   };
 
+  const openStep = (target: number) => {
+    if (target === step) return;
+    setMobilePanel(null);
+    setStep(target);
+    keepStepInHistory(target, 'push');
+  };
+
+  const onHistoryBack = useEffectEvent((state: unknown) => {
+    if (objectPhotoEdit || mobilePanel) {
+      setObjectPhotoEdit(null);
+      setMobilePanel(null);
+      keepStepInHistory(step, 'push');
+      return;
+    }
+    const target = historyStep(state);
+    if (!target || target === step) return;
+    selectObject(null);
+    if (target < 3) setLoadedDoc(null);
+    if (doc && step > 1) saveDraft();
+    setStep(canVisit(target) ? target : 1);
+  });
+
+  useEffect(() => {
+    const onPop = (event: PopStateEvent) => onHistoryBack(event.state);
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
   const goTo = (target: number) => {
     if (!canVisit(target)) return;
     if (target < 3) setLoadedDoc(null);
@@ -2448,13 +2528,13 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
       saveDraft();
       selectObject(null);
     }
-    setStep(target);
+    openStep(target);
   };
 
   const nextFromPhotos = () => {
     saveDraft();
     selectObject(null);
-    setStep(3);
+    openStep(3);
   };
 
   const totalPages = doc?.pages.length ?? 0;
@@ -3063,19 +3143,13 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                       </option>
                     ))}
                   </select>
-                  <input
-                    type="number"
+                  <DraftNumberInput
+                    label={t('create.day')}
                     min={1}
                     max={daysInMonth(year, item.month)}
                     className="pcs-input w-16"
                     value={item.day}
-                    aria-label={t('create.day')}
-                    onChange={(event) => {
-                      const limit = daysInMonth(year, item.month);
-                      updateBirthday(item.id, {
-                        day: Math.min(limit, Math.max(1, Number(event.target.value) || 1)),
-                      });
-                    }}
+                    onChange={(day) => updateBirthday(item.id, { day })}
                   />
                   <button
                     type="button"
@@ -3131,19 +3205,13 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                       </option>
                     ))}
                   </select>
-                  <input
-                    type="number"
+                  <DraftNumberInput
+                    label={t('create.day')}
                     min={1}
                     max={daysInMonth(year, item.month)}
                     className="pcs-input w-16"
                     value={item.day}
-                    aria-label={t('create.day')}
-                    onChange={(event) => {
-                      const limit = daysInMonth(year, item.month);
-                      updateHoliday(item.id, {
-                        day: Math.min(limit, Math.max(1, Number(event.target.value) || 1)),
-                      });
-                    }}
+                    onChange={(day) => updateHoliday(item.id, { day })}
                   />
                   <button
                     type="button"
@@ -3157,6 +3225,36 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               </li>
             ))}
           </ul>
+        ) : null}
+        {builtInHolidays.length ? (
+          <details className="group/built-in" data-testid="built-in-holidays">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm [&::-webkit-details-marker]:hidden">
+              {t('create.builtInHolidays')}
+              <ChevronDown
+                size={18}
+                aria-hidden="true"
+                className="mr-2.5 text-[var(--muted)] transition-transform group-open/built-in:rotate-180"
+              />
+            </summary>
+            <ul className="pb-3">
+              {builtInHolidays.map((item) => (
+                <li key={item.id}>
+                  <label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] py-1 text-sm hover:bg-[var(--surface-2)] pointer-coarse:min-h-11">
+                    <input
+                      type="checkbox"
+                      className="shrink-0 accent-[var(--primary)]"
+                      checked={!hiddenHolidays.includes(item.id)}
+                      onChange={(event) => toggleBuiltInHoliday(item.id, event.target.checked)}
+                    />
+                    <span className="min-w-0 flex-1">{item.name}</span>
+                    <span className="shrink-0 text-[var(--muted)]">
+                      {formatDate(item.day, item.month, undefined, locale)}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </details>
         ) : null}
       </EventGroup>
       <EventGroup
@@ -3211,6 +3309,19 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
 
   const pageTrim =
     profile && currentPage ? componentTrimMm(profile, currentPage.components.kind) : null;
+
+  const closePanelButton = (
+    <button
+      type="button"
+      className="pcs-btn pcs-btn--ghost pcs-btn--icon shrink-0 rounded-full! lg:hidden!"
+      aria-label={t('create.closePanel')}
+      title={t('create.closePanel')}
+      data-testid="close-panel"
+      onClick={() => setMobilePanel(null)}
+    >
+      <X size={18} />
+    </button>
+  );
 
   const inEditor = step === 2;
   const pageIsWide = Boolean(pageTrim && pageTrim.w > pageTrim.h);
@@ -3351,17 +3462,21 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                 data-testid="editor-sidebar"
                 className={cn(
                   'pcs-panel min-h-0 lg:h-full lg:overflow-y-auto lg:overscroll-contain',
-                  mobilePanel && mobilePanel !== 'properties'
-                    ? 'max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 max-lg:max-h-[72dvh] max-lg:overflow-y-auto max-lg:rounded-b-none max-lg:pb-24 max-lg:shadow-[0_-12px_40px_rgba(0,0,0,0.18)]'
-                    : 'max-lg:hidden',
+                  mobilePanel && mobilePanel !== 'properties' ? 'pcs-phone-panel' : 'max-lg:hidden',
                 )}
                 aria-label={t('create.settings')}
               >
-                <div className="sticky top-0 z-10 bg-[var(--surface)] p-3 pb-2 xl:p-4 xl:pb-2">
+                <div className="sticky top-0 z-10 bg-[var(--surface)] p-3 pb-2 max-lg:py-1.5 xl:p-4 xl:pb-2">
+                  <div className="flex items-center justify-between gap-2 lg:hidden">
+                    <h2 className="pcs-display text-[1.375rem] leading-tight">
+                      {t(EDITOR_TABS.find((tab) => tab.id === editorTab)!.key)}
+                    </h2>
+                    {closePanelButton}
+                  </div>
                   <div
                     role="tablist"
                     aria-label={t('create.settings')}
-                    className="grid grid-cols-3 rounded-full bg-[var(--surface-2)] p-[3px]"
+                    className="grid grid-cols-3 max-lg:hidden rounded-full bg-[var(--surface-2)] p-[3px]"
                   >
                     {EDITOR_TABS.map((tab) => (
                       <button
@@ -3534,39 +3649,46 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
               <div className="order-first flex min-h-0 min-w-0 flex-col gap-3 lg:order-none">
                 {doc && currentPage ? (
                   <>
-                    <ObjectEditor
-                      doc={doc}
-                      pageIndex={pageIndex}
-                      locale={locale}
-                      zoom={previewZoom}
-                      selectedIndex={objectSelection}
-                      editingTextIndex={editingTextIndex}
-                      textSelection={textSelection}
-                      onSelect={selectObject}
-                      onEditText={editTextObject}
-                      onTextSelection={setTextSelection}
-                      onPatch={patchObject}
-                      toolbarStart={toolbarHistory}
-                      onZoomChange={setPreviewZoom}
-                      onBoundary={(edge) =>
-                        showHint(
-                          t(
-                            edge === 'cell' ? 'objectEditor.boundaryCell' : 'objectEditor.boundary',
-                          ),
-                        )
-                      }
-                      onEditYear={openYearSetting}
-                      onDropPhoto={dropPhotoOnCanvas}
-                      onEditPhoto={openObjectPhotoEditor}
-                      onPhotoMode={setPhotoMode}
-                      onTurnPhoto={turnPhoto}
-                      onReplacePhoto={openPhotoTray}
-                      warnLowResolution={photoSource !== 'demo'}
+                    <div
                       className={cn(
-                        'lg:min-h-0 lg:flex-1',
-                        doc.pages.length > 1 ? 'pcs-canvas' : 'pcs-canvas pcs-canvas--tall',
+                        'pcs-canvas lg:min-h-0 lg:flex-1',
+                        doc.pages.length > 1 ? null : 'pcs-canvas--tall',
                       )}
-                    />
+                    >
+                      <ObjectEditor
+                        doc={doc}
+                        bare={mobilePanel !== null}
+                        pageIndex={pageIndex}
+                        locale={locale}
+                        zoom={previewZoom}
+                        selectedIndex={objectSelection}
+                        editingTextIndex={editingTextIndex}
+                        textSelection={textSelection}
+                        onSelect={selectObject}
+                        onEditText={editTextObject}
+                        onTextSelection={setTextSelection}
+                        onPatch={patchObject}
+                        toolbarStart={toolbarHistory}
+                        onZoomChange={setPreviewZoom}
+                        onBoundary={(edge) =>
+                          showHint(
+                            t(
+                              edge === 'cell'
+                                ? 'objectEditor.boundaryCell'
+                                : 'objectEditor.boundary',
+                            ),
+                          )
+                        }
+                        onEditYear={openYearSetting}
+                        onDropPhoto={dropPhotoOnCanvas}
+                        onEditPhoto={openObjectPhotoEditor}
+                        onPhotoMode={setPhotoMode}
+                        onTurnPhoto={turnPhoto}
+                        onReplacePhoto={openPhotoTray}
+                        warnLowResolution={photoSource !== 'demo'}
+                        className={cn('h-full', mobilePanel && 'pcs-canvas-live')}
+                      />
+                    </div>
                     {doc.pages.length > 1 ? (
                       <nav
                         aria-label={t('create.pagesNav')}
@@ -3664,11 +3786,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   data-testid="editor-inspector"
                   className={cn(
                     'pcs-panel min-h-0 lg:h-full lg:overflow-y-auto lg:overscroll-contain',
-                    mobilePanel === 'properties'
-                      ? cn(
-                          'max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 max-lg:max-h-[72dvh] max-lg:overflow-y-auto max-lg:rounded-b-none max-lg:pb-24 max-lg:shadow-[0_-12px_40px_rgba(0,0,0,0.18)]',
-                        )
-                      : 'max-lg:hidden',
+                    mobilePanel === 'properties' ? 'pcs-phone-panel' : 'max-lg:hidden',
                   )}
                 >
                   <ObjectInspector
@@ -3695,6 +3813,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                         : 'create.wholeCalendar',
                     )}
                     onClose={() => selectObject(null)}
+                    closePanel={closePanelButton}
                     onReplacePhoto={openPhotoTray}
                     onResetEdits={selectedHasPageEdits ? resetSelectionEdits : undefined}
                     calendarDesign={calendarDesignFields}
@@ -3805,7 +3924,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
             <div
               data-testid="mobile-tabbar"
               className={cn(
-                'z-40 grid grid-cols-4 gap-1 border-t border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 lg:hidden',
+                'pcs-tabbar z-40 grid grid-cols-4 gap-1 border-t border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 lg:hidden',
                 mobilePanel ? 'fixed inset-x-0 bottom-0' : 'sticky bottom-0 -mx-4 mt-3',
               )}
               role="group"
@@ -3832,14 +3951,6 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
             {mobilePanel ? (
               <div aria-hidden="true" className="mt-3 h-[4.125rem] lg:hidden" />
             ) : null}
-            {mobilePanel ? (
-              <button
-                type="button"
-                aria-label={t('common.close')}
-                className="fixed inset-0 z-20 bg-black/25 lg:hidden"
-                onClick={() => setMobilePanel(null)}
-              />
-            ) : null}
           </section>
         ) : null}
 
@@ -3865,7 +3976,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                         className="pcs-btn pcs-btn--pill text-sm"
                         onClick={() => {
                           selectObject(null);
-                          setStep(2);
+                          openStep(2);
                         }}
                       >
                         <Pencil size={14} /> {t('create.editThisPage')}
@@ -3881,8 +3992,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                     className={cn(
                       'mt-4 grid gap-3 sm:gap-4',
                       totalPages === 1
-                        ? 'max-w-md grid-cols-1'
-                        : 'grid-cols-[repeat(auto-fill,minmax(140px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]',
+                        ? 'max-w-md grid-cols-1 max-lg:max-w-56'
+                        : 'pcs-page-row grid-cols-[repeat(auto-fill,minmax(140px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]',
                     )}
                   >
                     {doc.pages.map((item, index) => (
@@ -3907,6 +4018,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                               />
                             ) : (
                               <PageThumb
+                                eager
                                 doc={doc}
                                 pageIndex={index}
                                 widthPx={totalPages === 1 ? 900 : 420}
@@ -3955,7 +4067,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                         onClick={() => {
                           selectObject(null);
                           setPageIndex(unsignedPage);
-                          setStep(2);
+                          openStep(2);
                         }}
                       >
                         <Pencil size={14} /> {t('create.signArtists')}
@@ -4087,7 +4199,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                   <button
                     type="button"
                     className="pcs-btn pcs-btn--pill text-sm"
-                    onClick={() => setStep(2)}
+                    onClick={() => openStep(2)}
                   >
                     <ArrowLeft size={14} /> {t('create.backToEditor')}
                   </button>
@@ -4110,7 +4222,8 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
           <p
             role="status"
             aria-live="polite"
-            className="pointer-events-none fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[var(--surface)] px-4 py-2 text-sm shadow-lg ring-1 ring-[var(--border)]"
+            className="pcs-notice pointer-events-none fixed inset-x-4 bottom-6 z-50 mx-auto w-fit rounded-[1.25rem] bg-[var(--surface)] px-4 py-2 text-center text-sm shadow-lg ring-1 ring-[var(--border)]"
+            data-place={step === 2 ? (mobilePanel ? 'panel' : 'tabbar') : undefined}
           >
             {hint}
           </p>
@@ -4119,9 +4232,10 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         {banner ? (
           <div
             className={cn(
-              'fixed inset-x-4 z-50 mx-auto flex w-fit max-w-xl items-center gap-2 rounded-xl bg-[var(--surface)] py-1 pl-4 pr-1 text-sm shadow-lg ring-1 ring-[var(--border)]',
+              'pcs-notice fixed inset-x-4 z-50 mx-auto flex w-fit max-w-xl items-center gap-2 rounded-xl bg-[var(--surface)] py-1 pl-4 pr-1 text-sm shadow-lg ring-1 ring-[var(--border)]',
               step === 2 ? 'bottom-56 lg:bottom-36' : 'bottom-20 lg:bottom-6',
             )}
+            data-place={step === 2 && mobilePanel ? 'panel' : undefined}
           >
             <p role="status" data-testid="notice" className="min-w-0 py-2">
               {banner}

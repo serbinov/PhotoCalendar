@@ -28,6 +28,8 @@ import { loadPhotoImage } from '@/lib/photoImages';
 import { isLowResolution, photoPrintDpi } from '@/core/photos/printResolution';
 import { cn } from '@/lib/utils';
 import { BoxDragOverlay, type DragBox } from './BoxDragOverlay';
+import { useCanvasPinch } from './canvasPinch';
+import { DraftNumberInput } from './DraftNumberInput';
 import { EDITOR_FONTS } from './editorFonts';
 import type { PhotoMode } from './PhotoModeControl';
 import { PhotoToolbar, photoToolbarPlace } from './PhotoToolbar';
@@ -40,6 +42,7 @@ const MAX_RENDER_PIXELS = 36_000_000;
 
 /** Space the corner buttons need on each side of the sheet, in CSS pixels. */
 const CORNER_BUTTONS_PX = 164;
+const BARE_CORNER_PX = 100;
 const SHEET_MARGIN_PX = 20;
 /** Room for the size lines above and beside the sheet. */
 const DIMENSIONS_PX = 28;
@@ -80,6 +83,8 @@ export interface ObjectEditorProps {
   onTurnPhoto?: (objectIndex: number) => void;
   onReplacePhoto?: () => void;
   warnLowResolution?: boolean;
+  /** Shows the sheet with undo only, above an open panel on a phone. */
+  bare?: boolean;
 }
 
 function displayFrameMm(node: ObjNode): ObjectTransform {
@@ -137,6 +142,7 @@ export function ObjectEditor({
   onTurnPhoto,
   onReplacePhoto,
   warnLowResolution,
+  bare = false,
 }: ObjectEditorProps) {
   const { t } = useT();
   const [url, setUrl] = useState<string | null>(null);
@@ -144,7 +150,8 @@ export function ObjectEditor({
   const [helpOpen, setHelpOpen] = useState(false);
   const [dropTarget, setDropTarget] = useState<number | null | undefined>(undefined);
   const [area, setArea] = useState({ w: 0, h: 0 });
-  const zoomFocus = useRef<{ x: number; y: number } | null>(null);
+  const zoomFocus = useRef<{ x: number; y: number; at?: { x: number; y: number } } | null>(null);
+  const pressType = useRef('mouse');
   const containerRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const lastRenderKey = useRef('');
@@ -159,7 +166,8 @@ export function ObjectEditor({
   const pageAspect = pageSize.w / Math.max(0.001, pageSize.h);
   const sheetAspect = sheetSize.w / Math.max(0.001, sheetSize.h);
   const freeHeight = area.h - SHEET_MARGIN_PX - DIMENSIONS_PX;
-  const corners = area.w - freeHeight * sheetAspect >= CORNER_BUTTONS_PX * 2;
+  const corners =
+    area.w - freeHeight * sheetAspect >= (bare ? BARE_CORNER_PX : CORNER_BUTTONS_PX) * 2;
   const stackedTextBar = !corners && area.w < 460 && editingTextIndex !== null;
   const paddingTop = corners
     ? DIMENSIONS_PX
@@ -170,7 +178,7 @@ export function ObjectEditor({
   const availableHeight = Math.max(0, area.h - paddingTop - paddingBottom);
   const fitWidth =
     availableWidth > 0 && availableHeight > 0
-      ? Math.max(80, Math.min(availableWidth, availableHeight * sheetAspect))
+      ? Math.max(40, Math.min(availableWidth, availableHeight * sheetAspect))
       : 0;
   const displayedWidth = fitWidth > 0 ? Math.round(fitWidth * zoom) : 0;
   const fitPercent = fitWidth > 0 ? (fitWidth / ((pageSize.w / 25.4) * 96)) * 100 : 100;
@@ -270,7 +278,9 @@ export function ObjectEditor({
 
   const objects = page?.objects ?? [];
   const selectedPhoto = selectedIndex !== null ? objects[selectedIndex] : undefined;
+  const zoomed = zoom > 1.001;
   const photoBar =
+    !bare &&
     onEditPhoto &&
     selectedIndex !== null &&
     selectedPhoto?.kind === 'photo' &&
@@ -280,10 +290,14 @@ export function ObjectEditor({
       ? {
           node: selectedPhoto,
           index: selectedIndex,
-          ...photoToolbarPlace(normalize(selectedPhoto, pageSize), {
-            w: displayedWidth,
-            h: displayedWidth / pageAspect,
-          }),
+          ...photoToolbarPlace(
+            normalize(selectedPhoto, pageSize),
+            {
+              w: displayedWidth,
+              h: displayedWidth / pageAspect,
+            },
+            zoomed ? 0 : Math.max(0, (area.w - displayedWidth) / 2),
+          ),
         }
       : null;
   const isLinkedYear = (node: ObjNode) =>
@@ -300,9 +314,24 @@ export function ObjectEditor({
     zoomFocus.current = null;
     const box = wrapper.getBoundingClientRect();
     const view = container.getBoundingClientRect();
-    container.scrollLeft += box.left + focus.x * box.width - (view.left + view.width / 2);
-    container.scrollTop += box.top + focus.y * box.height - (view.top + view.height / 2);
+    const at = focus.at ?? { x: view.left + view.width / 2, y: view.top + view.height / 2 };
+    container.scrollLeft += box.left + focus.x * box.width - at.x;
+    container.scrollTop += box.top + focus.y * box.height - at.y;
   }, [displayedWidth]);
+  useCanvasPinch(containerRef, wrapperRef, ({ scale, focus, at }) => {
+    const wanted = Math.min(maxZoom, zoom * scale);
+    const next = wanted < 1.05 ? 1 : wanted;
+    if (Math.round(fitWidth * next) !== displayedWidth) {
+      zoomFocus.current = { ...focus, at };
+      onZoomChange(next);
+      return;
+    }
+    const container = containerRef.current;
+    const box = wrapperRef.current?.getBoundingClientRect();
+    if (!container || !box) return;
+    container.scrollLeft += box.left + focus.x * box.width - at.x;
+    container.scrollTop += box.top + focus.y * box.height - at.y;
+  });
   const canZoomOut = zoom > 1.001;
   const canZoomIn = zoom < maxZoom - 0.001;
   const fontPx =
@@ -359,6 +388,13 @@ export function ObjectEditor({
   const labelFor = (node: ObjNode): string => {
     const known = page ? objectLabelKey(node, page, monthNames) : null;
     return known ? t(`objectEditor.label.${known}`) : t(`objectEditor.type.${objectType(node)}`);
+  };
+
+  const pressBlank = (event: { target: EventTarget; currentTarget: EventTarget }) => {
+    const target = event.target as HTMLElement;
+    if (target !== event.currentTarget && target.dataset.canvasBlank === undefined) return;
+    setHelpOpen(false);
+    onSelect(null);
   };
 
   const zoomControls = (
@@ -425,12 +461,32 @@ export function ObjectEditor({
             corners ? 'bottom-full mb-2' : 'top-full mt-2',
           )}
         >
-          <p>{t('objectEditor.frameHint')}</p>
-          <p>{t('objectEditor.hotkeysHint')}</p>
+          <div className="space-y-2 pointer-coarse:hidden">
+            <p>{t('objectEditor.frameHint')}</p>
+            <p>{t('objectEditor.hotkeysHint')}</p>
+          </div>
+          <div className="hidden space-y-2 pointer-coarse:block">
+            <p>{t('objectEditor.touchSelectHint')}</p>
+            <p>{t('objectEditor.touchZoomHint')}</p>
+          </div>
         </div>
       ) : null}
     </div>
   );
+
+  const photoToolbar = photoBar ? (
+    <PhotoToolbar
+      node={photoBar.node}
+      left={photoBar.left}
+      top={photoBar.top}
+      compact={photoBar.compact || (zoomed && area.w < 640)}
+      docked={zoomed}
+      onCrop={() => onEditPhoto?.(photoBar.index)}
+      onMode={(mode) => onPhotoMode?.(photoBar.index, mode)}
+      onTurn={() => onTurnPhoto?.(photoBar.index)}
+      onReplace={onReplacePhoto && !customIds.has(photoBar.node.id) ? onReplacePhoto : undefined}
+    />
+  ) : null;
 
   const editedCenter = editingText
     ? (editingText.transform.y + editingText.transform.h / 2) / sheetSize.h
@@ -447,7 +503,11 @@ export function ObjectEditor({
         data-testid="canvas-toolbar"
         className={cn(
           'pointer-events-none absolute z-10',
-          corners ? 'inset-3' : 'inset-x-2 top-2 flex items-center justify-between gap-1.5',
+          corners
+            ? bare
+              ? 'inset-1'
+              : 'inset-3'
+            : 'inset-x-2 top-2 flex items-center justify-between gap-1.5',
         )}
       >
         {editingTextIndex !== null ? (
@@ -483,18 +543,12 @@ export function ObjectEditor({
                     </option>
                   ))}
                 </select>
-                <input
-                  type="number"
-                  aria-label={t('objectEditor.sizePt')}
+                <DraftNumberInput
+                  label={t('objectEditor.sizePt')}
                   min={4}
                   max={400}
-                  step={1}
                   value={Math.round(editingText.fontSizePt)}
-                  onChange={(event) => {
-                    const value = Number(event.target.value);
-                    if (Number.isFinite(value) && value > 0)
-                      patchEditingText({ fontSizePt: value });
-                  }}
+                  onChange={(value) => patchEditingText({ fontSizePt: value })}
                   className="h-9 w-14 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 text-[0.8125rem] tabular-nums"
                 />
                 <input
@@ -550,7 +604,7 @@ export function ObjectEditor({
             {toolbarStart ? (
               <div className={cn(pill, corners && 'absolute left-0 top-0')}>{toolbarStart}</div>
             ) : null}
-            {corners ? (
+            {bare ? null : corners ? (
               <>
                 <div className="absolute right-0 top-0">{zoomControls}</div>
                 <div className="absolute bottom-0 right-0">{extraControls}</div>
@@ -568,7 +622,7 @@ export function ObjectEditor({
       <div
         ref={containerRef}
         className={cn(
-          'relative isolate flex h-full overflow-auto',
+          'relative isolate flex h-full touch-pan-x touch-pan-y overflow-auto',
           zoom > 1.001 ? 'items-start justify-start' : 'items-center justify-center',
         )}
         style={{
@@ -576,6 +630,7 @@ export function ObjectEditor({
         }}
         data-testid="canvas-area"
         onPointerDownCapture={(event) => {
+          pressType.current = event.pointerType;
           const active = document.activeElement;
           if (
             active instanceof HTMLElement &&
@@ -587,11 +642,10 @@ export function ObjectEditor({
           }
         }}
         onPointerDown={(event) => {
-          const target = event.target as HTMLElement;
-          if (target === event.currentTarget || target.dataset.canvasBlank !== undefined) {
-            setHelpOpen(false);
-            onSelect(null);
-          }
+          if (event.pointerType !== 'touch') pressBlank(event);
+        }}
+        onClick={(event) => {
+          if (pressType.current === 'touch') pressBlank(event);
         }}
       >
         {url && page ? (
@@ -680,6 +734,11 @@ export function ObjectEditor({
                     moveOnly={node.locked}
                     locked={node.locked}
                     clampRect={clampRect}
+                    touchPans={
+                      zoomed &&
+                      (rect.w * displayedWidth > area.w ||
+                        (rect.h * displayedWidth) / pageAspect > area.h)
+                    }
                     label={labelFor(node)}
                     resizeLabel={t('objectEditor.resize')}
                     onSelect={() => onSelect(index)}
@@ -761,20 +820,7 @@ export function ObjectEditor({
                     );
                   })
                 : null}
-              {photoBar ? (
-                <PhotoToolbar
-                  node={photoBar.node}
-                  left={photoBar.left}
-                  top={photoBar.top}
-                  compact={photoBar.compact}
-                  onCrop={() => onEditPhoto?.(photoBar.index)}
-                  onMode={(mode) => onPhotoMode?.(photoBar.index, mode)}
-                  onTurn={() => onTurnPhoto?.(photoBar.index)}
-                  onReplace={
-                    onReplacePhoto && !customIds.has(photoBar.node.id) ? onReplacePhoto : undefined
-                  }
-                />
-              ) : null}
+              {zoomed ? null : photoToolbar}
               {dropTarget !== undefined ? (
                 <div
                   data-testid="drop-target"
@@ -829,6 +875,7 @@ export function ObjectEditor({
           />
         ) : null}
       </div>
+      {zoomed ? photoToolbar : null}
     </div>
   );
 }

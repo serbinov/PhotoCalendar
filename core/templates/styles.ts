@@ -6,6 +6,7 @@ import type { PrintComponent, PrintProfile } from '@/types/print';
 import { componentTrimMm } from '@/core/print/printProfiles';
 import type { Locale } from '@/lib/locales';
 import { createDecorNode, createTextNode } from '@/core/editor/nodeFactory';
+import { monthHolidayTheme, withHolidays } from '@/core/events/holidays';
 import { EMOJI_FONT } from '@/core/editor/fonts';
 import { monthNameCapitalized } from '@/lib/dateFormat';
 import { clamp } from '@/lib/utils';
@@ -278,6 +279,15 @@ function platedFrame({ x, y, w, h, sizeMm, align }: TextPlan): LayoutRect {
   return { x: align === 'center' ? x - extra / 2 : x, y, w: w + extra, h };
 }
 
+/** One size of the notes for the whole year, set by the month with most of them. */
+function sharedNotesPt(ctx: StyledContext, size: { w: number; h: number }): number {
+  const sizes = Array.from({ length: 12 }, (_, month) => {
+    const listed = [...monthNotes(ctx, month), ...monthHolidayNotes(ctx, month)];
+    return listed.length ? notesBlockHeight(listed, size) / listed.length : Infinity;
+  });
+  return (Math.min(...sizes) * 0.5) / MM_PER_PT;
+}
+
 export function buildStyledMonthPage(
   ctx: StyledContext,
   style: StyleDef,
@@ -295,7 +305,14 @@ export function buildStyledMonthPage(
   const { objects } = result;
   const { palette } = style;
   const layout = effectiveLayout(ctx.calendarLayout);
-  const plan = style.pages.month(planInput(ctx, style, { month }));
+  const plan = style.pages.month(
+    planInput(ctx, style, {
+      month,
+      ...(style.holidays
+        ? { holiday: monthHolidayTheme(ctx.year, month, ctx.locale, ctx.hiddenHolidays) }
+        : {}),
+    }),
+  );
   if (plan.background) result.background = plan.background;
   const pageBounds = { x: 0, y: 0, w: size.w, h: size.h };
   const notes = monthNotes(ctx, month);
@@ -359,7 +376,10 @@ export function buildStyledMonthPage(
       { x: plan.calendar.x, y: notesY, w: plan.calendar.w, h: notesH },
       layout,
       'month-note',
-      { holidays, maxFontPt: size.h * 0.05 },
+      {
+        holidays,
+        maxFontPt: Math.min(size.h * 0.05, style.holidays ? sharedNotesPt(ctx, size) : Infinity),
+      },
     );
   }
   if (plan.cards) {
@@ -903,7 +923,13 @@ export function buildStyledPages(ctx: StyledContext): Page[] {
   const style = findStyle(ctx.styleId);
   const kinds = new Set(ctx.profile.components.map((c) => c.kind));
   const layout = ctx.calendarLayout ?? styleCalendarLayout(ctx.styleId);
-  const pageCtx: StyledContext = { ...ctx, calendarLayout: layout };
+  const pageCtx: StyledContext = {
+    ...ctx,
+    calendarLayout: layout,
+    ...(style.holidays
+      ? { events: withHolidays(ctx.events ?? [], ctx.year, ctx.locale, ctx.hiddenHolidays) }
+      : {}),
+  };
 
   if (kinds.has('base') && kinds.has('ribbon')) {
     const pages: Page[] = [];

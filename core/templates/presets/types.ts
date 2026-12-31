@@ -1,9 +1,28 @@
 import type { DecorativeNode, Page, PhotoRef } from '@/types';
 import type { BadgeStyle, CalendarLayout } from '@/types/calendar';
+import type { HolidayTheme } from '@/core/events/holidays';
 import type { StyledContext } from '../pageParts';
 
 export type StyleId =
-  'classic' | 'warm' | 'family' | 'botanical' | 'bold' | 'artwork' | 'mono' | 'pastel';
+  | 'classic'
+  | 'warm'
+  | 'family'
+  | 'botanical'
+  | 'bold'
+  | 'artwork'
+  | 'mono'
+  | 'pastel'
+  | 'editorial'
+  | 'coastal'
+  | 'loft'
+  | 'vintage'
+  | 'luxe'
+  | 'holidays'
+  | 'polaroid'
+  | 'swiss'
+  | 'cinema'
+  | 'herbarium'
+  | 'almanac';
 
 export interface StylePalette {
   bg: string;
@@ -62,6 +81,8 @@ export interface PlanInput {
   longestMonth: number;
   /** Zero-based month, for details that follow the season. */
   month?: number;
+  /** Theme of the month in a style that prints the holidays. */
+  holiday?: HolidayTheme;
   caption?: string;
 }
 
@@ -162,6 +183,8 @@ export interface StyleSpec {
   yearHeading?: keyof StylePalette;
   /** Dates as plain numbers, a planner grid with room for events or a handwritten table. */
   dates?: 'plain' | 'planner' | 'handwritten';
+  /** Prints the public holidays of the year without typing them in. */
+  holidays?: boolean;
   /** Outline of the small photos on the year pages; the radius is a share of the shorter side. */
   smallPhoto?: { arch?: boolean; radius?: number };
   /** Editor settings the style starts with, on top of the shared ones. */

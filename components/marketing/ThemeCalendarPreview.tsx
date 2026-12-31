@@ -20,6 +20,17 @@ const TITLE_FONT: Record<StyleId, string> = {
   artwork: "'PCS Caveat', 'Comic Sans MS', cursive",
   mono: "'PCS Spline Mono', 'Courier New', monospace",
   pastel: "'PCS Playfair', 'Times New Roman', serif",
+  editorial: "'PCS Playfair', 'Times New Roman', serif",
+  coastal: "'PCS Playfair', 'Times New Roman', serif",
+  loft: "'PCS Lora', Georgia, serif",
+  vintage: "'PCS Playfair', 'Times New Roman', serif",
+  luxe: "'PCS Playfair', 'Times New Roman', serif",
+  holidays: "'PCS Playfair', 'Times New Roman', serif",
+  polaroid: "'PCS Playfair', 'Times New Roman', serif",
+  swiss: "'PCS Montserrat', 'Segoe UI', sans-serif",
+  cinema: "'PCS Playfair', 'Times New Roman', serif",
+  herbarium: "'PCS Playfair', 'Times New Roman', serif",
+  almanac: "'PCS Playfair', 'Times New Roman', serif",
 };
 
 const GRID_FONT: Record<StyleId, string> = {
@@ -31,6 +42,17 @@ const GRID_FONT: Record<StyleId, string> = {
   artwork: "'PCS Caveat', 'Comic Sans MS', cursive",
   mono: "'PCS Spline Mono', 'Courier New', monospace",
   pastel: "Raleway, 'Segoe UI', Arial, sans-serif",
+  editorial: "'PCS Lora', Georgia, serif",
+  coastal: "'PCS Lora', Georgia, serif",
+  loft: "'PCS Lora', Georgia, serif",
+  vintage: "'PCS Playfair', 'Times New Roman', serif",
+  luxe: "'PCS Lora', Georgia, serif",
+  holidays: "'PCS Lora', Georgia, serif",
+  polaroid: "'PCS Lora', Georgia, serif",
+  swiss: "'PCS Montserrat', 'Segoe UI', sans-serif",
+  cinema: "'PCS Lora', Georgia, serif",
+  herbarium: "'PCS Lora', Georgia, serif",
+  almanac: "'PCS Lora', Georgia, serif",
 };
 
 const TITLE_WEIGHT: Record<StyleId, number> = {
@@ -42,6 +64,17 @@ const TITLE_WEIGHT: Record<StyleId, number> = {
   artwork: 700,
   mono: 600,
   pastel: 500,
+  editorial: 700,
+  coastal: 400,
+  loft: 700,
+  vintage: 400,
+  luxe: 400,
+  holidays: 700,
+  polaroid: 400,
+  swiss: 800,
+  cinema: 400,
+  herbarium: 400,
+  almanac: 700,
 };
 
 const TITLE_ITALIC: Partial<Record<StyleId, boolean>> = { pastel: true };

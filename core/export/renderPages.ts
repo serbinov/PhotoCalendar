@@ -296,6 +296,8 @@ function drawYearCalendar(
 /** How much of a column a two-digit date may take at large sizes. */
 const DATE_FILL = 0.8;
 const CENTRED_DATE_FILL = 0.74;
+/** Widest weekday name against its column, so that long names keep a gap. */
+const WEEKDAY_FILL = 0.84;
 
 /** Weekday names and dates always share the centre or the left edge of their column. */
 export function drawMonthCalendar(
@@ -374,7 +376,9 @@ export function drawMonthCalendar(
   const columnX = (column: number) =>
     flush ? (column * (widthPx - pairW)) / (cols - 1) : column * (cellW + columnGap);
   const inset = top ? Math.min(cellW, cellH) * 0.1 : 0;
-  const weekdayDrawFont = Math.min(dayFont, weekdayFontPx);
+  ctx.font = `${weekdayWeight} 200px ${family}`;
+  const widestLabel = Math.max(...headers.map((label) => ctx.measureText(label).width)) / 200;
+  const weekdayDrawFont = Math.min(dayFont, weekdayFontPx, (cellW * WEEKDAY_FILL) / widestLabel);
   const lineOffset = 0.6 * pxPerMm;
   const middleOffset = (sample: string, weight: string, fontPx: number) => {
     ctx.textBaseline = 'alphabetic';
@@ -470,7 +474,7 @@ export function drawMonthCalendar(
       ? node.mutedColor
       : day.isToday && node.highlightToday
         ? node.todayColor
-        : day.isWeekend
+        : day.isWeekend || (day.isCurrentMonth && node.daysOff?.includes(day.date))
           ? node.weekendColor
           : node.color;
     ctx.fillStyle = color;

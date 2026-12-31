@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { PrintProfile } from '@/types/print';
 import { PRINT_PROFILES } from '@/core/print/printProfiles';
-import { CALENDAR_STYLES, EMOJI_FONT, STYLE_FONT, buildStyledPages } from '@/core/templates/styles';
+import {
+  CALENDAR_STYLES,
+  EMOJI_FONT,
+  STYLE_FONT,
+  buildStyledPages,
+  findStyle,
+} from '@/core/templates/styles';
 import { drawMonthCalendar, isDedicatedEmojiFont } from './renderPages';
+
+const GLYPH = 5;
 
 interface DrawnText {
   text: string;
@@ -20,7 +28,7 @@ function recordingContext(drawn: DrawnText[]): CanvasRenderingContext2D {
           drawn.push({ text, x, y, align: String(target['textAlign']) });
       if (key === 'measureText')
         return (text: string) => ({
-          width: text.length * 5,
+          width: text.length * GLYPH,
           actualBoundingBoxAscent: 0,
           actualBoundingBoxDescent: 0,
         });
@@ -38,7 +46,7 @@ const FORMATS = [
 
 describe('month grid', () => {
   it.each(CALENDAR_STYLES.flatMap((style) => FORMATS.map((format) => [style.id, format] as const)))(
-    'keeps dates in straight columns and rows, in the middle of their cells: %s, %s',
+    'keeps dates in straight columns and rows, aligned as the style asks: %s, %s',
     (styleId, format) => {
       const pages = buildStyledPages({
         profile: PRINT_PROFILES.find((profile) => profile.id === format) as PrintProfile,
@@ -51,6 +59,7 @@ describe('month grid', () => {
         title: 'Тест',
       });
       const single = styleId === 'artwork';
+      const side = findStyle(styleId).type.dateAlign ?? 'center';
       const nodes = pages.flatMap((page) =>
         (page.role === 'final' ? [] : page.objects).flatMap((node) =>
           node.kind === 'calendar' && node.layout === 'month' ? [node] : [],
@@ -66,14 +75,16 @@ describe('month grid', () => {
         const dates = drawn.filter(({ text }) => /^\d+$/.test(text));
         expect(headers).toHaveLength(7);
         expect(dates.length).toBeGreaterThanOrEqual(28);
-        expect(headers.every(({ align }) => align === 'center')).toBe(true);
+        expect(headers.every(({ align }) => align === side)).toBe(true);
         expect(dates.every(({ align }) => align === 'center')).toBe(true);
-        expect(headers[3]!.x).toBeCloseTo(350, 5);
+        if (side === 'center') expect(headers[3]!.x).toBeCloseTo(350, 5);
+        else expect(headers[3]!.x).toBeLessThan(350);
         const lead = (new Date(2027, node.month ?? 0, 1).getDay() + 6) % 7;
         const rows = new Map<number, number[]>();
         for (const { text, x, y } of dates) {
           rows.set(y, [...(rows.get(y) ?? []), Number(text)]);
-          expect(x).toBeCloseTo(headers[(lead + Number(text) - 1) % 7]!.x, 5);
+          const inset = side === 'left' ? (text.length * GLYPH) / 2 : 0;
+          expect(x - inset).toBeCloseTo(headers[(lead + Number(text) - 1) % 7]!.x, 5);
         }
         const lines = [...rows.keys()].sort((first, second) => first - second);
         const step = lines[1]! - lines[0]!;

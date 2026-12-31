@@ -20,6 +20,8 @@ export interface PageThumbProps {
   contain?: boolean;
   /** Show a folded stand as the flat strip that goes to print. */
   flat?: boolean;
+  /** Render right away: a sideways row would show its spinners while swiping. */
+  eager?: boolean;
 }
 
 const MAX_PARALLEL_RENDERS = 3;
@@ -50,6 +52,7 @@ export function PageThumb({
   className,
   contain = false,
   flat = false,
+  eager = false,
 }: PageThumbProps) {
   const profile = getProfile(doc.printProfileId);
   const page = doc.pages[pageIndex];
@@ -79,7 +82,7 @@ export function PageThumb({
     latest.current = { doc, page };
   });
   const [entry, setEntry] = useState<{ key: string; url: string } | null>(null);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(eager);
   const rootRef = useRef<HTMLDivElement>(null);
   const urlRef = useRef<string | null>(null);
 

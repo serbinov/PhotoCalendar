@@ -46,6 +46,7 @@ import { monthName, monthNameCapitalized } from '@/lib/dateFormat';
 import { applyColorToRange, selectionColor, shiftRuns } from '@/core/editor/textRuns';
 import {
   BOTANY_SHAPES,
+  HOLIDAY_SHAPES,
   BRUSH_SHAPES,
   FIGURE_SHAPES,
   LABEL_SHAPES,
@@ -275,6 +276,8 @@ export interface ObjectInspectorProps {
   emptyTitle?: string;
   emptySubtitle?: string;
   onClose?: () => void;
+  /** Closes the whole panel on a phone. */
+  closePanel?: ReactNode;
   onReplacePhoto?: () => void;
   onResetEdits?: () => void;
   onEditYear?: () => void;
@@ -303,6 +306,7 @@ export function ObjectInspector({
   emptyTitle,
   emptySubtitle,
   onClose,
+  closePanel,
   onReplacePhoto,
   onResetEdits,
   onEditYear,
@@ -402,12 +406,15 @@ export function ObjectInspector({
               </HeaderAction>
             )}
             {onClose ? (
-              <HeaderAction label={t('objectEditor.clearSelection')} onClick={onClose}>
-                <X size={16} />
-              </HeaderAction>
+              <span className="flex max-lg:hidden">
+                <HeaderAction label={t('objectEditor.clearSelection')} onClick={onClose}>
+                  <X size={16} />
+                </HeaderAction>
+              </span>
             ) : null}
           </>
         ) : null}
+        {closePanel}
       </header>
 
       {node ? (
@@ -1210,6 +1217,7 @@ const SHAPE_GROUPS = [
   { key: 'badgeGroup.figure', shapes: FIGURE_SHAPES },
   { key: 'badgeGroup.label', shapes: LABEL_SHAPES },
   { key: 'badgeGroup.botany', shapes: BOTANY_SHAPES },
+  { key: 'badgeGroup.holidays', shapes: HOLIDAY_SHAPES },
 ] as const;
 
 function ShapeSection({ node, patch }: { node: DecorativeNode; patch: PatchFn }) {

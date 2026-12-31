@@ -35,6 +35,7 @@ export interface DraftInput {
   photos?: PhotoRef[];
   slotPhotos?: { cover?: PhotoRef; months: Array<PhotoRef | undefined> };
   events?: EventItem[];
+  hiddenHolidays?: string[];
   captions?: Array<{ text: string; month: number }>;
   seed?: number;
   title?: string;
@@ -71,6 +72,7 @@ export function createDraftProject(input: DraftInput): ProjectDoc {
       title: input.title,
       events: input.events,
       captions: input.captions,
+      hiddenHolidays: input.hiddenHolidays,
       calendarLayout: input.calendarLayout ?? DEFAULT_CALENDAR_LAYOUT,
     });
   } else if (input.template === 'krasochno') {
@@ -134,6 +136,7 @@ export function createDraftProject(input: DraftInput): ProjectDoc {
       ...(input.objectEdits ? { objectEdits: input.objectEdits } : {}),
       ...(input.customObjects ? { customObjects: input.customObjects } : {}),
       ...(input.captions ? { captions: input.captions } : {}),
+      ...(input.hiddenHolidays?.length ? { hiddenHolidays: input.hiddenHolidays } : {}),
     },
     calendar: {
       year: input.year,

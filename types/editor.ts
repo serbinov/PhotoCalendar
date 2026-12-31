@@ -185,6 +185,8 @@ export interface CalendarNode extends ObjectBase {
   columnGapMm: number;
   /** Day numbers to outline (birthdays and holidays). */
   highlightDays?: number[];
+  /** Days off, printed in the weekend colour. */
+  daysOff?: number[];
   /** Optional small labels inside calendar cells. */
   events?: Array<{ day: number; label: string; color?: string }>;
   /** Outline color for special days. */
@@ -230,7 +232,17 @@ export type DrawnShape =
   | 'sprigOlive'
   | 'sprigEucalyptus'
   | 'sprigFern'
-  | 'sprigBerry';
+  | 'sprigBerry'
+  | 'holidayTree'
+  | 'holidayHeart'
+  | 'holidayStar'
+  | 'holidayTulip'
+  | 'holidayRocket'
+  | 'holidayEgg'
+  | 'holidaySun'
+  | 'holidayFirework'
+  | 'holidayPumpkin'
+  | 'holidayLeaf';
 
 export interface DecorativeNode extends ObjectBase {
   kind: 'decor';

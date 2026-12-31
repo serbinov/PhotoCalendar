@@ -125,6 +125,7 @@ export function createCalendarNode(
     ...(rest.dayFit !== undefined ? { dayFit: rest.dayFit } : {}),
     ...(rest.weekdayColor !== undefined ? { weekdayColor: rest.weekdayColor } : {}),
     ...(rest.weekendFill !== undefined ? { weekendFill: rest.weekendFill } : {}),
+    ...(rest.daysOff !== undefined ? { daysOff: rest.daysOff } : {}),
     ...(rest.highlightDays !== undefined ? { highlightDays: rest.highlightDays } : {}),
     ...(rest.highlightColor !== undefined ? { highlightColor: rest.highlightColor } : {}),
     ...commonOverrides(rest),

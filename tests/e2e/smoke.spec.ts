@@ -755,6 +755,32 @@ test('family style keeps holidays in the saved calendar', async ({ page }) => {
   await expect.poll(() => latestDraftText(page)).toContain('Новый год');
 });
 
+test('built-in holidays can be switched off one by one', async ({ page }) => {
+  await openEditor(page);
+  await openEvents(page);
+  await expect(page.getByTestId('built-in-holidays')).toHaveCount(0);
+  await openTab(page, 'Стили');
+  await page.getByRole('button').filter({ hasText: 'Праздники' }).first().click();
+  await openEvents(page);
+  const list = page.getByTestId('built-in-holidays');
+  await list.locator('summary').click();
+  const tatiana = list.getByRole('checkbox', { name: /Татьянин день/ });
+  await expect(tatiana).toBeChecked();
+  await tatiana.uncheck();
+  await page.getByRole('button', { name: 'Отменить', exact: true }).first().click();
+  await expect(tatiana).toBeChecked();
+  await tatiana.uncheck();
+  await openDownload(page);
+  await expect.poll(() => latestDraftText(page)).toContain('Старый Новый год');
+  await expect.poll(() => latestDraftText(page)).not.toContain('Татьянин день');
+  await expect(page).toHaveURL(/\?project=/);
+  await page.reload();
+  await openEvents(page);
+  await list.locator('summary').click();
+  await expect(tatiana).not.toBeChecked();
+  await expect(list.getByRole('checkbox', { name: /Старый Новый год/ })).toBeChecked();
+});
+
 test('family subtitle is a separate object', async ({ page }) => {
   await openEditor(page);
   await openTab(page, 'Стили');
@@ -788,7 +814,7 @@ test('project file exports and imports back', async ({ page }) => {
 
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Сохранить проект на компьютер' }).first().click(),
+    page.getByRole('button', { name: 'Сохранить файл проекта' }).first().click(),
   ]);
   expect(download.suggestedFilename()).toMatch(/\.pcal$/);
   const path = await download.path();

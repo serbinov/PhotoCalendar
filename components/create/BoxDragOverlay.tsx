@@ -16,6 +16,7 @@ export interface DragBox {
 type Handle = 'move' | 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
 interface DragState {
+  pointerId: number;
   handle: Handle;
   startX: number;
   startY: number;
@@ -51,6 +52,8 @@ export interface BoxDragOverlayProps {
   rotationOrigin?: { x: number; y: number };
   /** Custom clamp applied to every drag/resize step (e.g. rotated bounding box). */
   clampRect?: (rect: DragBox) => DragBox;
+  /** One finger scrolls the zoomed sheet instead of moving this object. */
+  touchPans?: boolean;
 }
 
 const MIN_SIZE = 0.01;
@@ -112,6 +115,7 @@ export function BoxDragOverlay({
   rotation = 0,
   rotationOrigin,
   clampRect,
+  touchPans = false,
 }: BoxDragOverlayProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const movedRef = useRef(false);
@@ -139,6 +143,12 @@ export function BoxDragOverlay({
   });
 
   const begin = (event: ReactPointerEvent<HTMLElement>, handle: Handle) => {
+    const touch = event.pointerType === 'touch';
+    if (touch && !event.isPrimary) return;
+    if (touch && (!active || (touchPans && handle === 'move'))) {
+      movedRef.current = false;
+      return;
+    }
     if (moveOnly && handle !== 'move') return;
     if (!active) {
       onSelect?.();
@@ -156,6 +166,7 @@ export function BoxDragOverlay({
     setPreview(rect);
     setPageScrollLocked(true);
     setDrag({
+      pointerId: event.pointerId,
       handle,
       startX: event.clientX,
       startY: event.clientY,
@@ -170,6 +181,7 @@ export function BoxDragOverlay({
   useEffect(() => {
     if (!drag) return;
     const onMove = (event: PointerEvent) => {
+      if (event.pointerId !== drag.pointerId) return;
       event.preventDefault();
       const scrolled = window.scrollY - drag.startScrollY;
       const dx = (event.clientX - drag.startX) / drag.boundsW;
@@ -206,21 +218,32 @@ export function BoxDragOverlay({
       previewRef.current = next;
       setPreview(next);
     };
-    const onUp = () => {
+    const finish = () => {
+      previewRef.current = null;
+      setPreview(null);
+      setDrag(null);
+    };
+    const onSecondFinger = (event: PointerEvent) => {
+      if (event.pointerId === drag.pointerId) return;
+      movedRef.current = true;
+      finish();
+    };
+    const onUp = (event: PointerEvent) => {
+      if (event.pointerId !== drag.pointerId) return;
       const next = previewRef.current;
       if (!movedRef.current) handlersRef.current.onSelect?.();
       else if (next) {
         handlersRef.current.onChange(next);
         if (boundaryRef.current) handlersRef.current.onBoundary?.();
       }
-      previewRef.current = null;
-      setPreview(null);
-      setDrag(null);
+      finish();
     };
+    window.addEventListener('pointerdown', onSecondFinger);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
     return () => {
+      window.removeEventListener('pointerdown', onSecondFinger);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
@@ -237,7 +260,7 @@ export function BoxDragOverlay({
     <div
       ref={boxRef}
       data-block-overlay
-      className="pointer-events-none absolute inset-0 touch-none select-none"
+      className="pointer-events-none absolute inset-0 select-none"
       style={{ zIndex: active ? Math.max(zIndex, 50) : zIndex }}
     >
       {active ? null : (
@@ -298,7 +321,8 @@ export function BoxDragOverlay({
             : undefined
         }
         className={cn(
-          'touch-none absolute border-2',
+          'absolute border-2',
+          !touchPans && 'touch-none',
           active
             ? 'pointer-events-auto cursor-move border-[var(--canvas-accent)] outline outline-1 outline-white/90'
             : 'pointer-events-none border-transparent',

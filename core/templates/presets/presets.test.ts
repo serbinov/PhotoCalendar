@@ -3,7 +3,7 @@ import { CALENDAR_STYLES, findStyle } from './index';
 
 describe('style presets', () => {
   it('keeps one preset per style in separate modules', () => {
-    expect(CALENDAR_STYLES).toHaveLength(8);
+    expect(CALENDAR_STYLES).toHaveLength(19);
     expect(CALENDAR_STYLES.map((style) => style.id)).toEqual([
       'classic',
       'warm',
@@ -13,8 +13,19 @@ describe('style presets', () => {
       'artwork',
       'mono',
       'pastel',
+      'editorial',
+      'coastal',
+      'loft',
+      'vintage',
+      'luxe',
+      'holidays',
+      'polaroid',
+      'swiss',
+      'cinema',
+      'herbarium',
+      'almanac',
     ]);
-    expect(new Set(CALENDAR_STYLES.map((style) => style.id)).size).toBe(8);
+    expect(new Set(CALENDAR_STYLES.map((style) => style.id)).size).toBe(19);
   });
 
   it('has a complete palette and layout for every preset', () => {

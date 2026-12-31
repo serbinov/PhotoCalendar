@@ -975,6 +975,7 @@ describe('binding zone', () => {
     const photos = Array.from({ length: 13 }, (_, index) => photo(`p${index}`));
     const bound = PRINT_PROFILES.filter((profile) => (profile.bindingSafeMm ?? 0) > 0);
     expect(bound.length).toBeGreaterThan(0);
+    const tooHigh: string[] = [];
     for (const profile of bound) {
       const limit = Math.max(profile.safeMm, profile.bindingSafeMm ?? 0) - 0.01;
       for (const style of CALENDAR_STYLES) {
@@ -982,14 +983,13 @@ describe('binding zone', () => {
           for (const object of item.objects) {
             if (object.kind !== 'text' && object.kind !== 'calendar') continue;
             if (object.visible === false) continue;
-            expect(
-              object.transform.y,
-              `${profile.id} ${style.id} ${item.role} ${object.name ?? object.kind}`,
-            ).toBeGreaterThanOrEqual(limit);
+            if (object.transform.y < limit)
+              tooHigh.push(`${profile.id} ${style.id} ${item.role} ${object.name ?? object.kind}`);
           }
         }
       }
     }
+    expect(tooHigh).toEqual([]);
   });
 });
 

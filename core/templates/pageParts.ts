@@ -38,6 +38,8 @@ export interface StyledContext {
   studio?: string;
   contacts?: string;
   events?: EventItem[];
+  /** Ids of the built-in holidays switched off by the user. */
+  hiddenHolidays?: string[];
   captions?: Array<{ text: string; month: number }>;
   calendarLayout?: CalendarLayout;
 }
@@ -210,7 +212,7 @@ export function monthHolidayNotes(ctx: Pick<StyledContext, 'events'>, month: num
   for (const event of ctx.events ?? []) {
     if (event.kind !== 'holiday' || event.date.month !== month || !event.date.day) continue;
     const label = (event.label ?? event.person ?? '').trim();
-    if (label) notes.push(`🎉 ${event.date.day} · ${label}`);
+    if (label) notes.push(`${event.icon === 'none' ? '' : '🎉 '}${event.date.day} · ${label}`);
   }
   return notes;
 }
@@ -557,6 +559,9 @@ export function monthCalendar(
         event.date.day,
     )
     .map((event) => event.date.day);
+  const daysOff = (ctx.events ?? [])
+    .filter((event) => event.dayOff && event.date.month === month)
+    .map((event) => event.date.day);
   const eventLabels = planner
     ? (ctx.events ?? [])
         .filter(
@@ -613,6 +618,7 @@ export function monthCalendar(
     columnGapMm: (layout.columnGapMm ?? 0) * Math.min(1, layout.scaleX ?? 1, layout.scaleY ?? 1),
     highlightDays: layout.outlineEvents ? eventDays : [],
     highlightColor: layout.eventColor ?? palette.accent2,
+    ...(daysOff.length ? { daysOff } : {}),
     ...(eventLabels?.length ? { events: eventLabels } : {}),
     transform: box(frame.x, frame.y, frame.w, frame.h),
   });

@@ -35,6 +35,8 @@ export interface EventItem {
   person?: string;
   date: EventDate;
   repeatYearly: boolean;
+  /** A public holiday, printed like a weekend. */
+  dayOff?: boolean;
   color?: string;
   icon?: string;
   label?: string;
@@ -115,6 +117,8 @@ export interface ProjectDoc {
     customObjects?: CustomObjects;
     /** Free captions shown under the month grid. */
     captions?: Array<{ text: string; month: number }>;
+    /** Built-in holidays switched off, by id. */
+    hiddenHolidays?: string[];
   };
   calendar: {
     year: number;
