@@ -2344,7 +2344,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
     historyGuard.current = true;
   };
 
-  const onExport = async (kind: 'proof' | 'print' | 'raster') => {
+  const onExport = async (kind: 'proof' | 'print' | 'raster' | 'spec') => {
     if (!doc) return;
     setBusy(true);
     setBanner(t('create.exporting', { done: 0, total: doc.pages.length }));
@@ -2368,6 +2368,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
         /\.pdf$/,
         '',
       );
+      const printFile = `${baseName}.pdf`;
       if (kind === 'raster') {
         const { exportDocumentPngs } = await import('@/core/export/exportDocument');
         const rendered = await exportDocumentPngs(doc, {
@@ -2382,7 +2383,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
           })),
         );
         downloadFile(`${baseName}.zip`, createStoredZip(entries), 'application/zip');
-      } else {
+      } else if (kind !== 'spec') {
         const { exportDocumentPdf } = await import('@/core/export/exportDocument');
         const result = await exportDocumentPdf(doc, {
           dpi,
@@ -2393,7 +2394,21 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
           color: targetColor(printMargins),
           loadImage: loadPhotoImage,
         });
-        downloadFile(`${baseName}.pdf`, result.bytes, 'application/pdf');
+        downloadFile(printFile, result.bytes, 'application/pdf');
+      }
+      if (kind === 'print' || kind === 'spec') {
+        const { exportSpecPdf } = await import('@/core/export/spec/exportSpec');
+        const spec = await exportSpecPdf({
+          doc,
+          profile: exportProfile,
+          target: printMargins,
+          dpi,
+          fileName: printFile,
+          locale,
+          t,
+          loadImage: loadPhotoImage,
+        });
+        downloadFile(`${baseName} - ${t('spec.fileSuffix')}.pdf`, spec, 'application/pdf');
       }
       setBanner(t('create.exported'));
     } catch {
@@ -3993,6 +4008,7 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                         </div>
                         <p className="mt-1 text-sm leading-relaxed text-[var(--muted)]">
                           {t(`landing.tier.${kind}.text`)} {t(`landing.tier.${kind}.point1`)}.
+                          {kind === 'print' ? ` ${t('create.specHint')}` : ''}
                         </p>
                         <button
                           type="button"
@@ -4008,6 +4024,17 @@ export function CreateWizard({ initialProject = null }: CreateWizardProps) {
                           )}
                           {t(unlocked ? `create.offerGet.${kind}` : `create.offerBuy.${kind}`)}
                         </button>
+                        {kind === 'print' && unlocked ? (
+                          <button
+                            type="button"
+                            className="pcs-btn pcs-btn--secondary pcs-btn--pill mt-2 w-full"
+                            onClick={() => void onExport('spec')}
+                            disabled={busy}
+                            data-testid="export-spec"
+                          >
+                            <FileDown size={16} /> {t('create.specOnly')}
+                          </button>
+                        ) : null}
                       </div>
                     );
                   })}

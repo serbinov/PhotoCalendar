@@ -29,7 +29,7 @@ export interface DocumentExportResult {
   pages: RenderedPage[];
 }
 
-function componentForPage(profile: PrintProfile, page: Page, index: number): PrintComponent {
+export function componentForPage(profile: PrintProfile, page: Page, index: number): PrintComponent {
   const byKind = profile.components.find((c) => c.kind === page.components.kind);
   if (byKind) return byKind;
   return profile.components[index] ?? profile.components[0]!;

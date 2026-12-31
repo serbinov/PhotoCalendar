@@ -12,12 +12,14 @@ import { componentTrimMm } from '@/core/print/printProfiles';
 import { largestWindow, windowFromRect, type PixelSize } from '@/core/photos/cropModel';
 import { extendIntoBleed } from './prepress';
 
+export const MAX_MEGAPIXELS = 60;
+
 export interface RenderOptions {
   /** Target DPI, clamped for very large formats. */
   dpi?: number;
   /** Resolve a photo id to a drawable image. */
   loadImage: (photoId: string) => Promise<CanvasImageSource | undefined>;
-  /** Hard cap on the raster area in megapixels (default 60). */
+  /** Hard cap on the raster area in megapixels (default {@link MAX_MEGAPIXELS}). */
   maxMegapixels?: number;
   /** Render a page component with its own trim size instead of the profile page size. */
   trimMm?: SizeMm;
@@ -777,7 +779,7 @@ function drawObject(
   ctx.restore();
 }
 
-function effectiveDpi(
+export function effectiveDpi(
   profile: PrintProfile,
   requested: number,
   maxMegapixels: number,
@@ -890,7 +892,7 @@ export async function renderPageToBlob(
   const { dpi, clamped } = effectiveDpi(
     profile,
     requested,
-    options.maxMegapixels ?? 60,
+    options.maxMegapixels ?? MAX_MEGAPIXELS,
     sheet,
     bleed,
   );

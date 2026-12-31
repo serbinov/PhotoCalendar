@@ -1096,6 +1096,14 @@ test('download offers a free proof and locked print files', async ({ page }) => 
   for (const id of ['export-print', 'export-raster'])
     await expect(page.getByTestId(id)).toBeEnabled({ enabled: testing });
   await expect(offers).toContainText(testing ? 'Открыто' : 'Скоро');
+  const spec = page.getByTestId('export-spec');
+  await expect(spec).toHaveCount(testing ? 1 : 0);
+  if (!testing) return;
+  const downloadPromise = page.waitForEvent('download', { timeout: 60_000 });
+  await spec.click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toContain('техзадание');
+  expect((await readFile((await download.path())!)).subarray(0, 5).toString()).toBe('%PDF-');
 });
 
 test('dragging a tray photo onto the sheet replaces the page photo', async ({ page }) => {

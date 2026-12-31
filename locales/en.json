@@ -1043,7 +1043,9 @@
         "name": "Printify",
         "note": "Download the PNG images, 3.2 mm bleed."
       }
-    }
+    },
+    "specHint": "A second PDF comes with it: sizes, margins, drawings and thumbnails for the print shop.",
+    "specOnly": "Download the specification only"
   },
   "typeName": {
     "flip": "Flip wall",
@@ -1177,5 +1179,84 @@
     "marker": "Markers",
     "figure": "Geometric shapes",
     "label": "Ribbons, tags and frames"
+  },
+  "spec": {
+    "title": "Print specification",
+    "section": {
+      "product": "Product",
+      "file": "Print file",
+      "sizes": "Sheet sizes",
+      "margins": "Margins",
+      "pages": "Pages of the file"
+    },
+    "row": {
+      "type": "Type",
+      "year": "Year",
+      "finished": "Finished sheet",
+      "assembled": "Assembled",
+      "sheets": "Sheets per copy",
+      "sides": "Printing",
+      "paper": "Paper",
+      "paperBlock": "Sheet paper",
+      "paperStand": "Stand board",
+      "binding": "Binding",
+      "backing": "Backing",
+      "copies": "Print run",
+      "file": "File name",
+      "shop": "Print shop",
+      "format": "Format",
+      "pages": "Pages",
+      "color": "Color",
+      "dpi": "Resolution",
+      "photos": "Source photos",
+      "fonts": "Fonts",
+      "marks": "Crop marks",
+      "scale": "Print scale",
+      "bleed": "Bleed",
+      "safe": "Safe zone",
+      "spring": "Spring zone",
+      "creases": "Fold lines"
+    },
+    "assembledValue": "{face}, depth {depth}",
+    "oneSided": "One side, 4+0",
+    "paperValue": "{range} g/m², recommended",
+    "bindingWall": "Wire along the top edge, with a hanger",
+    "bindingStand": "Wire along the top ridge of the stand",
+    "backingValue": "Board {size}, not printed, not in the file",
+    "copiesValue": "Set by the customer",
+    "color": {
+      "rgb": "RGB (sRGB)",
+      "cmyk": "CMYK, Coated FOGRA39 profile, total ink up to 300%",
+      "x4": "RGB (sRGB), print condition Coated FOGRA39"
+    },
+    "photosValue": "{dpi} dpi at print size",
+    "fontsValue": "Not needed: every page is saved as an image",
+    "marksValue": "None in the file, the cut line is the TrimBox",
+    "scaleValue": "100%, no fit to page",
+    "standFlat": "Stand, unfolded",
+    "blockSheet": "Calendar sheet",
+    "sizeLabel": "{name}, p. {pages}",
+    "trimValue": "{size} after cutting",
+    "mediaValue": "{size} with bleed",
+    "bleedValue": "{mm} on every side",
+    "noBleed": "None, the file is exactly the size of the sheet",
+    "safeValue": "{mm} from the cut line, keep text inside",
+    "springValue": "{mm} from the top edge for punching",
+    "creasesValue": "{first} and {second} from the top edge of the flat stand",
+    "creaseTicks": "Marked with short ticks in the bleed",
+    "scheme": "Drawing: {name}",
+    "legend": {
+      "bleed": "Bleed edge",
+      "trim": "Cut line",
+      "safe": "Safe zone",
+      "spring": "Spring zone",
+      "crease": "Fold line",
+      "block": "Place of the calendar block"
+    },
+    "corner": "Top corner, 1:1",
+    "side": "Side view",
+    "photoDpi": "photo {dpi} dpi",
+    "page": "{page} of {total}",
+    "fileSuffix": "print specification"
   }
 }
